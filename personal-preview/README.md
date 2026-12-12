@@ -1,0 +1,5 @@
+# OYO Personal — Mobile preview P01–P05
+
+Open `index.html` in a browser or serve this directory with `python -m http.server 8080`. This is a self-contained mobile web preview, not an Android APK. Use only test data. It provides income, salary, additional income, expense and summary screens plus basic debt, budget and account navigation. Browser localStorage is not a production database. It does not implement synchronization, real payments, production accounting, debt settlements, authentication, encryption, or guaranteed offline reload.
+
+Verification: JavaScript syntax and simulated state/DOM tests passed locally (eight render paths, income/expense totals, simulated persistence and rejection of negative amounts). Actual browser navigation was blocked by the test environment, so visual fidelity, touch and viewport checks remain unverified. IBM Plex Sans Arabic is declared with a system fallback; the font and official logo asset are not bundled. Monthly filtering is not yet implemented. The preview is for design review before native Kotlin development.
