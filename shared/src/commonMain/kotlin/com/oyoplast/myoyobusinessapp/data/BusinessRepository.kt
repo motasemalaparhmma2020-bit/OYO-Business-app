@@ -84,6 +84,32 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         }
     }
 
+    /** Plaintext, versioned business data only. Do not send to logs or external services. */
+    fun exportBusinessBackup(): String = BusinessSnapshotCodec.encode(snapshot())
+
+    /**
+     * Restore is intentionally limited to an empty durable repository.
+     * Existing data cannot be replaced; stale writers and invalid snapshots are rejected.
+     * A full replacement/merge workflow requires explicit confirmation and separate backups.
+     */
+    fun restoreBusinessBackupIntoEmpty(payload: String): Boolean {
+        val store = storage ?: return false
+        if (products.isNotEmpty() || contacts.isNotEmpty() || invoices.isNotEmpty() ||
+            vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty()) return false
+        val staged = BusinessRepository()
+        return try {
+            val state = BusinessSnapshotCodec.decode(payload)
+            staged.install(state)
+            val encoded = BusinessSnapshotCodec.encode(state)
+            if (!store.compareAndSet(persisted, encoded)) return false
+            persisted = encoded
+            publish(state, staged.ledger)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     // Quantities are validated to 3 decimal places. All book values are Long.
     // Bound intermediate multiplication; reject oversized transactions instead of wrapping.
     private fun units(quantity: Double): Long? {
