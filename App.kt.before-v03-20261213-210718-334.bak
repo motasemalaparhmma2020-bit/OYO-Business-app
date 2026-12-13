@@ -1,0 +1,119 @@
+﻿package com.oyoplast.myoyobusinessapp
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val OyoBlue = Color(0xFF1677FF)
+private val OyoBackground = Color(0xFFF5F7FA)
+private val OyoText = Color(0xFF1F2937)
+
+@Composable
+fun App() {
+    var account by remember { mutableStateOf("") }
+
+    MaterialTheme(
+        colorScheme = lightColorScheme(
+            primary = OyoBlue,
+            background = OyoBackground,
+            surface = Color.White,
+            onSurface = OyoText
+        )
+    ) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(OyoBackground)
+                    .safeContentPadding()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "OYO",
+                    color = OyoBlue,
+                    fontSize = 52.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Text(
+                    text = "Business OS",
+                    color = OyoText,
+                    fontSize = 20.sp
+                )
+
+                Spacer(Modifier.height(32.dp))
+
+                if (account.isEmpty()) {
+                    Text(
+                        "اختر نوع حسابك",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = OyoText
+                    )
+
+                    Spacer(Modifier.height(24.dp))
+
+                    Button(
+                        onClick = { account = "تجاري" },
+                        modifier = Modifier
+                            .widthIn(max = 420.dp)
+                            .fillMaxWidth()
+                            .height(60.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("حساب تجاري", fontSize = 18.sp)
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    OutlinedButton(
+                        onClick = { account = "شخصي" },
+                        modifier = Modifier
+                            .widthIn(max = 420.dp)
+                            .fillMaxWidth()
+                            .height(60.dp),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("حساب شخصي وعائلي", fontSize = 18.sp)
+                    }
+                } else {
+                    Text(
+                        text = "الحساب $account",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Text(
+                        text = "تم اختيار نوع الحساب",
+                        textAlign = TextAlign.Center
+                    )
+
+                    Spacer(Modifier.height(24.dp))
+
+                    OutlinedButton(
+                        onClick = { account = "" }
+                    ) {
+                        Text("العودة")
+                    }
+                }
+            }
+        }
+    }
+}

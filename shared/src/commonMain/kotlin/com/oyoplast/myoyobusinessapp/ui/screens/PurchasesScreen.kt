@@ -1,0 +1,142 @@
+package com.oyoplast.myoyobusinessapp.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.model.Contact
+import com.oyoplast.myoyobusinessapp.model.InvoiceItem
+import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
+
+@Composable
+fun PurchasesScreen(repository: BusinessRepository) {
+    var selectedSupplierId by remember { mutableStateOf<String?>(null) }
+    var selectedProductId by remember { mutableStateOf<String?>(null) }
+    val quantityText = remember { mutableStateOf("10") }
+    val priceText = remember { mutableStateOf("1000") }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    val suppliers = repository.contacts.filter { it.type == Contact.ContactType.SUPPLIER }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF5F7FA))
+            .padding(16.dp)
+    ) {
+        Text(
+            text = "إدارة المشتريات والموردين",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF1F2937)
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Card(
+            shape = RoundedCornerShape(12.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("تسجيل فاتورة شراء بضائع", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+
+                if (suppliers.isEmpty()) {
+                    Text("الرجاء إضافة مورد أولاً من قسم العملاء والموردين.", fontSize = 13.sp, color = Color(0xFFFF4D4F))
+                } else {
+                    Text("اختر المورد:", fontSize = 13.sp, color = Color(0xFF6B7280))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        suppliers.forEach { sup ->
+                            val isSelected = sup.id == selectedSupplierId
+                            Button(
+                                onClick = { selectedSupplierId = sup.id },
+                                colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) OyoPrimary else Color(0xFFE5E7EB))
+                            ) {
+                                Text(sup.name, color = if (isSelected) Color.White else Color.Black, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                if (repository.products.isNotEmpty()) {
+                    Text("اختر الصنف:", fontSize = 13.sp, color = Color(0xFF6B7280))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repository.products.forEach { prod ->
+                            val isSelected = prod.id == selectedProductId
+                            Button(
+                                onClick = {
+                                    selectedProductId = prod.id
+                                    priceText.value = (prod.buyPrice / 100).toString()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) OyoPrimary else Color(0xFFE5E7EB))
+                            ) {
+                                Text(prod.name, color = if (isSelected) Color.White else Color.Black, fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = quantityText.value,
+                    onValueChange = { quantityText.value = it },
+                    label = { Text("الكمية المشتراة") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = priceText.value,
+                    onValueChange = { priceText.value = it },
+                    label = { Text("سعر الشراء للوحدة (ريال)") },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Button(
+                    onClick = {
+                        val qty = quantityText.value.toDoubleOrNull() ?: 0.0
+                        val priceRials = priceText.value.toLongOrNull() ?: 0L
+                        val product = repository.products.find { it.id == selectedProductId }
+                        val supplier = repository.contacts.find { it.id == selectedSupplierId }
+
+                        if (qty > 0 && product != null && supplier != null) {
+                            val unitPriceMinor = priceRials * 100
+                            val total = (qty * unitPriceMinor).toLong()
+                            val item = InvoiceItem(product.id, product.name, qty, unitPriceMinor, total)
+                            val success = repository.processPurchase(
+                                supplierId = supplier.id,
+                                supplierName = supplier.name,
+                                items = listOf(item),
+                                paidAmount = 0L // On account (credit purchase)
+                            )
+                            if (success) {
+                                message = "تم تسجيل فاتورة الشراء وتحديث المخزون بنجاح!"
+                            } else {
+                                message = "فشل في تسجيل فاتورة الشراء."
+                            }
+                        } else {
+                            message = "الرجاء اختيار المورد والصنف وإدخال كمية وسعر صحيحين."
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text("إتمام الشراء وإضافة للمخزون", color = Color.White)
+                }
+
+                message?.let {
+                    Text(it, color = if (it.contains("نجاح")) Color(0xFF52C41A) else Color(0xFFFF4D4F), fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
