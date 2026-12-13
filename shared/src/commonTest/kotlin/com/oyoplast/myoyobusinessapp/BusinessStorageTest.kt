@@ -1,0 +1,73 @@
+package com.oyoplast.myoyobusinessapp
+
+import com.oyoplast.myoyobusinessapp.data.*
+import com.oyoplast.myoyobusinessapp.model.*
+import kotlin.test.*
+
+class BusinessStorageTest {
+    private class MemoryStore : BusinessStore {
+        var value: String? = null
+        var reject = false
+        override fun load() = value
+        override fun compareAndSet(expected: String?, next: String): Boolean {
+            if (reject || value != expected) return false
+            value = next
+            return true
+        }
+    }
+
+    private fun setup(store: MemoryStore): BusinessRepository {
+        val repo = BusinessRepository(store)
+        assertTrue(repo.addProduct(Product("p", "صنف: \n تجريبي", "123", 100, 300, 10.0, "عام", "قطعة")))
+        assertTrue(repo.addContact(Contact("c", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
+        assertTrue(repo.addContact(Contact("s", "مورد", "", Contact.ContactType.SUPPLIER, 0)))
+        return repo
+    }
+
+    @Test fun reloadRestoresBusinessAndLedger() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        assertTrue(repo.processPurchase("s", "مورد", listOf(InvoiceItem("p", "صنف", 10.0, 200, 2000)), 0))
+        assertTrue(repo.processSale("c", "عميل", listOf(InvoiceItem("p", "صنف", 2.0, 300, 600)), 0, 0))
+        assertTrue(repo.addVoucher(Voucher("v1", Voucher.VoucherType.RECEIPT, "c", "عميل", 200, 0, "استلام: \n نقد")))
+        val reopened = BusinessRepository(store)
+        assertEquals(repo.products, reopened.products)
+        assertEquals(repo.contacts, reopened.contacts)
+        assertEquals(repo.invoices, reopened.invoices)
+        assertEquals(repo.vouchers, reopened.vouchers)
+        assertEquals(repo.accountingEngine.getAccounts(), reopened.accountingEngine.getAccounts())
+        assertEquals(repo.accountingEngine.getJournalEntries(), reopened.accountingEngine.getJournalEntries())
+        assertFalse(reopened.addVoucher(repo.vouchers.single()))
+    }
+
+    @Test fun failedCommitDoesNotPublishPartialState() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        val old = store.value
+        val before = repo.products.toList()
+        val ledger = repo.accountingEngine.getJournalEntries()
+        store.reject = true
+        assertFalse(repo.processSale("c", "عميل", listOf(InvoiceItem("p", "صنف", 1.0, 300, 300)), 0, 0))
+        assertEquals(old, store.value)
+        assertEquals(before, repo.products)
+        assertEquals(ledger, repo.accountingEngine.getJournalEntries())
+        assertTrue(repo.invoices.isEmpty())
+        assertEquals(0L, repo.contacts.first { it.id == "c" }.balance)
+    }
+
+    @Test fun staleRepositoryCannotOverwriteNewState() {
+        val store = MemoryStore()
+        val first = setup(store)
+        val second = BusinessRepository(store)
+        assertTrue(first.addContact(Contact("c2", "عميل 2", "", Contact.ContactType.CUSTOMER, 0)))
+        assertFalse(second.addContact(Contact("c3", "عميل 3", "", Contact.ContactType.CUSTOMER, 0)))
+        assertTrue(BusinessRepository(store).contacts.any { it.id == "c2" })
+        assertFalse(BusinessRepository(store).contacts.any { it.id == "c3" })
+    }
+
+    @Test fun corruptDataIsNotSilentlyReset() {
+        val store = MemoryStore().apply { value = "invalid snapshot" }
+        assertFails { BusinessRepository(store) }
+        assertEquals("invalid snapshot", store.value)
+    }
+}
