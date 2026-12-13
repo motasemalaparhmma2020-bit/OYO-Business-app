@@ -188,9 +188,9 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         return total
     }
 
-    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money): Boolean = transact { processSaleInternal(contactId, contactName, items, paidAmount, discount) }
+    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds) }
 
-    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money): Boolean {
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount): Boolean {
         val totalWithoutDiscount = validTotal(items) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val total = totalWithoutDiscount - discount
@@ -221,7 +221,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
 
         val lines = mutableListOf<JournalLine>()
         if (paidAmount > 0L) {
-            lines.add(JournalLine(AccountingEngine.ACC_CASH, "الصندوق والخزينة", paidAmount, 0L))
+            lines.add(JournalLine(funds.accountId, funds.title, paidAmount, 0L))
         }
         val remaining = total - paidAmount
         if (remaining > 0L && contactId != null) {
@@ -265,11 +265,12 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         return false
     }
 
-    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money): Boolean = transact { processPurchaseInternal(supplierId, supplierName, items, paidAmount) }
+    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
 
-    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money): Boolean {
+    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount): Boolean {
         val total = validTotal(items) ?: return false
         if (paidAmount < 0L || paidAmount > total) return false
+        if (paidAmount > 0L && paidAmount > fundsBalance(funds)) return false
         val supplier = contacts.find { it.id == supplierId && it.type == Contact.ContactType.SUPPLIER } ?: return false
         val newBalance = try { checkedAdd(supplier.balance, total - paidAmount) } catch (_: ArithmeticException) { return false }
         val changedProducts = mutableMapOf<Int, Product>()
@@ -296,7 +297,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "المخزون والبضائع", total, 0L))
 
         if (paidAmount > 0L) {
-            lines.add(JournalLine(AccountingEngine.ACC_CASH, "الصندوق والخزينة", 0L, paidAmount))
+            lines.add(JournalLine(funds.accountId, funds.title, 0L, paidAmount))
         }
         val remaining = total - paidAmount
         if (remaining > 0L) {
@@ -407,19 +408,20 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         return posted
     }
 
-    fun addVoucher(voucher: Voucher): Boolean = transact { addVoucherInternal(voucher) }
+    fun addVoucher(voucher: Voucher, funds: FundsAccount = FundsAccount.CASH): Boolean = transact { addVoucherInternal(voucher, funds) }
 
-    private fun addVoucherInternal(voucher: Voucher): Boolean {
+    private fun addVoucherInternal(voucher: Voucher, funds: FundsAccount): Boolean {
         if (voucher.id.isBlank() || vouchers.any { it.id == voucher.id } || voucher.amount <= 0L) return false
         val expectedType = if (voucher.type == Voucher.VoucherType.RECEIPT) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER
         val contact = contacts.find { it.id == voucher.contactId && it.type == expectedType } ?: return false
         if (voucher.amount > contact.balance) return false
+        if (voucher.type == Voucher.VoucherType.PAYMENT && voucher.amount > fundsBalance(funds)) return false
         val timestamp = Clock.System.now().toEpochMilliseconds()
         val entryId = "VCH-${voucher.id}"
         val lines = mutableListOf<JournalLine>()
 
         if (voucher.type == Voucher.VoucherType.RECEIPT) {
-            lines.add(JournalLine(AccountingEngine.ACC_CASH, "الصندوق والخزينة", voucher.amount, 0L))
+            lines.add(JournalLine(funds.accountId, funds.title, voucher.amount, 0L))
             if (voucher.contactId != null) {
                 lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", 0L, voucher.amount))
             }
@@ -427,7 +429,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             if (voucher.contactId != null) {
                 lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", voucher.amount, 0L))
             }
-            lines.add(JournalLine(AccountingEngine.ACC_CASH, "الصندوق والخزينة", 0L, voucher.amount))
+            lines.add(JournalLine(funds.accountId, funds.title, 0L, voucher.amount))
         }
 
         val entry = JournalEntry(
