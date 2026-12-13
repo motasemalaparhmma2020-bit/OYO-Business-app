@@ -10,7 +10,10 @@ import com.oyoplast.myoyobusinessapp.model.*
 
 @OptIn(kotlin.time.ExperimentalTime::class)
 class BusinessRepository(private val storage: BusinessStore? = null) {
-    private var ledger = AccountingEngine()
+    private val ledgerState = androidx.compose.runtime.mutableStateOf(AccountingEngine())
+    private var ledger: AccountingEngine
+        get() = ledgerState.value
+        set(value) { ledgerState.value = value }
     val accountingEngine: com.oyoplast.myoyobusinessapp.engine.LedgerReadView get() = ledger
 
     private val productRows = mutableStateListOf<Product>()
@@ -58,8 +61,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             contactRows.clear(); contactRows.addAll(state.contacts)
             invoiceRows.clear(); invoiceRows.addAll(state.invoices)
             voucherRows.clear(); voucherRows.addAll(state.vouchers)
-        }
-        ledger = restored
+            ledger = restored
     }
 
     // The staged repository cannot change visible data. Publish only after durable save.
