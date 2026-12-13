@@ -19,7 +19,7 @@ import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
-fun DashboardScreen(repository: BusinessRepository) {
+fun DashboardScreen(repository: BusinessRepository, onOpenCash: (() -> Unit)? = null) {
     val totalSales = repository.invoices.filter { it.type == Invoice.InvoiceType.SALE }.sumOf { it.totalAmount }
     val totalPurchases = repository.invoices.filter { it.type == Invoice.InvoiceType.PURCHASE }.sumOf { it.totalAmount }
     val netProfit = repository.accountingEngine.calculateNetProfit()
@@ -54,6 +54,11 @@ fun DashboardScreen(repository: BusinessRepository) {
 
         }
 
+        if (onOpenCash != null) {
+            OutlinedButton(onClick = onOpenCash, modifier = Modifier.fillMaxWidth()) {
+                Text("الصندوق والحركات النقدية")
+            }
+        }
         Spacer(modifier = Modifier.height(16.dp))
 
         LazyVerticalGrid(
