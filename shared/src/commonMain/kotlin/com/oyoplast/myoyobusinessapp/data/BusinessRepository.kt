@@ -333,26 +333,36 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         return false
     }
 
-    val cashBalance: Money
-        get() = accountingEngine.getAccounts().single { it.id == AccountingEngine.ACC_CASH }.balance
+    enum class FundsAccount(val accountId: String, val title: String) {
+        CASH(AccountingEngine.ACC_CASH, "الصندوق الرئيسي"),
+        WALLET(AccountingEngine.ACC_WALLET, "المحفظة الإلكترونية"),
+        BANK(AccountingEngine.ACC_BANK, "الحساب البنكي")
+    }
 
-    // Journal is the source of truth for cash history; no separate mutable balance.
-    fun cashJournal(): List<JournalEntry> =
+    fun fundsBalance(account: FundsAccount): Money =
+        accountingEngine.getAccounts().single { it.id == account.accountId }.balance
+
+    val cashBalance: Money get() = fundsBalance(FundsAccount.CASH)
+
+    fun fundsJournal(account: FundsAccount): List<JournalEntry> =
         accountingEngine.getJournalEntries().filter { entry ->
-            entry.lines.any { it.accountId == AccountingEngine.ACC_CASH }
+            entry.lines.any { it.accountId == account.accountId }
         }
+
+    fun cashJournal(): List<JournalEntry> = fundsJournal(FundsAccount.CASH)
 
     enum class CashKind { CAPITAL_DEPOSIT, OTHER_INCOME, EXPENSE, OWNER_WITHDRAWAL }
 
-    // Caller must reuse requestId when retrying the same operation. IDs are distinct
-    // from invoice and counterparty voucher IDs. The existing snapshot stores the entry.
     fun postCash(requestId: String, kind: CashKind, amount: Money, note: String): Boolean =
+        postFunds(requestId, FundsAccount.CASH, kind, amount, note)
+
+    // This records a financial movement; it never calls a bank or wallet provider.
+    fun postFunds(requestId: String, account: FundsAccount, kind: CashKind, amount: Money, note: String): Boolean =
         transact {
-            if (requestId.isBlank() || requestId.length > 100 || amount <= 0L ||
-                note.isBlank() || note.length > 240) false
+            if (!validFundsRequest(requestId, amount, note)) false
             else {
                 val outgoing = kind == CashKind.EXPENSE || kind == CashKind.OWNER_WITHDRAWAL
-                if (outgoing && amount > cashBalance) false
+                if (outgoing && amount > fundsBalance(account)) false
                 else {
                     val counterpart = when (kind) {
                         CashKind.CAPITAL_DEPOSIT, CashKind.OWNER_WITHDRAWAL -> AccountingEngine.ACC_CAPITAL
@@ -365,21 +375,37 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
                         CashKind.EXPENSE -> "مصروف تشغيلي"
                         CashKind.OWNER_WITHDRAWAL -> "مسحوبات المالك"
                     }
-                    val debit = if (outgoing) counterpart else AccountingEngine.ACC_CASH
-                    val credit = if (outgoing) AccountingEngine.ACC_CASH else counterpart
-                    val posted = ledger.postEntry(JournalEntry("CASH-" + requestId,
-                        Clock.System.now().toEpochMilliseconds(), title + " — " + note.trim(),
-                        listOf(JournalLine(debit, "", amount, 0L), JournalLine(credit, "", 0L, amount))))
-                    if (posted && storage == null) {
-                        // Expose the new ledger as a Compose state change in in-memory mode.
-                        val refreshed = AccountingEngine()
-                        check(refreshed.postEntries(ledger.getJournalEntries()))
-                        ledger = refreshed
-                    }
-                    posted
+                    val debit = if (outgoing) counterpart else account.accountId
+                    val credit = if (outgoing) account.accountId else counterpart
+                    postFundsEntry("CASH-" + requestId, title + " — " + note.trim(),
+                        debit, credit, amount)
                 }
             }
         }
+
+    // One balanced entry, one durable commit. No revenue or expense is recognized.
+    fun transferFunds(requestId: String, from: FundsAccount, to: FundsAccount,
+                      amount: Money, note: String): Boolean = transact {
+        if (!validFundsRequest(requestId, amount, note) || from == to || amount > fundsBalance(from)) false
+        else postFundsEntry("TRF-" + requestId,
+            "تحويل داخلي: " + from.title + " إلى " + to.title + " — " + note.trim(),
+            to.accountId, from.accountId, amount)
+    }
+
+    private fun validFundsRequest(requestId: String, amount: Money, note: String): Boolean =
+        requestId.isNotBlank() && requestId.length <= 100 && amount > 0L &&
+            note.isNotBlank() && note.length <= 240
+
+    private fun postFundsEntry(id: String, description: String, debit: String, credit: String, amount: Money): Boolean {
+        val posted = ledger.postEntry(JournalEntry(id, Clock.System.now().toEpochMilliseconds(),
+            description, listOf(JournalLine(debit, "", amount, 0L), JournalLine(credit, "", 0L, amount))))
+        if (posted) {
+            val refreshed = AccountingEngine()
+            check(refreshed.postEntries(ledger.getJournalEntries()))
+            ledger = refreshed
+        }
+        return posted
+    }
 
     fun addVoucher(voucher: Voucher): Boolean = transact { addVoucherInternal(voucher) }
 
