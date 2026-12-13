@@ -22,6 +22,8 @@ class AccountingEngine(
     companion object {
         const val ACC_CASH = "101"         // الصندوق والخزينة
         const val ACC_INVENTORY = "102"    // المخزون والبضائع
+        const val ACC_WALLET = "104" // المحفظة الإلكترونية
+        const val ACC_BANK = "105" // الحساب البنكي
         const val ACC_CUSTOMERS = "103"    // العملاء والمدينون
         const val ACC_SUPPLIERS = "201"    // الموردون والدائنون
         const val ACC_CAPITAL = "301"      // رأس المال
@@ -33,6 +35,8 @@ class AccountingEngine(
         fun defaultAccounts(): List<Account> = listOf(
             Account(ACC_CASH, "الصندوق والخزينة", Account.AccountType.ASSET, 0L),
             Account(ACC_INVENTORY, "المخزون والبضائع", Account.AccountType.ASSET, 0L),
+            Account(ACC_WALLET, "المحفظة الإلكترونية", Account.AccountType.ASSET, 0L),
+            Account(ACC_BANK, "الحساب البنكي", Account.AccountType.ASSET, 0L),
             Account(ACC_CUSTOMERS, "العملاء والمدينون", Account.AccountType.ASSET, 0L),
             Account(ACC_SUPPLIERS, "الموردون والدائنون", Account.AccountType.LIABILITY, 0L),
             Account(ACC_CAPITAL, "رأس المال", Account.AccountType.EQUITY, 0L),
