@@ -1,6 +1,9 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +16,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.InvoiceItem
 import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
@@ -22,8 +26,10 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 fun PurchasesScreen(repository: BusinessRepository) {
     var selectedSupplierId by remember { mutableStateOf<String?>(null) }
     var selectedProductId by remember { mutableStateOf<String?>(null) }
-    val quantityText = remember { mutableStateOf("10") }
-    val priceText = remember { mutableStateOf("1000") }
+    val quantityText = remember { mutableStateOf("") }
+    val priceText = remember { mutableStateOf("") }
+    var paidText by remember { mutableStateOf("0") }
+    var funds by remember { mutableStateOf(FundsAccount.CASH) }
     var message by remember { mutableStateOf<String?>(null) }
 
     val suppliers = repository.contacts.filter { it.type == Contact.ContactType.SUPPLIER }
@@ -32,6 +38,7 @@ fun PurchasesScreen(repository: BusinessRepository) {
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFFF5F7FA))
+            .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
         Text(
@@ -55,7 +62,7 @@ fun PurchasesScreen(repository: BusinessRepository) {
                     Text("الرجاء إضافة مورد أولاً من قسم العملاء والموردين.", fontSize = 13.sp, color = Color(0xFFFF4D4F))
                 } else {
                     Text("اختر المورد:", fontSize = 13.sp, color = Color(0xFF6B7280))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         suppliers.forEach { sup ->
                             val isSelected = sup.id == selectedSupplierId
                             Button(
@@ -70,7 +77,7 @@ fun PurchasesScreen(repository: BusinessRepository) {
 
                 if (repository.products.isNotEmpty()) {
                     Text("اختر الصنف:", fontSize = 13.sp, color = Color(0xFF6B7280))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         repository.products.forEach { prod ->
                             val isSelected = prod.id == selectedProductId
                             Button(
@@ -100,6 +107,15 @@ fun PurchasesScreen(repository: BusinessRepository) {
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                OutlinedTextField(paidText, { paidText = it }, Modifier.fillMaxWidth(),
+                    label = { Text("المدفوع (ريال) — صفر للشراء الآجل") }, singleLine = true)
+                Text("حساب الدفع")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FundsAccount.entries.forEach { option ->
+                        FilterChip(funds == option, { funds = option }, label = { Text(option.title) })
+                    }
+                }
+                Text("رصيد حساب الدفع: " + repository.fundsBalance(funds).toFormattedMoney())
                 Button(
                     onClick = {
                         val qty = quantityText.value.toDoubleOrNull() ?: 0.0
@@ -107,20 +123,28 @@ fun PurchasesScreen(repository: BusinessRepository) {
                         val product = repository.products.find { it.id == selectedProductId }
                         val supplier = repository.contacts.find { it.id == selectedSupplierId }
 
-                        if (qty > 0 && product != null && supplier != null) {
+                        val paidRials = paidText.toLongOrNull()
+                        if (qty.isFinite() && qty > 0 && priceRials in 1L..(Long.MAX_VALUE / 100L) &&
+                            paidRials != null && paidRials in 0L..(Long.MAX_VALUE / 100L) && product != null && supplier != null) {
                             val unitPriceMinor = priceRials * 100
-                            val total = (qty * unitPriceMinor).toLong()
+                            val rawTotal = qty * unitPriceMinor
+                            if (!rawTotal.isFinite() || rawTotal >= Long.MAX_VALUE.toDouble()) {
+                                message = "قيمة الفاتورة تتجاوز الحد المسموح."; return@Button
+                            }
+                            val total = rawTotal.toLong()
                             val item = InvoiceItem(product.id, product.name, qty, unitPriceMinor, total)
                             val success = repository.processPurchase(
                                 supplierId = supplier.id,
                                 supplierName = supplier.name,
                                 items = listOf(item),
-                                paidAmount = 0L // On account (credit purchase)
+                                paidAmount = paidRials * 100L,
+                                funds = funds
                             )
                             if (success) {
                                 message = "تم تسجيل فاتورة الشراء وتحديث المخزون بنجاح!"
+                                quantityText.value = ""; paidText = "0"
                             } else {
-                                message = "فشل في تسجيل فاتورة الشراء."
+                                message = "فشل تسجيل الشراء: تحقق من الكمية والمبلغ ورصيد الدفع."
                             }
                         } else {
                             message = "الرجاء اختيار المورد والصنف وإدخال كمية وسعر صحيحين."
