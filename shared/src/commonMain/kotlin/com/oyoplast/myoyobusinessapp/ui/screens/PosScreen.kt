@@ -25,6 +25,13 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
 fun PosScreen(repository: BusinessRepository) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth < 600.dp) MobilePosScreen(repository) else WidePosScreen(repository)
+    }
+}
+
+@Composable
+private fun WidePosScreen(repository: BusinessRepository) {
     val cartItems = remember { mutableStateListOf<InvoiceItem>() }
     var searchQuery by remember { mutableStateOf("") }
     var selectedContactId by remember { mutableStateOf<String?>(null) }
