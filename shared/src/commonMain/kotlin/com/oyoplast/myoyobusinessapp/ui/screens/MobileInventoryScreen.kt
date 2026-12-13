@@ -128,7 +128,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 val p = selected
                 Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { InventoryItemCard(p) {} }
+                        item { InventoryItemCard(p) }
                         item {
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -182,9 +182,8 @@ private fun InventoryMetric(label: String, value: String, modifier: Modifier) {
 }
 
 @Composable
-private fun InventoryItemCard(p: Product, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(8.dp)) {
+private fun InventoryItemCard(p: Product, onClick: (() -> Unit)? = null) {
+    val content: @Composable ColumnScope.() -> Unit = {
         Row(Modifier.padding(10.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(p.name, fontWeight = FontWeight.Bold)
@@ -199,6 +198,10 @@ private fun InventoryItemCard(p: Product, onClick: () -> Unit) {
             }
         }
     }
+    val colors = CardDefaults.cardColors(containerColor = Color.White)
+    val shape = RoundedCornerShape(8.dp)
+    if (onClick == null) Card(modifier = Modifier.fillMaxWidth(), colors = colors, shape = shape, content = content)
+    else Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), colors = colors, shape = shape, content = content)
 }
 
 @Composable
