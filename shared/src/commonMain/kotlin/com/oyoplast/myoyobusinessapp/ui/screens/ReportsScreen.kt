@@ -1,107 +1,108 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.engine.financialReport
+import com.oyoplast.myoyobusinessapp.model.Money
 import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
 fun ReportsScreen(repository: BusinessRepository) {
-    val accounts = repository.accountingEngine.getAccounts()
-    val entries = repository.accountingEngine.getJournalEntries()
-    val netProfit = repository.accountingEngine.calculateNetProfit()
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFF5F7FA))
-            .padding(16.dp)
-    ) {
-        Text(
-            text = "التقارير المحاسبية وميزان المراجعة (القيد المزدوج)",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF1F2937)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("صافي الربح التقديري: ${netProfit.toFormattedMoney()}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color(0xFF52C41A))
-            Text("إجمالي القيود المرحلة: ${entries.size}", fontSize = 14.sp, color = Color(0xFF6B7280))
+    var tab by remember { mutableStateOf(0) }
+    val ledger = repository.accountingEngine
+    val report = runCatching { ledger.financialReport() }.getOrNull()
+    Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("التقارير المالية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("جميع القيود المرحلة حتى الآن — دون إغلاق الفترة", style = MaterialTheme.typography.bodySmall)
+        if (report == null) {
+            Text("تعذر احتساب التقرير ضمن حدود القيم المالية.", color = MaterialTheme.colorScheme.error)
+            return@Column
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
-        Text("أرصدة الحسابات وميزان المراجعة", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth().height(220.dp)
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(accounts) { acc ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFFF9FAFB), RoundedCornerShape(8.dp)).padding(10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("${acc.id} - ${acc.name}", fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                        Text(acc.balance.toFormattedMoney(), fontWeight = FontWeight.Bold, color = OyoPrimary, fontSize = 14.sp)
-                    }
-                }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOf("الدخل", "المركز", "المراجعة", "اليومية").forEachIndexed { index, title ->
+                FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(title) })
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        Text("دفتر القيود اليومية (القيد المزدوج المحكم)", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Spacer(modifier = Modifier.height(6.dp))
-
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxSize().weight(1f)
-        ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(entries) { entry ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth().background(Color(0xFFF9FAFB), RoundedCornerShape(8.dp)).padding(12.dp)
-                    ) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(entry.description, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("رقم القيد: ${entry.id}", fontSize = 12.sp, color = Color(0xFF6B7280))
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (tab) {
+                0 -> item {
+                    ReportCard("قائمة الدخل") {
+                        ReportLine("الإيرادات", report.revenue)
+                        ReportLine("تكلفة المبيعات", report.costOfSales)
+                        ReportLine("المصروفات التشغيلية", report.operatingExpenses)
+                        HorizontalDivider()
+                        ReportLine("صافي الربح / الخسارة", report.netProfit)
+                    }
+                }
+                1 -> item {
+                    ReportCard("المركز المالي") {
+                        ReportLine("الأصول", report.assets)
+                        ReportLine("الالتزامات", report.liabilities)
+                        ReportLine("رأس المال وصافي المسحوبات", report.capital)
+                        ReportLine("نتيجة النشاط", report.netProfit)
+                        ReportLine("حقوق الملكية", report.equityIncludingProfit)
+                        Text(if (report.positionBalanced) "المركز المالي متوازن" else "المركز المالي غير متوازن",
+                            color = if (report.positionBalanced) Color(0xFF16803D) else MaterialTheme.colorScheme.error)
+                    }
+                }
+                2 -> {
+                    item {
+                        ReportCard("ميزان المراجعة بالأرصدة") {
+                            ReportLine("إجمالي المدين", report.totalDebit)
+                            ReportLine("إجمالي الدائن", report.totalCredit)
+                            Text(if (report.trialBalanced) "متوازن" else "غير متوازن",
+                                color = if (report.trialBalanced) Color(0xFF16803D) else MaterialTheme.colorScheme.error)
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        entry.lines.forEach { line ->
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("  • ${line.accountName}", fontSize = 13.sp, color = Color(0xFF374151))
-                                Text("مدين: ${line.debit.toFormattedMoney()} | دائن: ${line.credit.toFormattedMoney()}", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                    items(report.trialBalance, key = { it.account.id }) { row ->
+                        ReportCard(row.account.id + " — " + row.account.name) {
+                            ReportLine("مدين", row.debit)
+                            ReportLine("دائن", row.credit)
+                        }
+                    }
+                }
+                else -> {
+                    val entries = ledger.getJournalEntries()
+                    if (entries.isEmpty()) item { Text("لا توجد قيود مرحلة.") }
+                    items(entries.asReversed(), key = { it.id }) { entry ->
+                        ReportCard(entry.description) {
+                            Text(entry.id, style = MaterialTheme.typography.bodySmall)
+                            entry.lines.forEach { line ->
+                                Text(line.accountName, fontWeight = FontWeight.Medium)
+                                ReportLine("مدين", line.debit)
+                                ReportLine("دائن", line.credit)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ReportCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ReportLine(label: String, value: Money) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, Modifier.weight(1f))
+        Text(value.toFormattedMoney(), color = OyoPrimary, fontWeight = FontWeight.Medium)
     }
 }
