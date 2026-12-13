@@ -32,6 +32,7 @@ fun MainAppScreen(storage: BusinessStore? = null) {
         return
     }
     var selectedTab by remember { mutableStateOf(0) }
+    var showCash by remember { mutableStateOf(false) }
     val businessTabs = listOf("الرئيسية", "نقاط البيع", "المخزون", "المشتريات", "العملاء والموردين", "التقارير")
 
     OyoTheme {
@@ -43,7 +44,7 @@ fun MainAppScreen(storage: BusinessStore? = null) {
                 when (appMode) {
                     AppMode.NONE -> {
                         ModeSelectionScreen(
-                            onSelectBusiness = { appMode = AppMode.BUSINESS; selectedTab = 0 },
+                            onSelectBusiness = { appMode = AppMode.BUSINESS; selectedTab = 0; showCash = false },
                             onSelectPersonal = { appMode = AppMode.PERSONAL }
                         )
                     }
@@ -88,7 +89,7 @@ fun MainAppScreen(storage: BusinessStore? = null) {
                                     businessTabs.forEachIndexed { index, title ->
                                         NavigationBarItem(
                                             selected = selectedTab == index,
-                                            onClick = { selectedTab = index },
+                                            onClick = { selectedTab = index; showCash = false },
                                             icon = {},
                                             label = { Text(title, fontSize = 10.sp) },
                                             colors = NavigationBarItemDefaults.colors(
@@ -108,7 +109,8 @@ fun MainAppScreen(storage: BusinessStore? = null) {
                                     .background(Color(0xFFF5F7FA))
                             ) {
                                 when (selectedTab) {
-                                    0 -> DashboardScreen(repository)
+                                    0 -> if (showCash) CashStatementScreen(repository) { showCash = false }
+                                        else DashboardScreen(repository) { showCash = true }
                                     1 -> PosScreen(repository)
                                     2 -> InventoryScreen(repository)
                                     3 -> PurchasesScreen(repository)
