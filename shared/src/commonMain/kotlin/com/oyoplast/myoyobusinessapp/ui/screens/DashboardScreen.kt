@@ -15,19 +15,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.model.Invoice
-import com.oyoplast.myoyobusinessapp.model.Product
 import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
 fun DashboardScreen(repository: BusinessRepository) {
-    var showDemoDataNotice by remember { mutableStateOf(false) }
-
     val totalSales = repository.invoices.filter { it.type == Invoice.InvoiceType.SALE }.sumOf { it.totalAmount }
     val totalPurchases = repository.invoices.filter { it.type == Invoice.InvoiceType.PURCHASE }.sumOf { it.totalAmount }
     val netProfit = repository.accountingEngine.calculateNetProfit()
     val totalAssets = repository.accountingEngine.getTotalAssets()
-    val inventoryValue = repository.products.sumOf { (it.buyPrice * it.stockQuantity).toLong() }
+    val inventoryValue = repository.products.sumOf { it.inventoryValue }
 
     Column(
         modifier = Modifier
@@ -54,21 +51,7 @@ fun DashboardScreen(repository: BusinessRepository) {
                 )
             }
 
-            Button(
-                onClick = {
-                    // Load isolated demo data optionally
-                    if (repository.products.isEmpty()) {
-                        repository.addProduct(Product("p1", "لابتوب ديل", "1001", 1200000L, 1500000L, 10.0, "إلكترونيات", "قطعة"))
-                        repository.addProduct(Product("p2", "شاشة سامسونج", "1002", 350000L, 450000L, 15.0, "شاشات", "قطعة"))
-                        repository.addProduct(Product("p3", "طابعة إبسون", "1003", 500000L, 650000L, 8.0, "أجهزة مكتبية", "قطعة"))
-                        showDemoDataNotice = true
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("إضافة عينة تجريبية", color = Color.White, fontSize = 12.sp)
-            }
+
         }
 
         Spacer(modifier = Modifier.height(16.dp))
