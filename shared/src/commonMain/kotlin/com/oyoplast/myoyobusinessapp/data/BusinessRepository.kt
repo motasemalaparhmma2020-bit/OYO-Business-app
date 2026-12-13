@@ -9,13 +9,77 @@ import kotlin.math.abs
 import com.oyoplast.myoyobusinessapp.model.*
 
 @OptIn(kotlin.time.ExperimentalTime::class)
-class BusinessRepository {
-    val accountingEngine = AccountingEngine()
+class BusinessRepository(private val storage: BusinessStore? = null) {
+    private var ledger = AccountingEngine()
+    val accountingEngine: com.oyoplast.myoyobusinessapp.engine.LedgerReadView get() = ledger
 
-    val products = mutableStateListOf<Product>()
-    val contacts = mutableStateListOf<Contact>()
-    val invoices = mutableStateListOf<Invoice>()
-    val vouchers = mutableStateListOf<Voucher>()
+    private val productRows = mutableStateListOf<Product>()
+    private val contactRows = mutableStateListOf<Contact>()
+    private val invoiceRows = mutableStateListOf<Invoice>()
+    private val voucherRows = mutableStateListOf<Voucher>()
+    val products: List<Product> get() = productRows
+    val contacts: List<Contact> get() = contactRows
+    val invoices: List<Invoice> get() = invoiceRows
+    val vouchers: List<Voucher> get() = voucherRows
+
+    private var persisted: String? = storage?.load()
+
+    init {
+        persisted?.let { install(BusinessSnapshotCodec.decode(it)) }
+    }
+
+    private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
+        vouchers.toList(), ledger.getJournalEntries())
+
+    private fun install(state: BusinessSnapshot) {
+        val restored = AccountingEngine()
+        require(state.journal.isEmpty() || restored.postEntries(state.journal)) { "Invalid saved journal" }
+        val accounts = restored.getAccounts().associateBy { it.id }
+        fun balance(id: String) = accounts.getValue(id).balance
+        require(state.products.map { it.id }.distinct().size == state.products.size)
+        require(state.contacts.map { it.id }.distinct().size == state.contacts.size)
+        require(state.invoices.map { it.id }.distinct().size == state.invoices.size)
+        require(state.vouchers.map { it.id }.distinct().size == state.vouchers.size)
+        require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null })
+        require(state.contacts.all { it.balance >= 0 })
+        require(state.products.fold(0L) { acc, p -> checkedAdd(acc, p.inventoryValue) } ==
+            balance(AccountingEngine.ACC_INVENTORY)) { "Inventory does not reconcile" }
+        for ((type, account) in listOf(Contact.ContactType.CUSTOMER to AccountingEngine.ACC_CUSTOMERS,
+            Contact.ContactType.SUPPLIER to AccountingEngine.ACC_SUPPLIERS)) {
+            require(state.contacts.filter { it.type == type }.fold(0L) { acc, c -> checkedAdd(acc, c.balance) } ==
+                balance(account)) { "Contact balances do not reconcile" }
+        }
+        publish(state, restored)
+    }
+
+    private fun publish(state: BusinessSnapshot, restored: AccountingEngine) {
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            productRows.clear(); productRows.addAll(state.products)
+            contactRows.clear(); contactRows.addAll(state.contacts)
+            invoiceRows.clear(); invoiceRows.addAll(state.invoices)
+            voucherRows.clear(); voucherRows.addAll(state.vouchers)
+        }
+        ledger = restored
+    }
+
+    // The staged repository cannot change visible data. Publish only after durable save.
+    // This initial snapshot store is intended for a single writer; no remote sync yet.
+    private fun transact(action: BusinessRepository.() -> Boolean): Boolean {
+        val store = storage ?: return action()
+        val staged = BusinessRepository()
+        return try {
+            staged.install(snapshot())
+            if (!staged.action()) return false
+            val state = staged.snapshot()
+            val next = BusinessSnapshotCodec.encode(state)
+            if (!store.compareAndSet(persisted, next)) return false
+            persisted = next
+            publish(state, staged.ledger)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     // Quantities are validated to 3 decimal places. All book values are Long.
     // Bound intermediate multiplication; reject oversized transactions instead of wrapping.
@@ -42,26 +106,30 @@ class BusinessRepository {
             JournalLine(AccountingEngine.ACC_CAPITAL, "", amount, 0L),
             JournalLine(account, "", 0L, amount)
         )
-        return accountingEngine.postEntry(JournalEntry(id, Clock.System.now().toEpochMilliseconds(), "رصيد افتتاحي", lines))
+        return ledger.postEntry(JournalEntry(id, Clock.System.now().toEpochMilliseconds(), "رصيد افتتاحي", lines))
     }
 
-    fun addProduct(product: Product): Boolean {
+    fun addProduct(product: Product): Boolean = transact { addProductInternal(product) }
+
+    private fun addProductInternal(product: Product): Boolean {
         if (product.id.isBlank() || product.name.isBlank() || product.buyPrice < 0L || product.sellPrice <= 0L ||
             products.any { it.id == product.id || (product.barcode.isNotBlank() && it.barcode == product.barcode) }) return false
         val quantity = units(product.stockQuantity) ?: return false
         val value = prorate(product.buyPrice, quantity, 1000L) ?: return false
         if (quantity > 0L && value == 0L) return false
         if (!openingEntry("OPEN-P-" + product.id, AccountingEngine.ACC_INVENTORY, value, true)) return false
-        products.add(product.copy(stockQuantity = quantity / 1000.0, inventoryValue = value))
+        productRows.add(product.copy(stockQuantity = quantity / 1000.0, inventoryValue = value))
         return true
     }
 
-    fun addContact(contact: Contact): Boolean {
+    fun addContact(contact: Contact): Boolean = transact { addContactInternal(contact) }
+
+    private fun addContactInternal(contact: Contact): Boolean {
         if (contact.id.isBlank() || contact.name.isBlank() || contact.balance < 0L || contacts.any { it.id == contact.id }) return false
         val customer = contact.type == Contact.ContactType.CUSTOMER
         val account = if (customer) AccountingEngine.ACC_CUSTOMERS else AccountingEngine.ACC_SUPPLIERS
         if (!openingEntry("OPEN-C-" + contact.id, account, contact.balance, customer)) return false
-        contacts.add(contact)
+        contactRows.add(contact)
         return true
     }
 
@@ -78,7 +146,9 @@ class BusinessRepository {
         return total
     }
 
-    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money): Boolean {
+    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money): Boolean = transact { processSaleInternal(contactId, contactName, items, paidAmount, discount) }
+
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money): Boolean {
         val totalWithoutDiscount = validTotal(items) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val total = totalWithoutDiscount - discount
@@ -130,17 +200,17 @@ class BusinessRepository {
         )
 
         val batch = if (totalCost > 0L) listOf(entry, JournalEntry("JE-COGS-$invoiceId", timestamp, "إثبات تكلفة مبيعات $invoiceId", cogsLines)) else listOf(entry)
-        val success = accountingEngine.postEntries(batch)
+        val success = ledger.postEntries(batch)
         if (success) {
-            if (customer != null && newBalance != null) contacts[contacts.indexOf(customer)] = customer.copy(balance = newBalance)
-            for ((index, product) in changedProducts) products[index] = product
-            invoices.add(
+            if (customer != null && newBalance != null) contactRows[contacts.indexOf(customer)] = customer.copy(balance = newBalance)
+            for ((index, product) in changedProducts) productRows[index] = product
+            invoiceRows.add(
                 Invoice(
                     id = invoiceId,
                     type = Invoice.InvoiceType.SALE,
                     contactId = contactId,
                     contactName = contactName ?: "عميل نقدي",
-                    items = items,
+                    items = items.toList(),
                     totalAmount = total,
                     paidAmount = paidAmount,
                     discount = discount,
@@ -153,7 +223,9 @@ class BusinessRepository {
         return false
     }
 
-    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money): Boolean {
+    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money): Boolean = transact { processPurchaseInternal(supplierId, supplierName, items, paidAmount) }
+
+    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money): Boolean {
         val total = validTotal(items) ?: return false
         if (paidAmount < 0L || paidAmount > total) return false
         val supplier = contacts.find { it.id == supplierId && it.type == Contact.ContactType.SUPPLIER } ?: return false
@@ -196,11 +268,11 @@ class BusinessRepository {
             lines = lines
         )
 
-        val success = accountingEngine.postEntry(entry)
+        val success = ledger.postEntry(entry)
         if (success) {
-            contacts[contacts.indexOf(supplier)] = supplier.copy(balance = newBalance)
-            for ((index, product) in changedProducts) products[index] = product
-            invoices.add(
+            contactRows[contacts.indexOf(supplier)] = supplier.copy(balance = newBalance)
+            for ((index, product) in changedProducts) productRows[index] = product
+            invoiceRows.add(
                 Invoice(
                     id = invoiceId,
                     type = Invoice.InvoiceType.PURCHASE,
@@ -219,7 +291,9 @@ class BusinessRepository {
         return false
     }
 
-    fun addVoucher(voucher: Voucher): Boolean {
+    fun addVoucher(voucher: Voucher): Boolean = transact { addVoucherInternal(voucher) }
+
+    private fun addVoucherInternal(voucher: Voucher): Boolean {
         if (voucher.id.isBlank() || vouchers.any { it.id == voucher.id } || voucher.amount <= 0L) return false
         val expectedType = if (voucher.type == Voucher.VoucherType.RECEIPT) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER
         val contact = contacts.find { it.id == voucher.contactId && it.type == expectedType } ?: return false
@@ -247,10 +321,10 @@ class BusinessRepository {
             lines = lines
         )
 
-        val success = accountingEngine.postEntry(entry)
+        val success = ledger.postEntry(entry)
         if (success) {
-            contacts[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - voucher.amount)
-            vouchers.add(voucher.copy(timestamp = timestamp))
+            contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - voucher.amount)
+            voucherRows.add(voucher.copy(timestamp = timestamp))
             return true
         }
         return false
