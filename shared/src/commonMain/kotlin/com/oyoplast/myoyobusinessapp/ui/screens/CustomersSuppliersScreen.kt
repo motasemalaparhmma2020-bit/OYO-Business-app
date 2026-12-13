@@ -24,6 +24,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
     var showAddDialog by remember { mutableStateOf(false) }
     var showVoucherDialog by remember { mutableStateOf<Contact?>(null) }
 
+    var error by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var type by remember { mutableStateOf(Contact.ContactType.CUSTOMER) }
@@ -123,6 +124,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
                     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("رقم الهاتف") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = initialBalanceRials, onValueChange = { initialBalanceRials = it }, label = { Text("الرصيد الافتتاحي (ريال)") }, modifier = Modifier.fillMaxWidth())
 
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = type == Contact.ContactType.CUSTOMER, onClick = { type = Contact.ContactType.CUSTOMER })
                         Text("عميل")
@@ -134,20 +136,22 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
             },
             confirmButton = {
                 Button(onClick = {
-                    val balRials = initialBalanceRials.toLongOrNull() ?: 0L
-                    if (name.isNotBlank()) {
-                        repository.addContact(
+                    val balRials = initialBalanceRials.toLongOrNull()
+                    if (name.isNotBlank() && balRials != null && balRials in 0L..(Long.MAX_VALUE / 100)) {
+                        val success = repository.addContact(
                             Contact(
                                 id = "c-${repository.contacts.size + 1}",
                                 name = name,
-                                phone = phone.ifBlank { "0700000000" },
+                                phone = phone.trim(),
                                 type = type,
                                 balance = balRials * 100
                             )
                         )
+                        if (!success) { error = "تعذر حفظ الحساب أو ترحيل الرصيد الافتتاحي."; return@Button }
+                        error = null
                         showAddDialog = false
                         name = ""; phone = ""; initialBalanceRials = "0"
-                    }
+                    } else { error = "أدخل الاسم ورصيداً افتتاحياً صحيحاً." }
                 }) {
                     Text("حفظ")
                 }
@@ -167,29 +171,32 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = voucherAmountRials, onValueChange = { voucherAmountRials = it }, label = { Text("المبلغ (ريال)") }, modifier = Modifier.fillMaxWidth())
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     OutlinedTextField(value = voucherNotes, onValueChange = { voucherNotes = it }, label = { Text("ملاحظات / البيان") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Button(onClick = {
                     val amountRials = voucherAmountRials.toLongOrNull() ?: 0L
-                    if (amountRials > 0L) {
+                    if (amountRials in 1L..(Long.MAX_VALUE / 100)) {
                         val vType = if (contact.type == Contact.ContactType.CUSTOMER) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT
-                        repository.addVoucher(
+                        val success = repository.addVoucher(
                             Voucher(
                                 id = "v-${repository.vouchers.size + 1}",
                                 type = vType,
                                 contactId = contact.id,
                                 contactName = contact.name,
                                 amount = amountRials * 100,
-                                timestamp = 1716210000L,
+                                timestamp = 0L, // Repository assigns posting time
                                 notes = voucherNotes
                             )
                         )
+                        if (!success) { error = "تعذر ترحيل السند: تحقق من الرصيد المستحق."; return@Button }
+                        error = null
                         showVoucherDialog = null
                         voucherAmountRials = ""
                         voucherNotes = ""
-                    }
+                    } else { error = "أدخل مبلغاً صحيحاً وموجباً." }
                 }) {
                     Text("ترحيل السند")
                 }
