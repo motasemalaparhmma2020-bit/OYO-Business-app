@@ -16,12 +16,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.model.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 private enum class PosStep { CATALOG, CART, PAYMENT, RECEIPT }
-private enum class PaymentKind(val title: String) { CASH("نقدي"), CREDIT("آجل"), PARTIAL("نقد وآجل") }
+private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("آجل"), PARTIAL("جزئي وآجل") }
 
 /** Mobile flow based on recovered design references 006–010.
  * Real repository data only. Camera scanning, item photos and printing are not implemented here.
@@ -35,6 +36,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
     var discountText by remember { mutableStateOf("0") }
     var paidText by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf(PaymentKind.CASH) }
+    var funds by remember { mutableStateOf(FundsAccount.CASH) }
     var customerId by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<Invoice?>(null) }
@@ -68,6 +70,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
         paidText = ""
         customerId = null
         payment = PaymentKind.CASH
+        funds = FundsAccount.CASH
         receipt = null
         message = null
         step = PosStep.CATALOG
@@ -187,6 +190,18 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                                 }
                             }
                         }
+                        if (payment != PaymentKind.CREDIT) item {
+                            Text("حساب الاستلام")
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                FundsAccount.entries.forEach { option ->
+                                    FilterChip(funds == option, { funds = option }, label = { Text(when (option) {
+                                        FundsAccount.CASH -> "الصندوق"
+                                        FundsAccount.WALLET -> "المحفظة"
+                                        FundsAccount.BANK -> "البنك"
+                                    }) })
+                                }
+                            }
+                        }
                         if (payment != PaymentKind.CASH) {
                             item { Text("اختر العميل", fontWeight = FontWeight.Bold) }
                             if (customers.isEmpty()) item { Text("لا توجد حسابات عملاء. أضف عميلاً أولاً.") }
@@ -199,7 +214,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                         }
                         if (payment == PaymentKind.PARTIAL) item {
                             OutlinedTextField(paidText, { paidText = it }, Modifier.fillMaxWidth(),
-                                label = { Text("المدفوع نقداً (ريال)") }, singleLine = true)
+                                label = { Text("المدفوع (ريال)") }, singleLine = true)
                         }
                         item { PosAmount("صافي الفاتورة", amount) }
                         item { PosAmount("المدفوع", paid) }
@@ -208,7 +223,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                     Button(onClick = {
                         if (amount != null && paid != null && discount != null) {
                             val contact = if (needsCustomer) selectedCustomer else null
-                            if (repository.processSale(contact?.id, contact?.name, cart.toList(), paid, discount)) {
+                            if (repository.processSale(contact?.id, contact?.name, cart.toList(), paid, discount, funds)) {
                                 receipt = repository.invoices.lastOrNull()
                                 message = null
                                 step = PosStep.RECEIPT
