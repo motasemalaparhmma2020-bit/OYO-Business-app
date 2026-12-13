@@ -37,41 +37,53 @@ class AccountingEngine(
 
     fun getJournalEntries(): List<JournalEntry> = journalEntries.toList()
 
-    fun postEntry(entry: JournalEntry): Boolean {
-        if (postedEntryIds.contains(entry.id)) return false
-        if (entry.lines.isEmpty()) return false
+    // All mutations are staged before publication. This is an in-memory ledger;
+    // durable transactions must be supplied by the storage layer.
+    fun postEntry(entry: JournalEntry): Boolean = postEntries(listOf(entry))
 
-        val totalDebit = entry.lines.sumOf { it.debit }
-        val totalCredit = entry.lines.sumOf { it.credit }
-
-        if (totalDebit != totalCredit) return false
-
-        for (line in entry.lines) {
-            if (!accountsMap.containsKey(line.accountId)) return false
-        }
-
-        val backupBalances = accountsMap.mapValues { it.value.balance }
+    fun postEntries(entries: List<JournalEntry>): Boolean {
+        if (entries.isEmpty()) return false
+        val staged = accountsMap.toMutableMap()
+        val ids = postedEntryIds.toMutableSet()
+        val accepted = mutableListOf<JournalEntry>()
         try {
-            journalEntries.add(entry)
-            postedEntryIds.add(entry.id)
-
-            for (line in entry.lines) {
-                val account = accountsMap[line.accountId] ?: continue
-                val netChange = when (account.type) {
-                    Account.AccountType.ASSET, Account.AccountType.EXPENSE -> line.debit - line.credit
-                    Account.AccountType.LIABILITY, Account.AccountType.EQUITY, Account.AccountType.REVENUE -> line.credit - line.debit
+            for (entry in entries) {
+                if (entry.id.isBlank() || !ids.add(entry.id) || entry.lines.size < 2) return false
+                var debit = 0L
+                var credit = 0L
+                val lines = entry.lines.map { line ->
+                    if (line.debit < 0L || line.credit < 0L ||
+                        (line.debit == 0L) == (line.credit == 0L)) return false
+                    val account = staged[line.accountId] ?: return false
+                    debit = checkedAdd(debit, line.debit)
+                    credit = checkedAdd(credit, line.credit)
+                    val change = when (account.type) {
+                        Account.AccountType.ASSET, Account.AccountType.EXPENSE -> line.debit - line.credit
+                        else -> line.credit - line.debit
+                    }
+                    staged[line.accountId] = account.copy(balance = checkedAdd(account.balance, change))
+                    line.copy(accountName = account.name)
                 }
-                accountsMap[line.accountId] = account.copy(balance = account.balance + netChange)
+                if (debit == 0L || debit != credit) return false
+                accepted.add(entry.copy(lines = lines))
             }
-            return true
-        } catch (e: Exception) {
-            for ((id, balance) in backupBalances) {
-                accountsMap[id] = accountsMap[id]!!.copy(balance = balance)
-            }
-            journalEntries.remove(entry)
-            postedEntryIds.remove(entry.id)
+            // Ensure the exposed aggregate reports also remain representable.
+            fun total(type: Account.AccountType): Long = staged.values
+                .filter { it.type == type }.fold(0L) { acc, account -> checkedAdd(acc, account.balance) }
+            val revenue = total(Account.AccountType.REVENUE)
+            val expense = total(Account.AccountType.EXPENSE)
+            checkedSubtract(revenue, expense)
+            total(Account.AccountType.ASSET)
+            total(Account.AccountType.LIABILITY)
+            total(Account.AccountType.EQUITY)
+        } catch (_: ArithmeticException) {
             return false
         }
+        accountsMap.clear()
+        accountsMap.putAll(staged)
+        postedEntryIds.addAll(accepted.map { it.id })
+        journalEntries.addAll(accepted)
+        return true
     }
 
     fun calculateNetProfit(): Money {
@@ -87,4 +99,18 @@ class AccountingEngine(
     fun getTotalLiabilities(): Money {
         return accountsMap.values.filter { it.type == Account.AccountType.LIABILITY }.sumOf { it.balance }
     }
+}
+
+internal fun checkedAdd(a: Long, b: Long): Long {
+    if ((b > 0 && a > Long.MAX_VALUE - b) || (b < 0 && a < Long.MIN_VALUE - b)) {
+        throw ArithmeticException("Money overflow")
+    }
+    return a + b
+}
+
+internal fun checkedSubtract(a: Long, b: Long): Long {
+    if ((b > 0 && a < Long.MIN_VALUE + b) || (b < 0 && a > Long.MAX_VALUE + b)) {
+        throw ArithmeticException("Money overflow")
+    }
+    return a - b
 }
