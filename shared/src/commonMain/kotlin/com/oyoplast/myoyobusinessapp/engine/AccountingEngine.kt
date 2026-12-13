@@ -25,6 +25,7 @@ class AccountingEngine(
         const val ACC_CUSTOMERS = "103"    // العملاء والمدينون
         const val ACC_SUPPLIERS = "201"    // الموردون والدائنون
         const val ACC_CAPITAL = "301"      // رأس المال
+        const val ACC_OTHER_INCOME = "402" // إيرادات أخرى
         const val ACC_SALES = "401"        // إيرادات المبيعات
         const val ACC_PURCHASES = "501"    // تكلفة المشتريات والمبيعات
         const val ACC_EXPENSES = "502"     // المصروفات التشغيلية
@@ -36,6 +37,7 @@ class AccountingEngine(
             Account(ACC_SUPPLIERS, "الموردون والدائنون", Account.AccountType.LIABILITY, 0L),
             Account(ACC_CAPITAL, "رأس المال", Account.AccountType.EQUITY, 0L),
             Account(ACC_SALES, "إيرادات المبيعات", Account.AccountType.REVENUE, 0L),
+            Account(ACC_OTHER_INCOME, "إيرادات أخرى", Account.AccountType.REVENUE, 0L),
             Account(ACC_PURCHASES, "تكلفة المشتريات والمبيعات", Account.AccountType.EXPENSE, 0L),
             Account(ACC_EXPENSES, "المصروفات التشغيلية", Account.AccountType.EXPENSE, 0L)
         )
