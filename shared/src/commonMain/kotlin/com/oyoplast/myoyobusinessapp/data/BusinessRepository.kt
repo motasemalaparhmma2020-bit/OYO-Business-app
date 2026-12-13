@@ -62,6 +62,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             invoiceRows.clear(); invoiceRows.addAll(state.invoices)
             voucherRows.clear(); voucherRows.addAll(state.vouchers)
             ledger = restored
+        }
     }
 
     // The staged repository cannot change visible data. Publish only after durable save.
@@ -280,7 +281,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
                     type = Invoice.InvoiceType.PURCHASE,
                     contactId = supplierId,
                     contactName = supplierName,
-                    items = items,
+                    items = items.toList(),
                     totalAmount = total,
                     paidAmount = paidAmount,
                     discount = 0L,
