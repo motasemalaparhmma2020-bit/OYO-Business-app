@@ -21,6 +21,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 @Composable
 fun InventoryScreen(repository: BusinessRepository) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
     var barcode by remember { mutableStateOf("") }
     var buyPriceText by remember { mutableStateOf("") }
@@ -92,17 +93,18 @@ fun InventoryScreen(repository: BusinessRepository) {
                     OutlinedTextField(value = sellPriceText, onValueChange = { sellPriceText = it }, label = { Text("سعر البيع (ريال)") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = stockText, onValueChange = { stockText = it }, label = { Text("الكمية الأولية بالمخزون") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("التصنيف") }, modifier = Modifier.fillMaxWidth())
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("الوحدة (قطعة، كيلو، إلخ)") }, modifier = Modifier.fillMaxWidth())
                 }
             },
             confirmButton = {
                 Button(onClick = {
-                    val buyRials = buyPriceText.toLongOrNull() ?: 0L
+                    val buyRials = buyPriceText.toLongOrNull()
                     val sellRials = sellPriceText.toLongOrNull() ?: 0L
-                    val stock = stockText.toDoubleOrNull() ?: 0.0
+                    val stock = stockText.ifBlank { "0" }.toDoubleOrNull()
 
-                    if (name.isNotBlank() && sellRials > 0) {
-                        repository.addProduct(
+                    if (name.isNotBlank() && buyRials != null && buyRials in 0L..(Long.MAX_VALUE / 100) && sellRials in 1L..(Long.MAX_VALUE / 100) && stock != null) {
+                        val success = repository.addProduct(
                             Product(
                                 id = "p-${repository.products.size + 1}",
                                 name = name,
@@ -114,9 +116,11 @@ fun InventoryScreen(repository: BusinessRepository) {
                                 unit = unit
                             )
                         )
+                        if (!success) { error = "تعذر حفظ الصنف: راجع الكمية والسعر والباركود."; return@Button }
+                        error = null
                         showAddDialog = false
                         name = ""; barcode = ""; buyPriceText = ""; sellPriceText = ""; stockText = ""; category = ""
-                    }
+                    } else { error = "أدخل بيانات الصنف والأسعار والكمية بصورة صحيحة." }
                 }) {
                     Text("حفظ وإضافة")
                 }
