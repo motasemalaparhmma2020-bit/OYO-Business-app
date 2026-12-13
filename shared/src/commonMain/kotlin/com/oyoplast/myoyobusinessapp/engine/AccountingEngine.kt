@@ -4,9 +4,17 @@ import com.oyoplast.myoyobusinessapp.model.Account
 import com.oyoplast.myoyobusinessapp.model.JournalEntry
 import com.oyoplast.myoyobusinessapp.model.Money
 
+interface LedgerReadView {
+    fun getAccounts(): List<Account>
+    fun getJournalEntries(): List<JournalEntry>
+    fun calculateNetProfit(): Money
+    fun getTotalAssets(): Money
+    fun getTotalLiabilities(): Money
+}
+
 class AccountingEngine(
     initialAccounts: List<Account> = defaultAccounts()
-) {
+) : LedgerReadView {
     private val accountsMap = initialAccounts.associateBy { it.id }.toMutableMap()
     private val journalEntries = mutableListOf<JournalEntry>()
     private val postedEntryIds = mutableSetOf<String>()
@@ -33,9 +41,9 @@ class AccountingEngine(
         )
     }
 
-    fun getAccounts(): List<Account> = accountsMap.values.toList()
+    override fun getAccounts(): List<Account> = accountsMap.values.toList()
 
-    fun getJournalEntries(): List<JournalEntry> = journalEntries.toList()
+    override fun getJournalEntries(): List<JournalEntry> = journalEntries.toList()
 
     // All mutations are staged before publication. This is an in-memory ledger;
     // durable transactions must be supplied by the storage layer.
@@ -86,17 +94,17 @@ class AccountingEngine(
         return true
     }
 
-    fun calculateNetProfit(): Money {
+    override fun calculateNetProfit(): Money {
         val totalRevenue = accountsMap.values.filter { it.type == Account.AccountType.REVENUE }.sumOf { it.balance }
         val totalExpense = accountsMap.values.filter { it.type == Account.AccountType.EXPENSE }.sumOf { it.balance }
         return totalRevenue - totalExpense
     }
 
-    fun getTotalAssets(): Money {
+    override fun getTotalAssets(): Money {
         return accountsMap.values.filter { it.type == Account.AccountType.ASSET }.sumOf { it.balance }
     }
 
-    fun getTotalLiabilities(): Money {
+    override fun getTotalLiabilities(): Money {
         return accountsMap.values.filter { it.type == Account.AccountType.LIABILITY }.sumOf { it.balance }
     }
 }
