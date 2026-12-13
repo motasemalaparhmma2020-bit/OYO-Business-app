@@ -125,6 +125,19 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         return true
     }
 
+    // Metadata edits never alter cost, stock quantity, or historical invoice lines.
+    fun editProduct(id: String, name: String, barcode: String, sellPrice: Money, category: String): Boolean =
+        transact {
+            val index = products.indexOfFirst { it.id == id }
+            if (index < 0 || name.isBlank() || sellPrice <= 0L ||
+                products.any { it.id != id && barcode.isNotBlank() && it.barcode == barcode }) false
+            else {
+                productRows[index] = products[index].copy(name = name.trim(), barcode = barcode.trim(),
+                    sellPrice = sellPrice, category = category.trim().ifBlank { "عام" })
+                true
+            }
+        }
+
     fun addContact(contact: Contact): Boolean = transact { addContactInternal(contact) }
 
     private fun addContactInternal(contact: Contact): Boolean {
