@@ -2,8 +2,11 @@ package com.oyoplast.myoyobusinessapp.data
 
 import androidx.compose.runtime.mutableStateListOf
 import com.oyoplast.myoyobusinessapp.engine.AccountingEngine
+import com.oyoplast.myoyobusinessapp.engine.checkedAdd
+import kotlin.time.Clock
 import com.oyoplast.myoyobusinessapp.model.*
 
+@OptIn(kotlin.time.ExperimentalTime::class)
 class BusinessRepository {
     val accountingEngine = AccountingEngine()
 
@@ -36,21 +39,40 @@ class BusinessRepository {
         }
     }
 
+    private fun validTotal(items: List<InvoiceItem>): Long? {
+        if (items.isEmpty() || items.map { it.productId }.distinct().size != items.size) return null
+        var total = 0L
+        for (item in items) {
+            if (!item.quantity.isFinite() || item.quantity <= 0.0 || item.unitPrice <= 0L || item.total <= 0L) return null
+            val computed = item.quantity * item.unitPrice
+            if (!computed.isFinite() || computed >= Long.MAX_VALUE.toDouble() || computed.toLong() != item.total) return null
+            try { total = checkedAdd(total, item.total) } catch (_: ArithmeticException) { return null }
+        }
+        return total
+    }
+
     fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money): Boolean {
-        val totalWithoutDiscount = items.sumOf { it.total }
+        val totalWithoutDiscount = validTotal(items) ?: return false
+        if (discount < 0L || discount >= totalWithoutDiscount) return false
         val total = totalWithoutDiscount - discount
+        if (paidAmount < 0L || paidAmount > total) return false
+        val customer = contactId?.let { id -> contacts.find { it.id == id && it.type == Contact.ContactType.CUSTOMER } }
+        if ((contactId != null && customer == null) || (paidAmount < total && customer == null)) return false
+        val newBalance = try { customer?.let { checkedAdd(it.balance, total - paidAmount) } } catch (_: ArithmeticException) { return false }
         val invoiceId = "INV-${1000 + invoices.size + 1}"
-        val timestamp = 1716210000L
+        val timestamp = Clock.System.now().toEpochMilliseconds()
 
         for (item in items) {
             val p = products.find { it.id == item.productId }
-            if (p == null || p.stockQuantity < item.quantity) return false
+            if (p == null || !p.stockQuantity.isFinite() || p.stockQuantity < item.quantity || p.buyPrice < 0L) return false
         }
 
         var totalCost: Money = 0L
         for (item in items) {
             val p = products.find { it.id == item.productId }!!
-            totalCost += (p.buyPrice * item.quantity).toLong()
+            val cost = p.buyPrice * item.quantity
+            if (!cost.isFinite() || cost >= Long.MAX_VALUE.toDouble()) return false
+            try { totalCost = checkedAdd(totalCost, cost.toLong()) } catch (_: ArithmeticException) { return false }
         }
 
         val lines = mutableListOf<JournalLine>()
@@ -60,7 +82,6 @@ class BusinessRepository {
         val remaining = total - paidAmount
         if (remaining > 0L && contactId != null) {
             lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", remaining, 0L))
-            updateContactBalance(contactId, remaining)
         }
         lines.add(JournalLine(AccountingEngine.ACC_SALES, "إيرادات المبيعات", 0L, total))
 
@@ -76,12 +97,13 @@ class BusinessRepository {
             lines = lines
         )
 
-        val success = accountingEngine.postEntry(entry)
+        val batch = if (totalCost > 0L) listOf(entry, JournalEntry("JE-COGS-$invoiceId", timestamp, "إثبات تكلفة مبيعات $invoiceId", cogsLines)) else listOf(entry)
+        val success = accountingEngine.postEntries(batch)
         if (success) {
+            if (customer != null && newBalance != null) contacts[contacts.indexOf(customer)] = customer.copy(balance = newBalance)
             for (item in items) {
                 updateStock(item.productId, -item.quantity)
             }
-            accountingEngine.postEntry(JournalEntry("JE-COGS-$invoiceId", timestamp, "إثبات تكلفة مبيعات $invoiceId", cogsLines))
             invoices.add(
                 Invoice(
                     id = invoiceId,
@@ -102,9 +124,16 @@ class BusinessRepository {
     }
 
     fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money): Boolean {
-        val total = items.sumOf { it.total }
+        val total = validTotal(items) ?: return false
+        if (paidAmount < 0L || paidAmount > total) return false
+        val supplier = contacts.find { it.id == supplierId && it.type == Contact.ContactType.SUPPLIER } ?: return false
+        val newBalance = try { checkedAdd(supplier.balance, total - paidAmount) } catch (_: ArithmeticException) { return false }
+        for (item in items) {
+            val product = products.find { it.id == item.productId } ?: return false
+            if (!product.stockQuantity.isFinite() || product.stockQuantity < 0.0 || !(product.stockQuantity + item.quantity).isFinite()) return false
+        }
         val invoiceId = "PUR-${1000 + invoices.size + 1}"
-        val timestamp = 1716210000L
+        val timestamp = Clock.System.now().toEpochMilliseconds()
 
         val lines = mutableListOf<JournalLine>()
         lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "المخزون والبضائع", total, 0L))
@@ -115,7 +144,6 @@ class BusinessRepository {
         val remaining = total - paidAmount
         if (remaining > 0L) {
             lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", 0L, remaining))
-            updateContactBalance(supplierId, remaining)
         }
 
         val entry = JournalEntry(
@@ -127,6 +155,7 @@ class BusinessRepository {
 
         val success = accountingEngine.postEntry(entry)
         if (success) {
+            contacts[contacts.indexOf(supplier)] = supplier.copy(balance = newBalance)
             for (item in items) {
                 updateStock(item.productId, item.quantity)
                 val idx = products.indexOfFirst { it.id == item.productId }
@@ -154,33 +183,37 @@ class BusinessRepository {
     }
 
     fun addVoucher(voucher: Voucher): Boolean {
-        val entryId = "VCH-${1000 + vouchers.size + 1}"
+        if (voucher.id.isBlank() || vouchers.any { it.id == voucher.id } || voucher.amount <= 0L) return false
+        val expectedType = if (voucher.type == Voucher.VoucherType.RECEIPT) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER
+        val contact = contacts.find { it.id == voucher.contactId && it.type == expectedType } ?: return false
+        if (voucher.amount > contact.balance) return false
+        val timestamp = Clock.System.now().toEpochMilliseconds()
+        val entryId = "VCH-${voucher.id}"
         val lines = mutableListOf<JournalLine>()
 
         if (voucher.type == Voucher.VoucherType.RECEIPT) {
             lines.add(JournalLine(AccountingEngine.ACC_CASH, "الصندوق والخزينة", voucher.amount, 0L))
             if (voucher.contactId != null) {
                 lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", 0L, voucher.amount))
-                updateContactBalance(voucher.contactId, -voucher.amount)
             }
         } else {
             if (voucher.contactId != null) {
                 lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", voucher.amount, 0L))
-                updateContactBalance(voucher.contactId, -voucher.amount)
             }
             lines.add(JournalLine(AccountingEngine.ACC_CASH, "الصندوق والخزينة", 0L, voucher.amount))
         }
 
         val entry = JournalEntry(
             id = "JE-$entryId",
-            timestamp = voucher.timestamp,
+            timestamp = timestamp,
             description = voucher.notes.ifBlank { if (voucher.type == Voucher.VoucherType.RECEIPT) "سند قبض" else "سند صرف" },
             lines = lines
         )
 
         val success = accountingEngine.postEntry(entry)
         if (success) {
-            vouchers.add(voucher)
+            contacts[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - voucher.amount)
+            vouchers.add(voucher.copy(timestamp = timestamp))
             return true
         }
         return false
