@@ -88,4 +88,35 @@ class BusinessStorageTest {
         assertFalse(reopened.editProduct("p", "رفض", "777", 500, "عام"))
         assertEquals(updated, reopened.products.single())
     }
+    @Test fun backupRoundTripAndNoOverwrite() {
+        val source = setup(MemoryStore())
+        assertTrue(source.processSale("c", "عميل", listOf(InvoiceItem("p", "صنف", 2.0, 300, 600)), 0, 0))
+        val payload = source.exportBusinessBackup()
+        val destination = MemoryStore()
+        val restored = BusinessRepository(destination)
+        assertTrue(restored.restoreBusinessBackupIntoEmpty(payload))
+        assertEquals(source.products, restored.products)
+        assertEquals(source.contacts, restored.contacts)
+        assertEquals(source.invoices, restored.invoices)
+        assertEquals(source.accountingEngine.getJournalEntries(), restored.accountingEngine.getJournalEntries())
+        assertEquals(payload, BusinessRepository(destination).exportBusinessBackup())
+        assertFalse(restored.restoreBusinessBackupIntoEmpty(payload))
+        assertEquals(payload, destination.value)
+    }
+
+    @Test fun restoreRejectsInvalidDataAndFailedOrStaleStorage() {
+        val payload = setup(MemoryStore()).exportBusinessBackup()
+        val store = MemoryStore()
+        val empty = BusinessRepository(store)
+        assertFalse(empty.restoreBusinessBackupIntoEmpty("invalid"))
+        assertNull(store.value)
+        store.reject = true
+        assertFalse(empty.restoreBusinessBackupIntoEmpty(payload))
+        assertTrue(empty.products.isEmpty())
+        store.reject = false
+        val other = BusinessRepository(store)
+        assertTrue(other.addContact(Contact("other", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
+        assertFalse(empty.restoreBusinessBackupIntoEmpty(payload))
+        assertEquals("other", BusinessRepository(store).contacts.single().id)
+    }
 }
