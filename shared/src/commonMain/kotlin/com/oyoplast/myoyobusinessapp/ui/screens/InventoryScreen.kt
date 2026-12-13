@@ -20,6 +20,13 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
 fun InventoryScreen(repository: BusinessRepository) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth < 600.dp) MobileInventoryScreen(repository) else WideInventoryScreen(repository)
+    }
+}
+
+@Composable
+private fun WideInventoryScreen(repository: BusinessRepository) {
     var showAddDialog by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
