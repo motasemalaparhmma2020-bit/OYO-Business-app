@@ -1,0 +1,99 @@
+package com.oyoplast.myoyobusinessapp.data
+
+import com.oyoplast.myoyobusinessapp.model.*
+
+internal data class BusinessSnapshot(
+    val products: List<Product>,
+    val contacts: List<Contact>,
+    val invoices: List<Invoice>,
+    val vouchers: List<Voucher>,
+    val journal: List<JournalEntry>
+)
+
+/** Versioned length-prefixed text. Long values never pass through JS Number.
+ * No delimiter ambiguity with Arabic, newlines or arbitrary product names.
+ * Unknown schema or malformed data fails closed; no destructive reset.
+ */
+internal object BusinessSnapshotCodec {
+    fun encode(state: BusinessSnapshot): String = Writer().apply {
+        put("OYO-BUSINESS-1")
+        list(state.products) { p ->
+            put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
+            put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
+        }
+        list(state.contacts) { c ->
+            put(c.id); put(c.name); put(c.phone); put(c.type.name); put(c.balance)
+        }
+        list(state.invoices) { i ->
+            put(i.id); put(i.type.name); nullable(i.contactId); nullable(i.contactName)
+            list(i.items) { item ->
+                put(item.productId); put(item.productName); put(item.quantity); put(item.unitPrice); put(item.total)
+            }
+            put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name)
+        }
+        list(state.vouchers) { v ->
+            put(v.id); put(v.type.name); nullable(v.contactId); nullable(v.contactName)
+            put(v.amount); put(v.timestamp); put(v.notes)
+        }
+        list(state.journal) { e ->
+            put(e.id); put(e.timestamp); put(e.description)
+            list(e.lines) { l -> put(l.accountId); put(l.accountName); put(l.debit); put(l.credit) }
+        }
+    }.finish()
+
+    fun decode(text: String): BusinessSnapshot = Reader(text).run {
+        require(get() == "OYO-BUSINESS-1") { "Unsupported business snapshot schema" }
+        val products = list { Product(get(), get(), get(), long(), long(), double(), get(), get(), long()) }
+        val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
+        val invoices = list {
+            val id = get(); val type = Invoice.InvoiceType.valueOf(get())
+            val contactId = nullable(); val contactName = nullable()
+            val items = list { InvoiceItem(get(), get(), double(), long(), long()) }
+            Invoice(id, type, contactId, contactName, items, long(), long(), long(), long(), Invoice.InvoiceStatus.valueOf(get()))
+        }
+        val vouchers = list {
+            Voucher(get(), Voucher.VoucherType.valueOf(get()), nullable(), nullable(), long(), long(), get())
+        }
+        val journal = list {
+            val id = get(); val timestamp = long(); val description = get()
+            JournalEntry(id, timestamp, description, list { JournalLine(get(), get(), long(), long()) })
+        }
+        require(done()) { "Trailing snapshot data" }
+        BusinessSnapshot(products, contacts, invoices, vouchers, journal)
+    }
+
+    private class Writer {
+        private val out = StringBuilder()
+        fun put(value: String) { out.append(value.length).append(':').append(value) }
+        fun put(value: Long) = put(value.toString())
+        fun put(value: Double) = put(value.toString())
+        fun nullable(value: String?) { put(if (value == null) "0" else "1"); if (value != null) put(value) }
+        fun <T> list(values: List<T>, write: Writer.(T) -> Unit) {
+            require(values.size <= 100_000) { "Snapshot record limit" }
+            put(values.size.toString())
+            values.forEach { write(it) }
+        }
+        fun finish(): String = out.toString()
+    }
+
+    private class Reader(private val text: String) {
+        private var offset = 0
+        fun get(): String {
+            val colon = text.indexOf(':', offset)
+            require(colon >= offset && colon - offset in 1..10) { "Malformed snapshot field" }
+            val length = text.substring(offset, colon).toInt()
+            require(length >= 0 && length <= text.length - colon - 1) { "Malformed snapshot length" }
+            offset = colon + 1
+            return text.substring(offset, offset + length).also { offset += length }
+        }
+        fun long(): Long = get().toLong()
+        fun double(): Double = get().toDouble().also { require(it.isFinite()) }
+        fun nullable(): String? = when (get()) { "0" -> null; "1" -> get(); else -> error("Invalid nullable field") }
+        fun <T> list(read: Reader.() -> T): List<T> {
+            val count = get().toInt()
+            require(count in 0..100_000 && count <= text.length - offset) { "Invalid snapshot count" }
+            return List(count) { read() }
+        }
+        fun done() = offset == text.length
+    }
+}
