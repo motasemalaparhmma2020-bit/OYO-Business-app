@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Voucher
 import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
@@ -165,11 +166,17 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
     }
 
     showVoucherDialog?.let { contact ->
+        var funds by remember(contact.id) { mutableStateOf(FundsAccount.CASH) }
         AlertDialog(
             onDismissRequest = { showVoucherDialog = null },
             title = { Text(if (contact.type == Contact.ContactType.CUSTOMER) "سند قبض من العميل: ${contact.name}" else "سند صرف للمورد: ${contact.name}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("حساب القبض أو الصرف")
+                    FundsAccount.entries.forEach { option ->
+                        FilterChip(funds == option, { funds = option }, label = { Text(option.title) })
+                    }
+                    Text("الرصيد: " + repository.fundsBalance(funds).toFormattedMoney())
                     OutlinedTextField(value = voucherAmountRials, onValueChange = { voucherAmountRials = it }, label = { Text("المبلغ (ريال)") }, modifier = Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     OutlinedTextField(value = voucherNotes, onValueChange = { voucherNotes = it }, label = { Text("ملاحظات / البيان") }, modifier = Modifier.fillMaxWidth())
@@ -182,16 +189,16 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
                         val vType = if (contact.type == Contact.ContactType.CUSTOMER) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT
                         val success = repository.addVoucher(
                             Voucher(
-                                id = "v-${repository.vouchers.size + 1}",
+                                id = (10000 + repository.vouchers.size).toString(),
                                 type = vType,
                                 contactId = contact.id,
                                 contactName = contact.name,
                                 amount = amountRials * 100,
                                 timestamp = 0L, // Repository assigns posting time
                                 notes = voucherNotes
-                            )
+                            ), funds
                         )
-                        if (!success) { error = "تعذر ترحيل السند: تحقق من الرصيد المستحق."; return@Button }
+                        if (!success) { error = "تعذر ترحيل السند: تحقق من الرصيد المستحق ورصيد حساب الدفع."; return@Button }
                         error = null
                         showVoucherDialog = null
                         voucherAmountRials = ""
