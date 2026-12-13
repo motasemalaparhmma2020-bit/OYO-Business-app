@@ -4,6 +4,7 @@ import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.CashKind
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.data.BusinessStore
+import com.oyoplast.myoyobusinessapp.model.*
 import kotlin.test.*
 
 class FundsTransferTest {
@@ -69,5 +70,28 @@ class FundsTransferTest {
         assertTrue(first.transferFunds("1", FundsAccount.CASH, FundsAccount.WALLET, 800, "first"))
         assertFalse(stale.transferFunds("2", FundsAccount.CASH, FundsAccount.BANK, 800, "stale"))
         assertEquals(200L, BusinessRepository(store).cashBalance)
+    }
+    @Test fun invoiceAndVoucherPaymentsUseSelectedAccount() {
+        val store = Store()
+        val repo = BusinessRepository(store)
+        assertTrue(repo.postFunds("1", FundsAccount.WALLET, CashKind.CAPITAL_DEPOSIT, 1000, "opening"))
+        assertTrue(repo.addProduct(Product("p", "product", "", 100, 200, 0.0, "general", "piece")))
+        assertTrue(repo.addContact(Contact("s", "supplier", "", Contact.ContactType.SUPPLIER, 0)))
+        assertTrue(repo.addContact(Contact("c", "customer", "", Contact.ContactType.CUSTOMER, 0)))
+        val purchase = listOf(InvoiceItem("p", "product", 10.0, 100, 1000))
+        assertFalse(repo.processPurchase("s", "supplier", purchase, 1, FundsAccount.BANK))
+        assertTrue(repo.processPurchase("s", "supplier", purchase, 400, FundsAccount.WALLET))
+        assertTrue(repo.processSale("c", "customer", listOf(InvoiceItem("p", "product", 2.0, 200, 400)), 100, 0, FundsAccount.BANK))
+        val payment = Voucher("10000", Voucher.VoucherType.PAYMENT, "s", "supplier", 200, 0, "payment")
+        assertFalse(repo.addVoucher(payment, FundsAccount.BANK))
+        assertTrue(repo.addVoucher(payment, FundsAccount.WALLET))
+        assertTrue(repo.addVoucher(Voucher("10001", Voucher.VoucherType.RECEIPT, "c", "customer", 300, 0, "receipt"), FundsAccount.BANK))
+        val restored = BusinessRepository(store)
+        assertEquals(400L, restored.fundsBalance(FundsAccount.WALLET))
+        assertEquals(400L, restored.fundsBalance(FundsAccount.BANK))
+        assertEquals(0L, restored.cashBalance)
+        assertEquals(400L, restored.contacts.single { it.id == "s" }.balance)
+        assertEquals(0L, restored.contacts.single { it.id == "c" }.balance)
+        assertEquals(200L, restored.accountingEngine.calculateNetProfit())
     }
 }
