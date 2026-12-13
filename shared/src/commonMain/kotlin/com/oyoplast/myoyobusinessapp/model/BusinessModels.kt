@@ -6,7 +6,7 @@ typealias Money = Long
 fun Money.toFormattedMoney(): String {
     val rials = this / 100
     val fils = kotlin.math.abs(this % 100)
-    return if (fils == 0L) "$rials ر.ي" else "$rials.${fils.toString().padStart(2, '0')} ر.ي"
+    return if (fils == 0L) "$rials ر.ي" else "${if (this < 0 && rials == 0L) "-" else ""}$rials.${fils.toString().padStart(2, '0')} ر.ي"
 }
 
 data class Product(
@@ -17,7 +17,9 @@ data class Product(
     val sellPrice: Money,
     val stockQuantity: Double,
     val category: String,
-    val unit: String
+    val unit: String,
+    // Book value in minor currency units; assigned by the repository.
+    val inventoryValue: Money = 0L
 )
 
 data class Contact(
