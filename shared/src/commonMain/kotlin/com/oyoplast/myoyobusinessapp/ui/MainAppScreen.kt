@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.BusinessStore
 import com.oyoplast.myoyobusinessapp.ui.screens.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoTheme
@@ -18,9 +19,18 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoTheme
 enum class AppMode { NONE, BUSINESS, PERSONAL }
 
 @Composable
-fun MainAppScreen() {
+fun MainAppScreen(storage: BusinessStore? = null) {
     var appMode by remember { mutableStateOf(AppMode.NONE) }
-    val repository = remember { BusinessRepository() }
+    val result = remember(storage) { runCatching { BusinessRepository(storage) } }
+    val repository = result.getOrNull()
+    if (repository == null) {
+        OyoTheme {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                Text("تعذر فتح بيانات أويو المحلية. لم تُحذف البيانات. أعد تشغيل التطبيق أو راجع الدعم.")
+            }
+        }
+        return
+    }
     var selectedTab by remember { mutableStateOf(0) }
     val businessTabs = listOf("الرئيسية", "نقاط البيع", "المخزون", "المشتريات", "العملاء والموردين", "التقارير")
 
