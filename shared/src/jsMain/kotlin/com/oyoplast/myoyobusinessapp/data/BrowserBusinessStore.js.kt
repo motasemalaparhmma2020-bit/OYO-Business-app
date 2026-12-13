@@ -3,7 +3,7 @@ package com.oyoplast.myoyobusinessapp.data
 private fun readLocal(): String? = js("globalThis.localStorage.getItem('oyo.business.v1')")
 private fun writeLocal(value: String): Unit { js("globalThis.localStorage.setItem('oyo.business.v1', value)") }
 
-actual fun platformBusinessStore(): BusinessStore = object : BusinessStore {
+actual fun platformBusinessStore(): BusinessStore? = object : BusinessStore {
     override fun load(): String? = readLocal()
     override fun compareAndSet(expected: String?, next: String): Boolean {
         if (readLocal() != expected) return false
