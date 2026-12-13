@@ -307,6 +307,54 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         return false
     }
 
+    val cashBalance: Money
+        get() = accountingEngine.getAccounts().single { it.id == AccountingEngine.ACC_CASH }.balance
+
+    // Journal is the source of truth for cash history; no separate mutable balance.
+    fun cashJournal(): List<JournalEntry> =
+        accountingEngine.getJournalEntries().filter { entry ->
+            entry.lines.any { it.accountId == AccountingEngine.ACC_CASH }
+        }
+
+    enum class CashKind { CAPITAL_DEPOSIT, OTHER_INCOME, EXPENSE, OWNER_WITHDRAWAL }
+
+    // Caller must reuse requestId when retrying the same operation. IDs are distinct
+    // from invoice and counterparty voucher IDs. The existing snapshot stores the entry.
+    fun postCash(requestId: String, kind: CashKind, amount: Money, note: String): Boolean =
+        transact {
+            if (requestId.isBlank() || requestId.length > 100 || amount <= 0L ||
+                note.isBlank() || note.length > 240) false
+            else {
+                val outgoing = kind == CashKind.EXPENSE || kind == CashKind.OWNER_WITHDRAWAL
+                if (outgoing && amount > cashBalance) false
+                else {
+                    val counterpart = when (kind) {
+                        CashKind.CAPITAL_DEPOSIT, CashKind.OWNER_WITHDRAWAL -> AccountingEngine.ACC_CAPITAL
+                        CashKind.OTHER_INCOME -> AccountingEngine.ACC_OTHER_INCOME
+                        CashKind.EXPENSE -> AccountingEngine.ACC_EXPENSES
+                    }
+                    val title = when (kind) {
+                        CashKind.CAPITAL_DEPOSIT -> "إيداع رأس مال"
+                        CashKind.OTHER_INCOME -> "إيراد آخر"
+                        CashKind.EXPENSE -> "مصروف تشغيلي"
+                        CashKind.OWNER_WITHDRAWAL -> "مسحوبات المالك"
+                    }
+                    val debit = if (outgoing) counterpart else AccountingEngine.ACC_CASH
+                    val credit = if (outgoing) AccountingEngine.ACC_CASH else counterpart
+                    val posted = ledger.postEntry(JournalEntry("CASH-" + requestId,
+                        Clock.System.now().toEpochMilliseconds(), title + " — " + note.trim(),
+                        listOf(JournalLine(debit, "", amount, 0L), JournalLine(credit, "", 0L, amount))))
+                    if (posted && storage == null) {
+                        // Expose the new ledger as a Compose state change in in-memory mode.
+                        val refreshed = AccountingEngine()
+                        check(refreshed.postEntries(ledger.getJournalEntries()))
+                        ledger = refreshed
+                    }
+                    posted
+                }
+            }
+        }
+
     fun addVoucher(voucher: Voucher): Boolean = transact { addVoucherInternal(voucher) }
 
     private fun addVoucherInternal(voucher: Voucher): Boolean {
