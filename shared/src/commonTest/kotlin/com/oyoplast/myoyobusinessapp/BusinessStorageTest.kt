@@ -70,4 +70,22 @@ class BusinessStorageTest {
         assertFails { BusinessRepository(store) }
         assertEquals("invalid snapshot", store.value)
     }
+    @Test fun metadataEditSurvivesReloadWithoutChangingLedger() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        val journal = repo.accountingEngine.getJournalEntries()
+        val original = repo.products.single()
+        assertTrue(repo.editProduct("p", "صنف معدل", "999", 450, "تغليف"))
+        val reopened = BusinessRepository(store)
+        val updated = reopened.products.single()
+        assertEquals("صنف معدل", updated.name)
+        assertEquals("999", updated.barcode)
+        assertEquals(450L, updated.sellPrice)
+        assertEquals(original.inventoryValue, updated.inventoryValue)
+        assertEquals(original.stockQuantity, updated.stockQuantity)
+        assertEquals(journal, reopened.accountingEngine.getJournalEntries())
+        store.reject = true
+        assertFalse(reopened.editProduct("p", "رفض", "777", 500, "عام"))
+        assertEquals(updated, reopened.products.single())
+    }
 }
