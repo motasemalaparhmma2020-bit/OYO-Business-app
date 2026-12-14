@@ -79,7 +79,7 @@ private fun WidePosScreen(repository: BusinessRepository) {
 
             if (repository.products.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد منتجات. يإضافة منتجات من قسم المخزون أو العينة التجريبية.", color = Color(0xFF6B7280))
+                    Text("لا توجد منتجات. أضف منتجات من قسم المخزون.", color = Color(0xFF6B7280))
                 }
             } else {
                 LazyVerticalGrid(
@@ -89,7 +89,13 @@ private fun WidePosScreen(repository: BusinessRepository) {
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(filteredProducts) { product ->
-                        ProductPosCard(product) {
+                        ProductPosCard(product.copy(stockQuantity = repository.warehouseQuantity(product.id, "MAIN"))) {
+                            val available = repository.warehouseQuantity(product.id, "MAIN")
+                            val next = (cartItems.find { it.productId == product.id }?.quantity ?: 0.0) + 1.0
+                            if (next > available || product.sellPrice <= 0L || next > (Long.MAX_VALUE / product.sellPrice).toDouble()) {
+                                checkoutMessage = "الكمية غير متاحة في المخزن الرئيسي أو السعر غير صالح."
+                                return@ProductPosCard
+                            }
                             val existingIndex = cartItems.indexOfFirst { it.productId == product.id }
                             if (existingIndex != -1) {
                                 val existing = cartItems[existingIndex]
