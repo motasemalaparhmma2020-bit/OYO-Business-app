@@ -6,8 +6,8 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** Private SQLite file. Each complete business snapshot commits in one database transaction. */
-class SqliteBusinessStore(context: Context) : SQLiteOpenHelper(
-    context.applicationContext, "oyo-business.db", null, 1
+class SqliteBusinessStore(context: Context, personal: Boolean = false) : SQLiteOpenHelper(
+    context.applicationContext, if (personal) "oyo-personal.db" else "oyo-business.db", null, 1
 ), BusinessStore {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE business_snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), payload TEXT NOT NULL)")
@@ -40,3 +40,5 @@ class SqliteBusinessStore(context: Context) : SQLiteOpenHelper(
 }
 
 actual fun platformBusinessStore(): BusinessStore? = null
+
+actual fun platformPersonalStore(): BusinessStore? = null
