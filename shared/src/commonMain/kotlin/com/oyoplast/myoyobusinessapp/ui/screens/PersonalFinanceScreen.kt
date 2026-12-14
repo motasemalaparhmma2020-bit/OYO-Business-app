@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.Modifier
@@ -180,6 +181,8 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
 }
 
 @Composable private fun PersonalFinanceContent(repository:PersonalRepository,onChangeAccount:()->Unit){
+    val scope = rememberCoroutineScope()
+    var settingsError by remember { mutableStateOf(false) }
     var tab by remember{mutableStateOf(0)}
     val pageStack=remember{mutableStateListOf<String>()}
     val page=pageStack.lastOrNull()
@@ -237,7 +240,8 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                                 Heading(d.name);Text(d.phone.ifBlank{"لا يوجد رقم هاتف"});Text(d.description)
                                 Text("الأصلي: "+money(repository.debtOriginal(d.id)))
                                 Text("المتبقي: "+money(repository.debtBalance(d.id)),color=Blue,fontWeight=FontWeight.Bold)
-                                Text("الاستحقاق: "+d.dueDate.ifBlank{"غير محدد"})
+                                Text("الاستحقاق الأول: "+d.dueDate.ifBlank{"غير محدد"})
+                                repository.nextInstallment(d.id)?.let { next -> Text("القسط التالي: "+money(next.amount)+" — "+next.dueDate,color=Blue) }
                                 if(d.installment>0)Text("القسط: "+money(d.installment))
                                 if(repository.debtBalance(d.id)>0)Primary(if(d.owed)"سداد" else "تحصيل",{openForm("settle")},Modifier.fillMaxWidth())
                             }
@@ -270,7 +274,9 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         }
                         "النسخ الاحتياطي والاستعادة"->PersonalBackup(repository)
                         "الإعدادات"->Panel(Modifier.fillMaxWidth()){
-                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("التنبيهات داخل التطبيق",Modifier.weight(1f));Switch(repository.profile.notifications,{repository.saveProfile(repository.profile.name,repository.profile.phone,it)})}
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("التنبيهات داخل التطبيق",Modifier.weight(1f));Switch(repository.profile.notifications,{ enabled -> scope.launch { settingsError = !repository.perform { saveProfile(profile.name,profile.phone,enabled) } } },enabled=!repository.saving)}
+                            if(settingsError)Text("تعذر حفظ الإعدادات.",color=Red)
+                            PersonalNotificationControls()
                             Text("اللغة: العربية");Text("العملة: الريال اليمني");Text("التخزين: "+if(repository.durable)"محلي" else "مؤقت")
                             Secondary("تغيير نوع الحساب",onChangeAccount,Modifier.fillMaxWidth())
                         }
@@ -310,10 +316,10 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         val all=repository.debts.filter{it.owed==owed}
                         val total=all.fold(0L){sum,d->com.oyoplast.myoyobusinessapp.engine.checkedAdd(sum,repository.debtOriginal(d.id))}
                         val remaining=if(owed)totals.owed else totals.receivable
-                        val upcoming=all.filter{repository.debtBalance(it.id)>0&&it.dueDate.isNotBlank()}.minByOrNull{it.dueDate}
+                        val upcoming=all.mapNotNull{repository.nextInstallment(it.id)}.minByOrNull{it.dueDate}
                         Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
                             Metric("إجمالي الديون",total,"coins",if(owed)Red else Green,Modifier.weight(1f))
-                            Metric("القسط القادم",upcoming?.let{minOf(repository.debtBalance(it.id),if(it.installment>0)it.installment else repository.debtBalance(it.id))}?:0,"calendar",Red,Modifier.weight(1f))
+                            Metric("القسط القادم",upcoming?.amount?:0,"calendar",Red,Modifier.weight(1f))
                         }
                         Metric("المتبقي",remaining,"wallet",Blue,Modifier.fillMaxWidth())
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(owed,{owed=true},label={Text("ديوني عليّ")});FilterChip(!owed,{owed=false},label={Text("ديون الناس لي")})}
@@ -321,14 +327,14 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         Heading("قائمة ديوني")
                         if(displayedDebts.isEmpty())Panel(Modifier.fillMaxWidth()){Text("لا توجد ديون مسجلة.",color=Muted)}
                         displayedDebts.forEach{d->
-                            val left=repository.debtBalance(d.id);val late=left>0&&d.dueDate.isNotBlank()&&d.dueDate<repository.today
+                            val left=repository.debtBalance(d.id);val next=repository.nextInstallment(d.id);val late=next!=null&&next.dueDate<repository.today
                             Panel(Modifier.fillMaxWidth()){
                                 Row(verticalAlignment=Alignment.CenterVertically){Tile("coins");Column(Modifier.weight(1f)){Text(d.name,fontWeight=FontWeight.Bold);Text(d.description,color=Muted,fontSize=12.sp)}
                                     Text(if(left==0L)"مسدد" else if(late)"متأخر" else "نشط",color=if(late)Red else Green,fontSize=12.sp)}
                                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                                     Column(Modifier.weight(1f)){Text("المبلغ الأصلي",fontSize=11.sp,color=Muted);Text(money(repository.debtOriginal(d.id)),fontSize=12.sp,fontWeight=FontWeight.Bold)}
                                     Column(Modifier.weight(1f)){Text("المتبقي",fontSize=11.sp,color=Muted);Text(money(left),fontSize=12.sp,color=if(late)Red else Blue)}
-                                    Column(Modifier.weight(1f)){Text("الاستحقاق",fontSize=11.sp,color=Muted);Text(d.dueDate.ifBlank{"—"},fontSize=12.sp)}
+                                    Column(Modifier.weight(1f)){Text("الاستحقاق",fontSize=11.sp,color=Muted);Text(next?.dueDate ?: "—",fontSize=12.sp)}
                                 }
                                 HorizontalDivider()
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -435,18 +441,19 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     val id=remember(kind){repo.nextId()}
     val title=when(kind){"income"->"إضافة دخل";"expense"->"إضافة مصروف";"debt"->"إضافة دين أو سلفة";"advance"->"تسجيل سلفة";"settle"->if(debt?.owed==true)"سداد دين" else "تحصيل دين";"legacy"->"تسوية الرصيد السابق";"profile"->"البيانات الشخصية";"wallet"->"إضافة محفظة";"transfer"->"تحويل بين المحافظ";"goal"->"إضافة هدف ادخار";else->"بند الميزانية"}
     val a=number(amount)
-    fun save():Boolean=when(kind){
-        "profile"->repo.saveProfile(name,phone,repo.profile.notifications)
-        "wallet"->repo.addWallet(id,name)
-        "goal"->a?.let{repo.addGoal(id,name,it)}?:false
-        "budget"->a?.let{repo.setBudget(month,name,it)}?:false
-        "debt","advance"->a?.let{repo.addDebt(id,name,phone,owed,it,normalized(due),note,if(installment.isBlank())0L else number(installment)?:-1L,cash,wallet)}?:false
-        "settle"->a?.let{if(debt==null)false else repo.settleDebt(id,debt.id,it,wallet,note)}?:false
-        "legacy"->a?.let{repo.post(id,if(owed)PersonalKind.REPAY else PersonalKind.RECEIVE,it,note,wallet)}?:false
-        "transfer"->a?.let{repo.transfer(id,wallet,target,it,note)}?:false
-        else->a?.let{repo.post(id,if(kind=="income")PersonalKind.INCOME else PersonalKind.EXPENSE,it,note,wallet,cat)}?:false
-    }
-    AlertDialog(onDismissRequest=onClose,title={Text(title)},text={
+    val scope=rememberCoroutineScope()
+    fun save(targetRepo:PersonalRepository):Boolean=with(targetRepo){ when(kind){
+        "profile"->targetRepo.saveProfile(name,phone,targetRepo.profile.notifications)
+        "wallet"->targetRepo.addWallet(id,name)
+        "goal"->a?.let{targetRepo.addGoal(id,name,it)}?:false
+        "budget"->a?.let{targetRepo.setBudget(month,name,it)}?:false
+        "debt","advance"->a?.let{targetRepo.addDebt(id,name,phone,owed,it,normalized(due),note,if(installment.isBlank())0L else number(installment)?:-1L,cash,wallet)}?:false
+        "settle"->a?.let{if(debt==null)false else targetRepo.settleDebt(id,debt.id,it,wallet,note)}?:false
+        "legacy"->a?.let{targetRepo.post(id,if(owed)PersonalKind.REPAY else PersonalKind.RECEIVE,it,note,wallet)}?:false
+        "transfer"->a?.let{targetRepo.transfer(id,wallet,target,it,note)}?:false
+        else->a?.let{targetRepo.post(id,if(kind=="income")PersonalKind.INCOME else PersonalKind.EXPENSE,it,note,wallet,cat)}?:false
+    } }
+    AlertDialog(onDismissRequest={if(!repo.saving)onClose()},title={Text(title)},text={
         Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             if(kind in listOf("debt","advance","profile","wallet","goal","budget"))OutlinedTextField(name,{name=it.take(120);error=false},label={Text(if(kind=="budget")"اسم البند / التصنيف" else "الاسم")},singleLine=true,modifier=Modifier.fillMaxWidth())
             if(kind in listOf("profile","debt","advance"))OutlinedTextField(phone,{phone=it.take(40)},label={Text("رقم الهاتف")},singleLine=true)
@@ -459,7 +466,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                 Row{FilterChip(owed,{owed=true},label={Text("عليّ")});Spacer(Modifier.width(5.dp));FilterChip(!owed,{owed=false},label={Text("لي")})}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("سلفة نقدية جديدة (لا دين سابق)",Modifier.weight(1f));Switch(cash,{cash=it})}
                 OutlinedTextField(due,{due=it.take(10)},label={Text("تاريخ الاستحقاق YYYY-MM-DD")},singleLine=true)
-                OutlinedTextField(installment,{installment=it.take(19)},label={Text("مبلغ القسط — اختياري")},singleLine=true)
+                OutlinedTextField(installment,{installment=it.take(19)},label={Text("مبلغ القسط الشهري — اختياري")},singleLine=true)
             }
             if(kind in listOf("income","expense","settle","legacy","transfer")||((kind=="debt"||kind=="advance")&&cash)){
                 Text(if(kind=="transfer")"من محفظة" else "المحفظة")
@@ -469,25 +476,57 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
             if(kind in listOf("income","expense","debt","advance","settle","legacy","transfer"))OutlinedTextField(note,{note=it.take(240)},label={Text("البيان")})
             if(error)Text("تعذر الحفظ. تحقق من البيانات والرصيد والاستحقاق أو أعد فتح التطبيق.",color=Red)
         }
-    },confirmButton={TextButton(onClick={if(save())onClose() else error=true},enabled=id.isNotBlank()&&(kind in listOf("profile","wallet")||(a!=null&&a>0L))){Text("حفظ")}},dismissButton={TextButton(onClick=onClose){Text("إلغاء")}})
+    },confirmButton={TextButton(onClick={scope.launch { if(repo.perform { save(this) })onClose() else error=true }},enabled=!repo.saving&&id.isNotBlank()&&(kind in listOf("profile","wallet")||(a!=null&&a>0L))){Text("حفظ")}},dismissButton={TextButton(onClick=onClose,enabled=!repo.saving){Text("إلغاء")}})
 }
 
 @Composable private fun PersonalBackup(repo:PersonalRepository){
+    val scope=rememberCoroutineScope()
+    val files=rememberPersonalBackupFiles()
+    var password by remember{mutableStateOf("")}
+    var repeated by remember{mutableStateOf("")}
     var output by remember{mutableStateOf<String?>(null)}
-    var input by remember{mutableStateOf("")}
+    var imported by remember{mutableStateOf<String?>(null)}
     var message by remember{mutableStateOf("")}
+    var busy by remember{mutableStateOf(false)}
     var confirm by remember{mutableStateOf(false)}
     Panel(Modifier.fillMaxWidth()){
-        Text("نسخة نصية خاصة غير مشفرة. احفظ النص كاملاً خارج التطبيق.")
-        Primary("تجهيز النسخة",{output=repo.exportBackup()},Modifier.fillMaxWidth())
-        output?.let{SelectionContainer{Text(it,Modifier.heightIn(max=160.dp).verticalScroll(rememberScrollState()),fontSize=11.sp)};TextButton({output=null}){Text("إخفاء")}}
-        HorizontalDivider();Text("استعادة إلى حساب شخصي فارغ فقط.")
-        OutlinedTextField(input,{input=it},Modifier.fillMaxWidth().heightIn(max=180.dp),label={Text("نص النسخة الاحتياطية")})
-        Secondary("استعادة",{if(input.isNotBlank())confirm=true},Modifier.fillMaxWidth());Text(message)
+        Text("نسخة مشفرة بكلمة مرور مستقلة. احتفظ بها في مكان آمن. لا يمكن استعادة كلمة المرور المفقودة.")
+        OutlinedTextField(password,{password=it.take(128);output=null},label={Text("كلمة المرور (12 محرفاً على الأقل)")},
+            singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth(),enabled=!busy)
+        OutlinedTextField(repeated,{repeated=it.take(128);output=null},label={Text("تأكيد كلمة مرور التصدير")},
+            singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth(),enabled=!busy)
+        Button(onClick={scope.launch{
+            busy=true
+            output=encryptPersonalBackup(repo.exportBackup(),password)
+            message=if(output!=null)"النسخة المشفرة جاهزة. اضغط حفظ الملف." else "تعذر تشفير النسخة؛ لم تُصدّر بيانات غير مشفرة."
+            busy=false
+        }},modifier=Modifier.fillMaxWidth(),enabled=!busy&&password.length>=12&&password==repeated){
+            Text("تجهيز نسخة مشفرة")
+        }
+        val encrypted=output
+        if(encrypted!=null) Button(onClick={
+            files.save(encrypted){ok->message=if(ok)"تم طلب حفظ الملف. تحقق من وجوده في ملفات الجهاز." else "لم يتم حفظ الملف."}
+        },modifier=Modifier.fillMaxWidth(),enabled=!busy){Text("حفظ ملف النسخة")}
+        HorizontalDivider()
+        Text("الاستعادة إلى حساب شخصي فارغ فقط. لا تُستبدل البيانات القائمة.")
+        OutlinedButton(onClick={files.pick{value->imported=value;message=if(value==null)"لم يتم اختيار ملف صالح." else "تم اختيار ملف. أدخل كلمة مروره ثم اضغط استعادة."}},
+            modifier=Modifier.fillMaxWidth(),enabled=!busy){Text("اختيار ملف النسخة")}
+        OutlinedButton(onClick={confirm=true},modifier=Modifier.fillMaxWidth(),
+            enabled=!busy&&imported!=null&&password.length>=12){Text("استعادة النسخة")}
+        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(message)
     }
-    if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("تأكيد الاستعادة")},text={Text("لن تحذف أي بيانات قائمة.")},
-        confirmButton={TextButton({message=if(repo.restoreEmpty(input))"تمت الاستعادة" else "رفض الاستعادة: البيانات ليست فارغة أو النسخة غير صالحة";confirm=false}){Text("تأكيد")}},
-        dismissButton={TextButton({confirm=false}){Text("إلغاء")}})
+    if(confirm)AlertDialog(onDismissRequest={if(!busy)confirm=false},title={Text("تأكيد الاستعادة")},
+        text={Text("يجب أن تكون البيانات الحالية فارغة. لا يمكن الكتابة فوقها.")},
+        confirmButton={TextButton(onClick={scope.launch{
+            busy=true
+            val decrypted=imported?.let{decryptPersonalBackup(it,password)}
+            val restored=decrypted!=null&&repo.perform{restoreEmpty(decrypted)}
+            message=if(restored)"تمت الاستعادة." else "رفض الاستعادة: كلمة المرور أو الملف غير صحيح أو الحساب غير فارغ."
+            if(restored){imported=null;password="";repeated=""}
+            busy=false;confirm=false
+        }},enabled=!busy){Text("تأكيد")}},
+        dismissButton={TextButton(onClick={confirm=false},enabled=!busy){Text("إلغاء")}})
 }
 
 // Used by the existing commercial screens; retained unchanged in behavior.

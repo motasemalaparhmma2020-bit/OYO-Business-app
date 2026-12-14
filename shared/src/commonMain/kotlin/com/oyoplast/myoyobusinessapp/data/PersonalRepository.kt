@@ -22,6 +22,11 @@ data class PersonalDebt(val id: String, val name: String, val phone: String, val
 data class PersonalBudget(val month: String, val category: String, val limit: Long)
 data class PersonalGoal(val id: String, val name: String, val target: Long, val walletId: String)
 data class PersonalProfile(val name: String = "", val phone: String = "", val notifications: Boolean = true)
+data class PersonalInstallment(val dueDate: String, val amount: Long)
+interface PersonalAsyncStore {
+    suspend fun compareAndSet(expected: String?, next: String): Boolean
+}
+data class PersonalStoreSession(val store: PersonalAsyncStore, val payload: String?)
 
 private data class PersonalState(
     val entries: List<PersonalEntry> = emptyList(),
@@ -55,6 +60,7 @@ private fun validDate(value: String): Boolean {
 @OptIn(kotlin.time.ExperimentalTime::class)
 class PersonalRepository(private val store: BusinessStore? = null,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
+    private var asyncStore: PersonalAsyncStore? = null
     private var persisted = store?.load()
     private val state = mutableStateOf(persisted?.let { decode(it) } ?: PersonalState())
     val entries get() = state.value.entries.toList()
@@ -64,7 +70,47 @@ class PersonalRepository(private val store: BusinessStore? = null,
     val goals get() = state.value.goals.toList()
     val profile get() = state.value.profile
     val totals get() = calculate(state.value).totals
-    val durable get() = store != null
+    val durable get() = store != null || asyncStore != null
+    private val savingState = mutableStateOf(false)
+    val saving get() = savingState.value
+
+    companion object {
+        fun openAsync(session: PersonalStoreSession): PersonalRepository {
+            val repo = PersonalRepository()
+            val decoded = session.payload?.let { repo.decode(it) } ?: PersonalState()
+            repo.calculate(decoded)
+            repo.persisted = session.payload
+            repo.state.value = decoded
+            repo.asyncStore = session.store
+            return repo
+        }
+    }
+
+    /** Stage, commit, then publish. No optimistic success on an asynchronous write. */
+    suspend fun perform(operation: PersonalRepository.() -> Boolean): Boolean {
+        if (savingState.value) return false
+        savingState.value = true
+        try {
+            val durableStore = asyncStore ?: return operation(this)
+            val expected = persisted
+            var stagedPayload = expected
+            val stagedStore = object : BusinessStore {
+                override fun load(): String? = stagedPayload
+                override fun compareAndSet(expected: String?, next: String): Boolean {
+                    if (stagedPayload != expected) return false
+                    stagedPayload = next
+                    return true
+                }
+            }
+            val staged = PersonalRepository(stagedStore, nowMillis)
+            if (!operation(staged)) return false
+            val next = stagedPayload ?: return false
+            if (!durableStore.compareAndSet(expected, next)) return false
+            persisted = next
+            state.value = staged.state.value
+            return true
+        } finally { savingState.value = false }
+    }
     val today get() = personalDate(nowMillis())
     val month get() = today.take(7)
     init { calculate(state.value) }
@@ -78,10 +124,29 @@ class PersonalRepository(private val store: BusinessStore? = null,
     fun monthAmount(month: String, kind: PersonalKind, category: String? = null): Long =
         entries.filter { personalDate(it.timestamp).take(7) == month && it.kind == kind &&
             (category == null || it.category == category) }.fold(0L) { sum,e -> checkedAdd(sum,e.amount) }
+    /** Monthly installments anchored to first due date; partial payments reduce next installment. */
+    fun nextInstallment(id: String): PersonalInstallment? {
+        val debt = debts.find { it.id == id } ?: return null
+        val remaining = debtBalance(id)
+        if (remaining <= 0 || debt.dueDate.isBlank()) return null
+        val original = debtOriginal(id)
+        val installment = debt.installment.takeIf { it > 0 } ?: original
+        val paid = original - remaining
+        val periods = paid / installment
+        val anchor = debt.dueDate
+        val absolute = anchor.take(4).toLong() * 12 + anchor.substring(5,7).toLong() - 1
+        if (periods > 9999L * 12 + 11 - absolute) return null
+        val next = absolute + periods
+        val year = (next / 12).toInt(); val month = (next % 12 + 1).toInt()
+        val days = when (month) { 2 -> if(year%4==0 && (year%100!=0 || year%400==0)) 29 else 28; 4,6,9,11 -> 30; else -> 31 }
+        val day = minOf(anchor.takeLast(2).toInt(), days)
+        val date = year.toString().padStart(4,'0') + "-" + month.toString().padStart(2,'0') + "-" + day.toString().padStart(2,'0')
+        return PersonalInstallment(date, minOf(remaining, installment - paid % installment))
+    }
     fun alerts(): List<String> {
         if (!profile.notifications) return emptyList()
-        return debts.filter { it.dueDate.isNotBlank() && it.dueDate <= today && debtBalance(it.id) > 0 }
-            .map { "استحقاق " + it.name + " — " + debtBalance(it.id) + " ر.ي" } +
+        return debts.mapNotNull { debt -> nextInstallment(debt.id)?.let { next ->
+            if (next.dueDate <= today) "استحقاق " + debt.name + " — " + next.amount + " ر.ي" else null } } +
             budgets.filter { it.month == month && monthAmount(month, PersonalKind.EXPENSE,it.category) >= it.limit }
                 .map { "بلغت حد ميزانية " + it.category }
     }
@@ -91,10 +156,12 @@ class PersonalRepository(private val store: BusinessStore? = null,
         return if (max == Long.MAX_VALUE) "" else (max.coerceAtLeast(9999L)+1).toString()
     }
     private fun commit(next: PersonalState): Boolean = try {
+        if (asyncStore != null) false else {
         calculate(next)
         val encoded = encode(next)
         if (store != null && !store.compareAndSet(persisted, encoded)) false
         else { persisted = encoded; state.value = next; true }
+        }
     } catch (_: Exception) { false }
     private fun validId(id: String) = id.isNotBlank() && id.length <= 80
     private fun newEntry(id:String, kind:PersonalKind, amount:Long, note:String, walletId:String,

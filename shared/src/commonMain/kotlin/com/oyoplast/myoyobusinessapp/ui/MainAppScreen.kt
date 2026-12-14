@@ -15,6 +15,7 @@ import com.oyoplast.myoyobusinessapp.data.BusinessStore
 import com.oyoplast.myoyobusinessapp.data.DemoRole
 import com.oyoplast.myoyobusinessapp.data.BusinessAction
 import com.oyoplast.myoyobusinessapp.data.PersonalRepository
+import com.oyoplast.myoyobusinessapp.data.PersonalStoreSession
 import com.oyoplast.myoyobusinessapp.ui.screens.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoTheme
@@ -22,7 +23,8 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoTheme
 enum class AppMode { NONE, BUSINESS, PERSONAL }
 
 @Composable
-fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore? = null) {
+fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore? = null,
+    personalSession: PersonalStoreSession? = null, personalStorageFailed: Boolean = false) {
     var appMode by remember { mutableStateOf(AppMode.NONE) }
     val result = remember(storage) { runCatching { BusinessRepository(storage) } }
     val repository = result.getOrNull()
@@ -34,7 +36,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         }
         return
     }
-    val personalResult = remember(personalStorage) { runCatching { PersonalRepository(personalStorage) } }
+    val personalResult = remember(personalStorage, personalSession, personalStorageFailed) { runCatching {
+        check(!personalStorageFailed) { "Personal storage unavailable" }
+        if (personalSession != null) PersonalRepository.openAsync(personalSession) else PersonalRepository(personalStorage)
+    } }
     var selectedTab by remember { mutableStateOf(0) }
     var showCash by remember { mutableStateOf(false) }
     var showRole by remember { mutableStateOf(false) }
