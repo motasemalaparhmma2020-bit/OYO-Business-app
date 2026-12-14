@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.oyoplast.myoyobusinessapp.engine.AccountingEngine
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
+import com.oyoplast.myoyobusinessapp.engine.auditBusiness
+import com.oyoplast.myoyobusinessapp.engine.AuditSeverity
 import kotlin.time.Clock
 import kotlin.math.roundToLong
 import kotlin.math.abs
@@ -27,10 +29,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val transferRows = mutableStateListOf<StockTransfer>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
-    val products: List<Product> get() = productRows
-    val contacts: List<Contact> get() = contactRows
-    val invoices: List<Invoice> get() = invoiceRows
-    val vouchers: List<Voucher> get() = voucherRows
+    val products: List<Product> get() = productRows.toList()
+    val contacts: List<Contact> get() = contactRows.toList()
+    val invoices: List<Invoice> get() = invoiceRows.toList()
+    val vouchers: List<Voucher> get() = voucherRows.toList()
 
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
@@ -93,6 +95,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val state = staged.snapshot()
             if (state.closedThrough < before.closedThrough ||
                 state.journal.take(before.journal.size) != before.journal ||
+                state.invoices.take(before.invoices.size) != before.invoices ||
+                state.vouchers.take(before.vouchers.size) != before.vouchers ||
                 state.journal.drop(before.journal.size).any { it.timestamp <= before.closedThrough } ||
                 state.stockTransfers.take(before.stockTransfers.size) != before.stockTransfers ||
                 state.stockTransfers.drop(before.stockTransfers.size).any { it.timestamp <= before.closedThrough }) return false
@@ -370,6 +374,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (cutoffMillis < 0L || cutoffMillis <= closedThrough || cutoffMillis > nowMillis()) return@transact false
         if (ledger.getJournalEntries().any { it.timestamp > cutoffMillis } ||
             stockTransfers.any { it.timestamp > cutoffMillis }) return@transact false
+        if (auditBusiness().any { it.severity == AuditSeverity.ERROR }) return@transact false
         val nominal = ledger.getAccounts().filter {
             it.type == Account.AccountType.REVENUE || it.type == Account.AccountType.EXPENSE
         }
