@@ -14,6 +14,7 @@ import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessStore
 import com.oyoplast.myoyobusinessapp.data.DemoRole
 import com.oyoplast.myoyobusinessapp.data.BusinessAction
+import com.oyoplast.myoyobusinessapp.data.PersonalRepository
 import com.oyoplast.myoyobusinessapp.ui.screens.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoTheme
@@ -21,7 +22,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoTheme
 enum class AppMode { NONE, BUSINESS, PERSONAL }
 
 @Composable
-fun MainAppScreen(storage: BusinessStore? = null) {
+fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore? = null) {
     var appMode by remember { mutableStateOf(AppMode.NONE) }
     val result = remember(storage) { runCatching { BusinessRepository(storage) } }
     val repository = result.getOrNull()
@@ -33,6 +34,7 @@ fun MainAppScreen(storage: BusinessStore? = null) {
         }
         return
     }
+    val personalResult = remember(personalStorage) { runCatching { PersonalRepository(personalStorage) } }
     var selectedTab by remember { mutableStateOf(0) }
     var showCash by remember { mutableStateOf(false) }
     var showRole by remember { mutableStateOf(false) }
@@ -64,7 +66,9 @@ fun MainAppScreen(storage: BusinessStore? = null) {
                                 }
                             }
                             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                PersonalFinanceScreen()
+                                val personal = personalResult.getOrNull()
+                                if (personal == null) Text("تعذر فتح البيانات الشخصية. لم تُحذف البيانات.")
+                                else PersonalFinanceScreen(personal)
                             }
                         }
                     }
