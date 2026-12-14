@@ -389,7 +389,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
         if (debit > credit) lines.add(JournalLine(AccountingEngine.ACC_RETAINED_EARNINGS, "", 0L, debit - credit))
         if (credit > debit) lines.add(JournalLine(AccountingEngine.ACC_RETAINED_EARNINGS, "", credit - debit, 0L))
-        if (lines.isNotEmpty() && !ledger.postEntry(JournalEntry("CLOSE-" + cutoffMillis, cutoffMillis,
+        if (lines.isEmpty()) return@transact false
+        if (!ledger.postEntry(JournalEntry("CLOSE-" + cutoffMillis, cutoffMillis,
                 "إقفال حسابات الإيرادات والمصروفات", lines))) return@transact false
         closedThrough = cutoffMillis
         true
