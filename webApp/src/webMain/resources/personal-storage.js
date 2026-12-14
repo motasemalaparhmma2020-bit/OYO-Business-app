@@ -10,15 +10,19 @@
     return value => { if (!done) { done = true; callback(value); } };
   }
   function connect(ok, fail) {
-    let request;
-    try { request = indexedDB.open(DB, 1); } catch (_) { fail(); return; }
+    let request, done = false;
+    function failOpen() { if (done) return; done = true; clearTimeout(timer); fail(); }
+    const timer = setTimeout(failOpen, 10000);
+    try { request = indexedDB.open(DB, 1); } catch (_) { failOpen(); return; }
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(TABLE)) request.result.createObjectStore(TABLE);
     };
-    request.onerror = fail;
-    request.onblocked = fail;
+    request.onerror = failOpen;
+    request.onblocked = failOpen;
     request.onsuccess = () => {
       const db = request.result;
+      if (done) { db.close(); return; }
+      done = true; clearTimeout(timer);
       db.onversionchange = () => db.close();
       ok(db);
     };
@@ -48,6 +52,8 @@
   }
   globalThis.oyoPersonalStorage = Object.freeze({
     open(callback) {
+      const finish = once(callback);
+      const timer = setTimeout(() => finish("E"), 15000);
       transact((store, done, abort) => {
         const get = store.get(KEY);
         get.onsuccess = () => {
@@ -63,7 +69,7 @@
             done(record.payload === null ? "N" : "V" + record.payload);
           } catch (_) { abort(); }
         };
-      }, callback, "E");
+      }, value => { clearTimeout(timer); finish(value); }, "E");
     },
     cas(expected, next, callback) {
       if ((expected !== null && typeof expected !== "string") || typeof next !== "string") {

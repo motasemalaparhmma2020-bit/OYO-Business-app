@@ -49,12 +49,6 @@ sha=${WORKERS_CI_COMMIT_SHA:-$(git -C "$root" rev-parse HEAD)}
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid commit ID'; exit 1; }
 printf '%s\n' "$sha" > "$dist/version.txt"
 node "$root/scripts/generate-offline-shell.cjs" "$dist" "$sha" "$root/scripts/offline-shell-template.js"
-cat > "$dist/_headers" <<'HEADERS'
-/*
-  Cache-Control: no-cache
-  X-Content-Type-Options: nosniff
-  X-Robots-Tag: noindex, nofollow
-HEADERS
 mkdir -p "$root/webApp/build/dist/wasmJs"
 rm -rf -- "$root/$dist"
 cp -R "$dist" "$root/$dist"
