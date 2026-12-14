@@ -362,6 +362,39 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 
+    /** Close all currently posted nominal balances at the requested cutoff.
+     * No future-dated activity may exist beyond that cutoff. The close is
+     * append-only and does not change physical stock, debts, or cash.
+     */
+    fun closeFinancialPeriod(cutoffMillis: Long): Boolean = transact {
+        if (cutoffMillis < 0L || cutoffMillis <= closedThrough || cutoffMillis > nowMillis()) return@transact false
+        if (ledger.getJournalEntries().any { it.timestamp > cutoffMillis } ||
+            stockTransfers.any { it.timestamp > cutoffMillis }) return@transact false
+        val nominal = ledger.getAccounts().filter {
+            it.type == Account.AccountType.REVENUE || it.type == Account.AccountType.EXPENSE
+        }
+        val lines = mutableListOf<JournalLine>()
+        var debit = 0L
+        var credit = 0L
+        for (account in nominal) {
+            if (account.balance == 0L) continue
+            val magnitude = if (account.balance < 0L)
+                com.oyoplast.myoyobusinessapp.engine.checkedSubtract(0L, account.balance) else account.balance
+            val debitSide = (account.type == Account.AccountType.REVENUE) == (account.balance > 0L)
+            val line = if (debitSide) JournalLine(account.id, "", magnitude, 0L)
+                else JournalLine(account.id, "", 0L, magnitude)
+            lines.add(line)
+            debit = checkedAdd(debit, line.debit)
+            credit = checkedAdd(credit, line.credit)
+        }
+        if (debit > credit) lines.add(JournalLine(AccountingEngine.ACC_RETAINED_EARNINGS, "", 0L, debit - credit))
+        if (credit > debit) lines.add(JournalLine(AccountingEngine.ACC_RETAINED_EARNINGS, "", credit - debit, 0L))
+        if (lines.isNotEmpty() && !ledger.postEntry(JournalEntry("CLOSE-" + cutoffMillis, cutoffMillis,
+                "إقفال حسابات الإيرادات والمصروفات", lines))) return@transact false
+        closedThrough = cutoffMillis
+        true
+    }
+
     /** Monotonic posting lock, not a year-end transfer of profit to retained earnings. */
     fun lockPeriodThrough(cutoffMillis: Long): Boolean = transact {
         if (cutoffMillis < 0L || cutoffMillis <= closedThrough ||
