@@ -55,7 +55,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
             message = null
             return
         }
-        if (qty.toDouble() > product.stockQuantity || product.sellPrice <= 0L || qty > Long.MAX_VALUE / product.sellPrice) {
+        if (qty.toDouble() > repository.warehouseQuantity(product.id, "MAIN") || product.sellPrice <= 0L || qty > Long.MAX_VALUE / product.sellPrice) {
             message = "الكمية غير متاحة أو السعر غير صالح."
             return
         }
@@ -129,9 +129,9 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(product.name, fontWeight = FontWeight.Medium, maxLines = 2)
                                         Text(product.sellPrice.toFormattedMoney(), color = OyoPrimary, fontWeight = FontWeight.Bold)
-                                        Text("المتاح: ${product.stockQuantity}", style = MaterialTheme.typography.bodySmall)
+                                        Text("المتاح: ${repository.warehouseQuantity(product.id, "MAIN")}", style = MaterialTheme.typography.bodySmall)
                                         Button(onClick = { changeQuantity(product, 1) },
-                                            enabled = product.stockQuantity >= 1.0, modifier = Modifier.fillMaxWidth(),
+                                            enabled = repository.warehouseQuantity(product.id, "MAIN") >= 1.0, modifier = Modifier.fillMaxWidth(),
                                             contentPadding = PaddingValues(4.dp)) { Text("+ إضافة") }
                                     }
                                 }
