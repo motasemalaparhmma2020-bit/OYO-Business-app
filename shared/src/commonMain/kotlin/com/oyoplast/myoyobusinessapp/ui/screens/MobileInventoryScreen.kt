@@ -32,6 +32,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
     var filter by remember { mutableStateOf(0) }
     var barcode by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
+    var countProduct by remember { mutableStateOf<Product?>(null) }
     val products = repository.products
     val selected = products.find { it.id == selectedId }
     val empty = products.filter { it.stockQuantity == 0.0 }
@@ -147,12 +148,18 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                             val quantity = invoice.items.filter { it.productId == p.id }.sumOf { it.quantity }
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp)) {
-                                    InventoryLine(if (invoice.type == Invoice.InvoiceType.SALE) "فاتورة بيع" else "فاتورة شراء", quantity.toString())
+                                    InventoryLine(when (invoice.type) {
+                                        Invoice.InvoiceType.SALE -> "فاتورة بيع"
+                                        Invoice.InvoiceType.PURCHASE -> "فاتورة شراء"
+                                        Invoice.InvoiceType.SALE_RETURN -> "مرتجع بيع"
+                                        Invoice.InvoiceType.PURCHASE_RETURN -> "مرتجع شراء"
+                                    }, quantity.toString())
                                     Text(invoice.id, style = MaterialTheme.typography.bodySmall)
                                 }
                             }
                         }
                     }
+                    OutlinedButton(onClick = { countProduct = p }, Modifier.fillMaxWidth()) { Text("جرد وتسوية الكمية") }
                     Button(onClick = { navigate(InventoryPage.EDIT) }, Modifier.fillMaxWidth()) { Text("تعديل بيانات الصنف") }
                 }
             }
@@ -168,6 +175,34 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 Text("البحث اليدوي متاح؛ مسح الكاميرا غير مدمج بعد.", style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+    countProduct?.let { original ->
+        var counted by remember(original.id) { mutableStateOf(original.stockQuantity.toString()) }
+        var reason by remember(original.id) { mutableStateOf("") }
+        var error by remember(original.id) { mutableStateOf(false) }
+        val requestId = remember(original.id) {
+            val max = repository.accountingEngine.getJournalEntries()
+                .mapNotNull { if (it.id.startsWith("COUNT-")) it.id.removePrefix("COUNT-").toLongOrNull() else null }
+                .maxOrNull() ?: 9999L
+            if (max == Long.MAX_VALUE) "" else (max.coerceAtLeast(9999L) + 1L).toString()
+        }
+        val quantity = normalizeInventoryNumber(counted).toDoubleOrNull()
+        AlertDialog(onDismissRequest = { countProduct = null }, title = { Text("جرد: " + original.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الكمية الدفترية: " + original.stockQuantity)
+                    Text("تُسجل الزيادة أو العجز بالتكلفة الدفترية، ولا تعدل الفواتير الأصلية.")
+                    OutlinedTextField(counted, { counted = it.take(20); error = false }, label = { Text("الكمية الفعلية") }, singleLine = true)
+                    OutlinedTextField(reason, { reason = it.take(200); error = false }, label = { Text("سبب التسوية") })
+                    if (error) Text("تعذر الترحيل. تحقق من الكمية والتكلفة أو تغير الرصيد.", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            confirmButton = { TextButton(enabled = quantity != null && quantity.isFinite() && quantity >= 0 &&
+                quantity != original.stockQuantity && reason.isNotBlank() && requestId.isNotBlank(), onClick = {
+                if (quantity != null && repository.adjustStockCount(requestId, original.id, original.stockQuantity, quantity, reason)) countProduct = null
+                else error = true
+            }) { Text("ترحيل التسوية") } },
+            dismissButton = { TextButton(onClick = { countProduct = null }) { Text("إلغاء") } })
     }
 }
 
