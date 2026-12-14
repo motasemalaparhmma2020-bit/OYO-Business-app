@@ -1,0 +1,7 @@
+# Personal acceptance repair checkpoint
+
+Source inspection identified repeated journal replay on each displayed wallet/debt, a savings transfer action that opened a generic transfer dialog rather than its own target, a wallet row that ignored its source, an editable category name that could duplicate an existing monthly budget, and tightly packed summary cards on narrow screens.
+
+Changes: snapshot-derived balances and indexes; storage exceptions return failure rather than escaping into UI (cancellation is propagated); reject dates outside supported range; selected tab accessibility state; compact metrics on small cards; selected wallet/goal presets; prevent identical/empty destination; reject duplicate budget creation, preserve category identity when editing; current-month shortcut. The named-debt total overflow no longer crashes the screen. Three common regression tests and six additional UI scenarios authored. No commercial engine, references, Cloudflare configuration, or account data changed.
+
+Validation: source assertions confirmed 14 expected edits/test markers in staged blobs. These are static checks only. No full Gradle, real device, live UI, visual pixel match or post-change deployment results were available. The existing deployed version endpoint returned HTTP 200 with 54cb5b5 before this work. Do not describe this checkpoint as a V1.0 release or successful Cloudflare deployment. Run the existing local acceptance runner against the actual current main, inspect its artifacts, and resolve failures before deployment approval.

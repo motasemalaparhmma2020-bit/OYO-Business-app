@@ -1,6 +1,8 @@
 package com.oyoplast.myoyobusinessapp.data
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
+import kotlin.coroutines.cancellation.CancellationException
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.engine.checkedSubtract
 import kotlin.time.Clock
@@ -69,7 +71,16 @@ class PersonalRepository(private val store: BusinessStore? = null,
     val budgets get() = state.value.budgets.toList()
     val goals get() = state.value.goals.toList()
     val profile get() = state.value.profile
-    val totals get() = calculate(state.value).totals
+    // Replay once per immutable snapshot, not once for every visible wallet or debt.
+    private val balances = derivedStateOf { calculate(state.value) }
+    private val debtOpenings = derivedStateOf {
+        state.value.entries.filter { it.debtId.isNotEmpty() &&
+            it.kind in setOf(PersonalKind.BORROW, PersonalKind.LEND, PersonalKind.OPEN_OWED, PersonalKind.OPEN_RECEIVABLE) }
+            .associate { it.debtId to it.amount }
+    }
+    private val debtDefinitions = derivedStateOf { state.value.debts.associateBy { it.id } }
+    private val monthlyEntries = derivedStateOf { state.value.entries.groupBy { personalDate(it.timestamp).take(7) } }
+    val totals get() = balances.value.totals
     val durable get() = store != null || asyncStore != null
     private val savingState = mutableStateOf(false)
     val saving get() = savingState.value
@@ -109,24 +120,26 @@ class PersonalRepository(private val store: BusinessStore? = null,
             persisted = next
             state.value = staged.state.value
             return true
-        } finally { savingState.value = false }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { return false }
+        finally { savingState.value = false }
     }
     val today get() = personalDate(nowMillis())
     val month get() = today.take(7)
     init { calculate(state.value) }
 
-    fun walletBalance(id: String): Long = calculate(state.value).wallets[id] ?: 0
-    fun debtBalance(id: String): Long = calculate(state.value).debts[id] ?: 0
+    fun walletBalance(id: String): Long = balances.value.wallets[id] ?: 0
+    fun debtBalance(id: String): Long = balances.value.debts[id] ?: 0
     fun legacyDebt(owed: Boolean): Long = debtBalance(if (owed) "LEGACY-OWED" else "LEGACY-RECEIVABLE")
-    fun debtOriginal(id: String): Long = entries.filter { it.debtId == id &&
-        it.kind in setOf(PersonalKind.BORROW, PersonalKind.LEND, PersonalKind.OPEN_OWED, PersonalKind.OPEN_RECEIVABLE) }
-        .fold(0L) { sum,e -> checkedAdd(sum,e.amount) }
+    fun debtOriginal(id: String): Long = if (id.isEmpty()) state.value.entries.filter { it.debtId.isEmpty() &&
+        it.kind in setOf(PersonalKind.BORROW, PersonalKind.LEND) }.fold(0L) { sum,e -> checkedAdd(sum,e.amount) }
+        else debtOpenings.value[id] ?: 0L
     fun monthAmount(month: String, kind: PersonalKind, category: String? = null): Long =
-        entries.filter { personalDate(it.timestamp).take(7) == month && it.kind == kind &&
+        monthlyEntries.value[month].orEmpty().filter { it.kind == kind &&
             (category == null || it.category == category) }.fold(0L) { sum,e -> checkedAdd(sum,e.amount) }
     /** Monthly installments anchored to first due date; partial payments reduce next installment. */
     fun nextInstallment(id: String): PersonalInstallment? {
-        val debt = debts.find { it.id == id } ?: return null
+        val debt = debtDefinitions.value[id] ?: return null
         val remaining = debtBalance(id)
         if (remaining <= 0 || debt.dueDate.isBlank()) return null
         val original = debtOriginal(id)
@@ -229,6 +242,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
         fun cash(id:String,amount:Long){val next=checkedAdd(wallets.getValue(id),amount);require(next>=0);wallets[id]=next}
         for(e in s.entries){
             require(validId(e.id)&&seen.add(e.id)&&e.amount>0&&e.note.length<=240&&e.category.length<=80&&e.timestamp>=0)
+            require(validDate(personalDate(e.timestamp))) { "Unsupported transaction date" }
             require(e.walletId in wallets)
             val a=e.amount
             when(e.kind){

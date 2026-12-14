@@ -169,6 +169,53 @@ def main():
                 finally:
                     context.set_offline(False)
             step("offline cold reload and expense persists (700)",offline)
+            def account_page(label):
+                tab(page,3);click(page,label,"button");visible(page,"رجوع")
+            def wallets():
+                account_page("المحافظ والحسابات")
+                click(page,"إضافة محفظة");field(page,"الاسم","QA-wallet")
+                click(page,"حفظ");visible(page,"QA-wallet")
+                click(page,"تحويل");field(page,"المبلغ بالريال اليمني","100")
+                click(page,"حفظ");visible(page,"100 ر.ي");visible(page,"600 ر.ي")
+                click(page,"QA-wallet","button");field(page,"المبلغ بالريال اليمني","20")
+                click(page,"حفظ");visible(page,"80 ر.ي");visible(page,"620 ر.ي")
+                tab(page,0);visible(page,"700 ر.ي")
+            step("wallet creation, transfer and reverse transfer from selected wallet",wallets)
+            def goal():
+                account_page("الأهداف والادخار")
+                click(page,"إضافة هدف");field(page,"الاسم","QA-goal")
+                field(page,"المبلغ بالريال اليمني","200");click(page,"حفظ");visible(page,"QA-goal")
+                click(page,"تحويل إلى الادخار");field(page,"المبلغ بالريال اليمني","50")
+                click(page,"حفظ");visible(page,"50 ر.ي من 200 ر.ي")
+                tab(page,0);visible(page,"700 ر.ي")
+            step("saving goal receives transfer without changing total cash",goal)
+            def budget_edit():
+                tab(page,2);click(page,"إضافة بند");field(page,"اسم البند / التصنيف","أخرى")
+                field(page,"المبلغ بالريال اليمني","400");click(page,"حفظ")
+                visible(page,"البند موجود. اختره من قائمة الميزانية لتعديله.")
+                click(page,"إلغاء");click(page,"تعديل الميزانية")
+                field(page,"المبلغ بالريال اليمني","500");click(page,"حفظ")
+                visible(page,"50%")
+            step("duplicate budget refused and existing budget edited",budget_edit)
+            def collect():
+                tab(page,1);click(page,"ديون الناس لي")
+                click(page,"＋ إضافة دين");field(page,"الاسم","QA-receivable")
+                field(page,"المبلغ بالريال اليمني","80");click(page,"حفظ");visible(page,"QA-receivable")
+                click(page,"تحصيل");field(page,"المبلغ بالريال اليمني","30");click(page,"حفظ")
+                tab(page,0);visible(page,"730 ر.ي")
+            step("receivable registration and partial collection",collect)
+            def full_repayment():
+                tab(page,1);click(page,"ديوني عليّ");click(page,"سداد")
+                field(page,"المبلغ بالريال اليمني","50");click(page,"حفظ");visible(page,"مسدد")
+                tab(page,0);visible(page,"680 ر.ي")
+            step("full repayment closes debt",full_repayment)
+            def profile():
+                account_page("البيانات الشخصية");click(page,"تعديل البيانات")
+                field(page,"الاسم","QA-person");field(page,"رقم الهاتف","700000001")
+                click(page,"حفظ");visible(page,"QA-person")
+                open_personal(page,args.url);visible(page,"680 ر.ي")
+                tab(page,3);visible(page,"QA-person")
+            step("profile edit and final reload",profile)
             # Raw reference values differ; no automated claim of pixel-perfect.
         except Exception as e:
             report["blocked_or_failed"]=str(e)[:1800]

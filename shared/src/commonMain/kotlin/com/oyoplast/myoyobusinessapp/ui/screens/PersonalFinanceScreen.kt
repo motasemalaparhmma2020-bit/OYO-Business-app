@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -124,12 +125,23 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
 }
 @Composable private fun Heading(title:String){Text(title,fontSize=18.sp,fontWeight=FontWeight.Bold,color=Ink)}
 @Composable private fun Metric(title:String,value:Long,icon:String,color:Color,modifier:Modifier=Modifier,onClick:(()->Unit)?=null){
-    Panel(modifier,onClick){
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            Tile(icon,dim=32)
-            Column(Modifier.weight(1f)){
-                Text(title,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=Ink)
-                Text(money(value),fontSize=14.sp,fontWeight=FontWeight.Bold,color=color)
+    Panel(modifier.heightIn(min=66.dp),onClick){
+        BoxWithConstraints(Modifier.fillMaxWidth()){
+            if(maxWidth < 104.dp){
+                Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(3.dp)){
+                    Tile(icon,dim=28)
+                    Text(title,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=Ink,
+                        textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                    Text(money(value),fontSize=13.sp,fontWeight=FontWeight.Bold,color=color,
+                        textAlign=androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                Tile(icon,dim=36)
+                Column(Modifier.weight(1f)){
+                    Text(title,fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=Ink)
+                    Text(money(value),fontSize=15.sp,fontWeight=FontWeight.Bold,color=color)
+                }
             }
         }
     }
@@ -199,9 +211,12 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     var query by remember{mutableStateOf("")}
     var month by remember{mutableStateOf(repository.month)}
     var category by remember{mutableStateOf("")}
+    var transferSource by remember{mutableStateOf("MAIN")}
+    var transferTarget by remember{mutableStateOf("")}
     fun go(t:Int){tab=t;pageStack.clear();form=null}
     fun debtPage(isOwed:Boolean){owed=isOwed;go(1)}
-    fun openForm(name:String){form=name}
+    fun openForm(name:String){transferSource="MAIN";transferTarget="";form=name}
+    fun openTransfer(source:String="MAIN",target:String=""){transferSource=source;transferTarget=target;form="transfer"}
     val totals=repository.totals
     val alerts=repository.alerts()
     val monthlyIncome=repository.monthAmount(month,PersonalKind.INCOME)
@@ -259,10 +274,10 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         }
                         "المحافظ والحسابات"->{
                             Panel(Modifier.fillMaxWidth()){Heading("إجمالي المحافظ");Text(money(totals.cash),color=Green,fontSize=22.sp)
-                                repository.wallets.forEach{w->MenuRow(w.name,"wallet",{openForm("transfer")},money(repository.walletBalance(w.id)));HorizontalDivider()}}
+                                repository.wallets.forEach{w->MenuRow(w.name,"wallet",{openTransfer(source=w.id)},money(repository.walletBalance(w.id)));HorizontalDivider()}}
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 Secondary("إضافة محفظة",{openForm("wallet")},Modifier.weight(1f))
-                                Primary("تحويل",{openForm("transfer")},Modifier.weight(1f))
+                                Primary("تحويل",{openTransfer()},Modifier.weight(1f))
                             }
                         }
                         "الأهداف والادخار"->{
@@ -271,7 +286,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                                 Heading(g.name);val current=repository.walletBalance(g.walletId)
                                 Text(money(current)+" من "+money(g.target))
                                 LinearProgressIndicator(progress={ (current.toDouble()/g.target).coerceIn(0.0,1.0).toFloat() },modifier=Modifier.fillMaxWidth(),color=Blue)
-                                Secondary("تحويل إلى الادخار",{openForm("transfer")},Modifier.fillMaxWidth())
+                                Secondary("تحويل إلى الادخار",{openTransfer(target=g.walletId)},Modifier.fillMaxWidth())
                             }}
                             Primary("إضافة هدف",{openForm("goal")},Modifier.fillMaxWidth())
                         }
@@ -293,7 +308,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                     0->{
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Metric("الرصيد الحالي",totals.cash,"wallet",Green,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
-                            Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",Red,Modifier.weight(1f)){go(2)}
+                            Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",Red,Modifier.weight(1f)){month=repository.month;go(2)}
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Metric("ديوني عليّ",totals.owed,"hand",Red,Modifier.weight(1f)){debtPage(true)}
@@ -317,11 +332,12 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                     }
                     1->{
                         val all=repository.debts.filter{it.owed==owed}
-                        val total=all.fold(0L){sum,d->com.oyoplast.myoyobusinessapp.engine.checkedAdd(sum,repository.debtOriginal(d.id))}
+                        val total=runCatching { all.fold(0L){sum,d->com.oyoplast.myoyobusinessapp.engine.checkedAdd(sum,repository.debtOriginal(d.id))} }.getOrNull()
                         val remaining=if(owed)totals.owed else totals.receivable
                         val upcoming=all.mapNotNull{repository.nextInstallment(it.id)}.minByOrNull{it.dueDate}
                         Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                            Metric("إجمالي الديون",total,"coins",if(owed)Red else Green,Modifier.weight(1f))
+                            if(total!=null) Metric("إجمالي الديون",total,"coins",if(owed)Red else Green,Modifier.weight(1f))
+                            else Panel(Modifier.weight(1f)){Text("إجمالي الديون");Text("يتجاوز نطاق العرض العددي",color=Red,fontSize=12.sp)}
                             Metric("القسط القادم",upcoming?.amount?:0,"calendar",Red,Modifier.weight(1f))
                         }
                         Metric("المتبقي",remaining,"wallet",Blue,Modifier.fillMaxWidth())
@@ -402,7 +418,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     tabs.forEachIndexed{i,label->
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(tab==i)Pale else Color.Transparent)
-                            .testTag("personal-tab-"+i).semantics { contentDescription=label }.clickable(role=Role.Tab){go(i)}.heightIn(min=54.dp).padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                            .testTag("personal-tab-"+i).semantics { contentDescription=label;selected=tab==i }.clickable(role=Role.Tab){go(i)}.heightIn(min=54.dp).padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                             Glyph(tabIcons[i],if(tab==i)Blue else Muted,Modifier.size(23.dp),tab==i&&i==0)
                             Text(label,color=if(tab==i)Blue else Muted,fontSize=12.sp,fontWeight=if(tab==i)FontWeight.Bold else FontWeight.Normal)
                         }
@@ -411,7 +427,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
             }
         }
     }
-    form?.let{f->PersonalForm(f,repository,owed,debt,month,category,{form=null})}
+    form?.let{f->PersonalForm(f,repository,owed,debt,month,category,transferSource,transferTarget,{form=null})}
 }
 
 @Composable private fun MonthPicker(month:String,onChange:(String)->Unit){
@@ -428,7 +444,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     }
 }
 
-@Composable private fun PersonalForm(kind:String,repo:PersonalRepository,initialOwed:Boolean,debt:PersonalDebt?,month:String,initialCategory:String,onClose:()->Unit){
+@Composable private fun PersonalForm(kind:String,repo:PersonalRepository,initialOwed:Boolean,debt:PersonalDebt?,month:String,initialCategory:String,initialSource:String,initialTarget:String,onClose:()->Unit){
     var amount by remember(kind){mutableStateOf(if(kind=="budget")repo.budgets.find{it.month==month&&it.category==initialCategory}?.limit?.toString().orEmpty() else "")}
     var name by remember(kind){mutableStateOf(if(kind=="profile")repo.profile.name else if(kind=="budget")initialCategory else "")}
     var phone by remember(kind){mutableStateOf(if(kind=="profile")repo.profile.phone else "")}
@@ -437,8 +453,10 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     var installment by remember(kind){mutableStateOf("")}
     var owed by remember(kind){mutableStateOf(initialOwed)}
     var cash by remember(kind){mutableStateOf(kind=="advance")}
-    var wallet by remember(kind){mutableStateOf("MAIN")}
-    var target by remember(kind){mutableStateOf(repo.wallets.firstOrNull{it.id!="MAIN"}?.id.orEmpty())}
+    var wallet by remember(kind){mutableStateOf(if(kind=="transfer")initialSource else "MAIN")}
+    var target by remember(kind){mutableStateOf(initialTarget.takeIf{it.isNotEmpty()&&it!=wallet&&repo.wallets.any{w->w.id==it}}
+        ?:repo.wallets.firstOrNull{it.id!=wallet}?.id.orEmpty())}
+    val editingBudget=kind=="budget"&&initialCategory.isNotBlank()&&repo.budgets.any{it.month==month&&it.category==initialCategory}
     var cat by remember(kind){mutableStateOf("أخرى")}
     var error by remember(kind){mutableStateOf(false)}
     val id=remember(kind){repo.nextId()}
@@ -449,7 +467,11 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
         "profile"->targetRepo.saveProfile(name,phone,targetRepo.profile.notifications)
         "wallet"->targetRepo.addWallet(id,name)
         "goal"->a?.let{targetRepo.addGoal(id,name,it)}?:false
-        "budget"->a?.let{targetRepo.setBudget(month,name,it)}?:false
+        "budget"->a?.let{value->
+            val categoryName=name.trim()
+            if(!editingBudget&&targetRepo.budgets.any{it.month==month&&it.category==categoryName})false
+            else targetRepo.setBudget(month,if(editingBudget)initialCategory else categoryName,value)
+        }?:false
         "debt","advance"->a?.let{targetRepo.addDebt(id,name,phone,owed,it,normalized(due),note,if(installment.isBlank())0L else number(installment)?:-1L,cash,wallet)}?:false
         "settle"->a?.let{if(debt==null)false else targetRepo.settleDebt(id,debt.id,it,wallet,note)}?:false
         "legacy"->a?.let{targetRepo.post(id,if(owed)PersonalKind.REPAY else PersonalKind.RECEIVE,it,note,wallet)}?:false
@@ -458,7 +480,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     } }
     AlertDialog(onDismissRequest={if(!repo.saving)onClose()},title={Text(title)},text={
         Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            if(kind in listOf("debt","advance","profile","wallet","goal","budget"))OutlinedTextField(name,{name=it.take(120);error=false},label={Text(if(kind=="budget")"اسم البند / التصنيف" else "الاسم")},singleLine=true,modifier=Modifier.fillMaxWidth())
+            if(kind in listOf("debt","advance","profile","wallet","goal","budget"))OutlinedTextField(name,{name=it.take(120);error=false},label={Text(if(kind=="budget")"اسم البند / التصنيف" else "الاسم")},singleLine=true,modifier=Modifier.fillMaxWidth(),readOnly=editingBudget,enabled=!repo.saving)
             if(kind in listOf("profile","debt","advance"))OutlinedTextField(phone,{phone=it.take(40)},label={Text("رقم الهاتف")},singleLine=true)
             if(kind !in listOf("profile","wallet"))OutlinedTextField(amount,{amount=it.take(19);error=false},label={Text("المبلغ بالريال اليمني")},singleLine=true)
             if(kind=="expense"){
@@ -473,13 +495,17 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
             }
             if(kind in listOf("income","expense","settle","legacy","transfer")||((kind=="debt"||kind=="advance")&&cash)){
                 Text(if(kind=="transfer")"من محفظة" else "المحفظة")
-                repo.wallets.forEach{w->FilterChip(wallet==w.id,{wallet=w.id;error=false},label={Text(w.name+" · "+money(repo.walletBalance(w.id)))})}
+                repo.wallets.forEach{w->FilterChip(wallet==w.id,{
+                    wallet=w.id
+                    if(kind=="transfer"&&target==wallet)target=repo.wallets.firstOrNull{it.id!=wallet}?.id.orEmpty()
+                    error=false
+                },label={Text(w.name+" · "+money(repo.walletBalance(w.id)))},enabled=!repo.saving)}
             }
-            if(kind=="transfer"){Text("إلى محفظة");repo.wallets.filter{it.id!=wallet}.forEach{w->FilterChip(target==w.id,{target=w.id},label={Text(w.name)})}}
+            if(kind=="transfer"){Text("إلى محفظة");repo.wallets.filter{it.id!=wallet}.forEach{w->FilterChip(target==w.id,{target=w.id;error=false},label={Text(w.name)},enabled=!repo.saving)};if(repo.wallets.size<2)Text("أضف محفظة أخرى أولاً.",color=Red)}
             if(kind in listOf("income","expense","debt","advance","settle","legacy","transfer"))OutlinedTextField(note,{note=it.take(240)},label={Text("البيان")})
-            if(error)Text("تعذر الحفظ. تحقق من البيانات والرصيد والاستحقاق أو أعد فتح التطبيق.",color=Red)
+            if(error)Text(if(kind=="budget"&&!editingBudget&&repo.budgets.any{it.month==month&&it.category==name.trim()})"البند موجود. اختره من قائمة الميزانية لتعديله." else "تعذر الحفظ. تحقق من البيانات والرصيد والاستحقاق أو أعد فتح التطبيق.",color=Red)
         }
-    },confirmButton={TextButton(onClick={scope.launch { if(repo.perform { save(this) })onClose() else error=true }},enabled=!repo.saving&&id.isNotBlank()&&(kind in listOf("profile","wallet")||(a!=null&&a>0L))){Text("حفظ")}},dismissButton={TextButton(onClick=onClose,enabled=!repo.saving){Text("إلغاء")}})
+    },confirmButton={TextButton(onClick={scope.launch { if(repo.perform { save(this) })onClose() else error=true }},enabled=!repo.saving&&id.isNotBlank()&&(kind!="transfer"||(wallet!=target&&target.isNotBlank()))&&(kind in listOf("profile","wallet")||(a!=null&&a>0L))){Text("حفظ")}},dismissButton={TextButton(onClick=onClose,enabled=!repo.saving){Text("إلغاء")}})
 }
 
 @Composable private fun PersonalBackup(repo:PersonalRepository){
