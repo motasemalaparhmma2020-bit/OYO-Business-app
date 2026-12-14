@@ -14,14 +14,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.model.Invoice
 import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
 fun DashboardScreen(repository: BusinessRepository, onOpenCash: (() -> Unit)? = null) {
-    val totalSales = repository.invoices.filter { it.type == Invoice.InvoiceType.SALE }.sumOf { it.totalAmount }
-    val totalPurchases = repository.invoices.filter { it.type == Invoice.InvoiceType.PURCHASE }.sumOf { it.totalAmount }
+    fun netInvoices(original: Invoice.InvoiceType, reversal: Invoice.InvoiceType): Long? = runCatching {
+        repository.invoices.fold(0L) { sum, invoice -> checkedAdd(sum, when (invoice.type) {
+            original -> invoice.totalAmount
+            reversal -> -invoice.totalAmount
+            else -> 0L
+        }) }
+    }.getOrNull()
+    val totalSales = netInvoices(Invoice.InvoiceType.SALE, Invoice.InvoiceType.SALE_RETURN)
+    val totalPurchases = netInvoices(Invoice.InvoiceType.PURCHASE, Invoice.InvoiceType.PURCHASE_RETURN)
     val netProfit = repository.accountingEngine.calculateNetProfit()
     val totalAssets = repository.accountingEngine.getTotalAssets()
     val inventoryValue = repository.products.sumOf { it.inventoryValue }
@@ -67,8 +75,8 @@ fun DashboardScreen(repository: BusinessRepository, onOpenCash: (() -> Unit)? = 
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            item { StatCard("إجمالي المبيعات", totalSales.toFormattedMoney(), OyoPrimary) }
-            item { StatCard("إجمالي المشتريات", totalPurchases.toFormattedMoney(), Color(0xFFFA8C16)) }
+            item { StatCard("صافي المبيعات", totalSales?.toFormattedMoney() ?: "يتجاوز الحد", OyoPrimary) }
+            item { StatCard("صافي المشتريات", totalPurchases?.toFormattedMoney() ?: "يتجاوز الحد", Color(0xFFFA8C16)) }
             item { StatCard("صافي الربح", netProfit.toFormattedMoney(), Color(0xFF52C41A)) }
             item { StatCard("قيمة المخزون", inventoryValue.toFormattedMoney(), Color(0xFF722ED1)) }
             item { StatCard("إجمالي الأصول", totalAssets.toFormattedMoney(), Color(0xFF13C2C2)) }
