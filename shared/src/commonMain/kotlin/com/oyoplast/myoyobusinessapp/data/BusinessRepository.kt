@@ -23,6 +23,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val contactRows = mutableStateListOf<Contact>()
     private val invoiceRows = mutableStateListOf<Invoice>()
     private val voucherRows = mutableStateListOf<Voucher>()
+    private val warehouseRows = mutableStateListOf<Warehouse>()
+    private val transferRows = mutableStateListOf<StockTransfer>()
+    val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
+    val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows
     val contacts: List<Contact> get() = contactRows
     val invoices: List<Invoice> get() = invoiceRows
@@ -38,7 +42,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
-        vouchers.toList(), ledger.getJournalEntries(), closedThrough)
+        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         val restored = AccountingEngine()
@@ -53,6 +57,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.invoices.all { invoice -> invoice.items.all { it.postedCost == null || it.postedCost >= 0L } })
         require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null })
         require(state.contacts.all { it.balance >= 0 })
+        validateWarehouseState(state)
         require(state.products.fold(0L) { acc, p -> checkedAdd(acc, p.inventoryValue) } ==
             balance(AccountingEngine.ACC_INVENTORY)) { "Inventory does not reconcile" }
         for ((type, account) in listOf(Contact.ContactType.CUSTOMER to AccountingEngine.ACC_CUSTOMERS,
@@ -71,6 +76,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             voucherRows.clear(); voucherRows.addAll(state.vouchers)
             ledger = restored
             closedThrough = state.closedThrough
+            warehouseRows.clear(); warehouseRows.addAll(state.warehouses)
+            transferRows.clear(); transferRows.addAll(state.stockTransfers)
         }
     }
 
@@ -86,7 +93,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val state = staged.snapshot()
             if (state.closedThrough < before.closedThrough ||
                 state.journal.take(before.journal.size) != before.journal ||
-                state.journal.drop(before.journal.size).any { it.timestamp <= before.closedThrough }) return false
+                state.journal.drop(before.journal.size).any { it.timestamp <= before.closedThrough } ||
+                state.stockTransfers.take(before.stockTransfers.size) != before.stockTransfers ||
+                state.stockTransfers.drop(before.stockTransfers.size).any { it.timestamp <= before.closedThrough }) return false
             staged.install(state) // Reconcile subledgers before publishing or saving.
             if (store != null) {
                 val next = BusinessSnapshotCodec.encode(state)
@@ -111,7 +120,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     fun restoreBusinessBackupIntoEmpty(payload: String): Boolean {
         val store = storage ?: return false
         if (products.isNotEmpty() || contacts.isNotEmpty() || invoices.isNotEmpty() ||
-            vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty() || closedThrough >= 0L) return false
+            vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty() || closedThrough >= 0L ||
+            warehouseRows.isNotEmpty() || transferRows.isNotEmpty()) return false
         val staged = BusinessRepository(nowMillis = nowMillis)
         return try {
             val state = BusinessSnapshotCodec.decode(payload)
@@ -230,7 +240,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val p = products[index]
             val available = units(p.stockQuantity) ?: return false
             val sold = units(item.quantity) ?: return false
-            if (sold <= 0L || sold > available) return false
+            if (sold <= 0L || sold > warehouseUnits(p.id, "MAIN")) return false
             val cost = prorate(p.inventoryValue, sold, available) ?: return false
             try { totalCost = checkedAdd(totalCost, cost) } catch (_: ArithmeticException) { return false }
             historicalCosts[item.productId] = cost
@@ -450,7 +460,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 if (nextQuantity > 1_000_000_000_000L) return false
                 nextValue = checkedAdd(product.inventoryValue, cost)
             } else {
-                if (quantity > current || prorate(product.inventoryValue, quantity, current) != cost) return false
+                if (quantity > warehouseUnits(product.id, "MAIN") || prorate(product.inventoryValue, quantity, current) != cost) return false
                 nextQuantity = current - quantity
                 nextValue = product.inventoryValue - cost
             }
@@ -510,24 +520,95 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val index = products.indexOfFirst { it.id == productId }
         if (index < 0) return@transact false
         val product = products[index]
-        val old = units(product.stockQuantity) ?: return@transact false
+        val total = units(product.stockQuantity) ?: return@transact false
+        val old = warehouseUnits(product.id, "MAIN")
         val expected = units(expectedQuantity) ?: return@transact false
         val counted = units(countedQuantity) ?: return@transact false
         if (old != expected || old == counted) return@transact false
         val increase = counted > old
         val difference = if (increase) counted - old else old - counted
-        val value = (if (old == 0L) prorate(product.buyPrice, difference, 1000L)
-            else prorate(product.inventoryValue, difference, old)) ?: return@transact false
+        val newTotal = if (increase) total + difference else total - difference
+        if (newTotal > 1_000_000_000_000L) return@transact false
+        val value = (if (total == 0L) prorate(product.buyPrice, difference, 1000L)
+            else prorate(product.inventoryValue, difference, total)) ?: return@transact false
         if (value <= 0L) return@transact false
         val newValue = if (increase) checkedAdd(product.inventoryValue, value) else product.inventoryValue - value
-        val average = if (counted == 0L) product.buyPrice else prorate(newValue, 1000L, counted) ?: return@transact false
+        val average = if (newTotal == 0L) product.buyPrice else prorate(newValue, 1000L, newTotal) ?: return@transact false
         val debit = if (increase) AccountingEngine.ACC_INVENTORY else AccountingEngine.ACC_EXPENSES
         val credit = if (increase) AccountingEngine.ACC_OTHER_INCOME else AccountingEngine.ACC_INVENTORY
         val description = "تسوية جرد: " + product.id + " — " + product.name +
             " (" + expectedQuantity + " إلى " + countedQuantity + ") — " + reason.trim()
         if (!ledger.postEntry(JournalEntry("COUNT-" + requestId, nowMillis(),
                 description, listOf(JournalLine(debit, "", value, 0L), JournalLine(credit, "", 0L, value))))) return@transact false
-        productRows[index] = product.copy(stockQuantity = counted / 1000.0, inventoryValue = newValue, buyPrice = average)
+        productRows[index] = product.copy(stockQuantity = newTotal / 1000.0, inventoryValue = newValue, buyPrice = average)
+        true
+    }
+
+    // Inventory value and average cost stay consolidated for one legal entity.
+    // Secondary warehouses are quantities allocated from the existing product total.
+    private fun allocations(movements: List<StockTransfer>): Map<Pair<String, String>, Long> {
+        val result = mutableMapOf<Pair<String, String>, Long>()
+        for (movement in movements) {
+            if (movement.fromId != "MAIN") {
+                val key = movement.productId to movement.fromId
+                val old = result[key] ?: 0L
+                require(old >= movement.quantityMilli) { "Negative warehouse stock" }
+                result[key] = old - movement.quantityMilli
+            }
+            if (movement.toId != "MAIN") {
+                val key = movement.productId to movement.toId
+                result[key] = checkedAdd(result[key] ?: 0L, movement.quantityMilli)
+            }
+        }
+        return result
+    }
+
+    private fun validateWarehouseState(state: BusinessSnapshot) {
+        val ids = state.warehouses.map { it.id }
+        require(ids.distinct().size == ids.size && ids.none { it.isBlank() || it == "MAIN" })
+        require(state.warehouses.all { it.name.isNotBlank() })
+        val valid = ids.toSet() + "MAIN"
+        val productsById = state.products.associateBy { it.id }
+        require(state.stockTransfers.map { it.id }.distinct().size == state.stockTransfers.size)
+        require(state.stockTransfers.all { it.id.isNotBlank() && it.productId in productsById &&
+            it.fromId in valid && it.toId in valid && it.fromId != it.toId &&
+            it.quantityMilli in 1L..1_000_000_000_000L && it.reason.isNotBlank() && it.timestamp >= 0L })
+        val allocated = allocations(state.stockTransfers)
+        for (product in state.products) {
+            val reserved = allocated.filterKeys { it.first == product.id }.values.fold(0L, ::checkedAdd)
+            require(reserved <= (units(product.stockQuantity) ?: error("Invalid stock"))) { "Warehouse stock exceeds total" }
+        }
+    }
+
+    private fun warehouseUnits(productId: String, warehouseId: String): Long {
+        val product = products.find { it.id == productId } ?: return 0L
+        val allocated = allocations(transferRows)
+        return if (warehouseId == "MAIN") (units(product.stockQuantity) ?: 0L) -
+            allocated.filterKeys { it.first == productId }.values.fold(0L, ::checkedAdd)
+        else allocated[productId to warehouseId] ?: 0L
+    }
+
+    fun warehouseQuantity(productId: String, warehouseId: String): Double =
+        warehouseUnits(productId, warehouseId) / 1000.0
+
+    fun addWarehouse(id: String, name: String): Boolean = transact {
+        if (id.isBlank() || id.length > 80 || name.isBlank() || name.length > 120 ||
+            warehouses.any { it.id == id || it.name.equals(name.trim(), ignoreCase = true) }) false
+        else { warehouseRows.add(Warehouse(id, name.trim())); true }
+    }
+
+    /** Transfer completed physical movement; no sale, revenue, expense, or new GL entry. */
+    fun transferStock(requestId: String, productId: String, fromId: String, toId: String,
+                      quantity: Double, reason: String): Boolean = transact {
+        val qty = units(quantity) ?: return@transact false
+        if (requestId.isBlank() || requestId.length > 100 || qty <= 0L ||
+            reason.isBlank() || reason.length > 240 || fromId == toId ||
+            warehouses.none { it.id == fromId } || warehouses.none { it.id == toId } ||
+            products.none { it.id == productId } || transferRows.any { it.id == requestId } ||
+            qty > warehouseUnits(productId, fromId)) return@transact false
+        val time = nowMillis()
+        if (time <= closedThrough || time < 0L) return@transact false
+        transferRows.add(StockTransfer(requestId, productId, fromId, toId, qty, time, reason.trim()))
         true
     }
 
