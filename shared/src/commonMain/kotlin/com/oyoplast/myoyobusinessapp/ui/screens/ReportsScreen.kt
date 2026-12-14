@@ -18,11 +18,17 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 @Composable
 fun ReportsScreen(repository: BusinessRepository) {
     var tab by remember { mutableStateOf(0) }
+    var showControls by remember { mutableStateOf(false) }
+    if (showControls) {
+        InvoiceControlsScreen(repository) { showControls = false }
+        return
+    }
     val ledger = repository.accountingEngine
     val report = runCatching { ledger.financialReport() }.getOrNull()
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("التقارير المالية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("جميع القيود المرحلة حتى الآن — دون إغلاق الفترة", style = MaterialTheme.typography.bodySmall)
+        Text("جميع القيود المرحلة حتى الآن", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { showControls = true }, modifier = Modifier.fillMaxWidth()) { Text("الفواتير والمرتجعات وقفل الفترة") }
         if (report == null) {
             Text("تعذر احتساب التقرير ضمن حدود القيم المالية.", color = MaterialTheme.colorScheme.error)
             return@Column
