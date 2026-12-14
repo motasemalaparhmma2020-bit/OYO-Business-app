@@ -11,7 +11,8 @@ import kotlin.math.abs
 import com.oyoplast.myoyobusinessapp.model.*
 
 @OptIn(kotlin.time.ExperimentalTime::class)
-class BusinessRepository(private val storage: BusinessStore? = null) {
+class BusinessRepository(private val storage: BusinessStore? = null,
+    private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
     private val ledgerState = androidx.compose.runtime.mutableStateOf(AccountingEngine())
     private var ledger: AccountingEngine
         get() = ledgerState.value
@@ -78,7 +79,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
     private fun transact(action: BusinessRepository.() -> Boolean): Boolean {
         val store = storage
         val before = snapshot()
-        val staged = BusinessRepository()
+        val staged = BusinessRepository(nowMillis = nowMillis)
         return try {
             staged.install(before)
             if (!staged.action()) return false
@@ -111,7 +112,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         val store = storage ?: return false
         if (products.isNotEmpty() || contacts.isNotEmpty() || invoices.isNotEmpty() ||
             vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty() || closedThrough >= 0L) return false
-        val staged = BusinessRepository()
+        val staged = BusinessRepository(nowMillis = nowMillis)
         return try {
             val state = BusinessSnapshotCodec.decode(payload)
             staged.install(state)
@@ -150,7 +151,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             JournalLine(AccountingEngine.ACC_CAPITAL, "", amount, 0L),
             JournalLine(account, "", 0L, amount)
         )
-        return ledger.postEntry(JournalEntry(id, Clock.System.now().toEpochMilliseconds(), "رصيد افتتاحي", lines))
+        return ledger.postEntry(JournalEntry(id, nowMillis(), "رصيد افتتاحي", lines))
     }
 
     fun addProduct(product: Product): Boolean = transact { addProductInternal(product) }
@@ -214,7 +215,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         if ((contactId != null && customer == null) || (paidAmount < total && customer == null)) return false
         val newBalance = try { customer?.let { checkedAdd(it.balance, total - paidAmount) } } catch (_: ArithmeticException) { return false }
         val invoiceId = "INV-${1000 + invoices.size + 1}"
-        val timestamp = Clock.System.now().toEpochMilliseconds()
+        val timestamp = nowMillis()
 
         for (item in items) {
             val p = products.find { it.id == item.productId }
@@ -308,7 +309,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             )
         }
         val invoiceId = "PUR-${1000 + invoices.size + 1}"
-        val timestamp = Clock.System.now().toEpochMilliseconds()
+        val timestamp = nowMillis()
 
         val lines = mutableListOf<JournalLine>()
         lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "المخزون والبضائع", total, 0L))
@@ -354,7 +355,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
     /** Monotonic posting lock, not a year-end transfer of profit to retained earnings. */
     fun lockPeriodThrough(cutoffMillis: Long): Boolean = transact {
         if (cutoffMillis < 0L || cutoffMillis <= closedThrough ||
-            cutoffMillis >= Clock.System.now().toEpochMilliseconds()) false
+            cutoffMillis >= nowMillis()) false
         else { closedThrough = cutoffMillis; true }
     }
 
@@ -428,7 +429,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         }
         if (sale && restoredCost != originalCost) return false
         val id = "RET-" + invoiceId
-        val timestamp = Clock.System.now().toEpochMilliseconds()
+        val timestamp = nowMillis()
         fun reverse(entry: JournalEntry, suffix: String) = JournalEntry(
             "JE-" + id + suffix, timestamp, "مرتجع كامل للفاتورة " + invoiceId,
             entry.lines.map { it.copy(debit = it.credit, credit = it.debit) })
@@ -464,7 +465,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         val credit = if (increase) AccountingEngine.ACC_OTHER_INCOME else AccountingEngine.ACC_INVENTORY
         val description = "تسوية جرد: " + product.id + " — " + product.name +
             " (" + expectedQuantity + " إلى " + countedQuantity + ") — " + reason.trim()
-        if (!ledger.postEntry(JournalEntry("COUNT-" + requestId, Clock.System.now().toEpochMilliseconds(),
+        if (!ledger.postEntry(JournalEntry("COUNT-" + requestId, nowMillis(),
                 description, listOf(JournalLine(debit, "", value, 0L), JournalLine(credit, "", 0L, value))))) return@transact false
         productRows[index] = product.copy(stockQuantity = counted / 1000.0, inventoryValue = newValue, buyPrice = average)
         true
@@ -534,7 +535,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             note.isNotBlank() && note.length <= 240
 
     private fun postFundsEntry(id: String, description: String, debit: String, credit: String, amount: Money): Boolean {
-        val posted = ledger.postEntry(JournalEntry(id, Clock.System.now().toEpochMilliseconds(),
+        val posted = ledger.postEntry(JournalEntry(id, nowMillis(),
             description, listOf(JournalLine(debit, "", amount, 0L), JournalLine(credit, "", 0L, amount))))
         if (posted) {
             val refreshed = AccountingEngine()
@@ -552,7 +553,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         val contact = contacts.find { it.id == voucher.contactId && it.type == expectedType } ?: return false
         if (voucher.amount > contact.balance) return false
         if (voucher.type == Voucher.VoucherType.PAYMENT && voucher.amount > fundsBalance(funds)) return false
-        val timestamp = Clock.System.now().toEpochMilliseconds()
+        val timestamp = nowMillis()
         val entryId = "VCH-${voucher.id}"
         val lines = mutableListOf<JournalLine>()
 
