@@ -1,6 +1,6 @@
 # OYO Personal — approved design implementation checkpoint
 
-The four user-supplied mobile references are the exclusive visual baseline. These are the **actual approved byte hashes**, not generated replacements. Original binary files are still pending upload; the files below must not be treated as committed until the binary blobs are present. Extract the delivered OYO-Personal-approved-references.zip into the repository root and verify the hashes before committing to main.
+The four user-supplied mobile references are the exclusive visual baseline. These are the **actual approved byte hashes**, not generated replacements. All four original binary files are now committed in this directory, with Git blob hashes independently verified against the approved local ZIP. These exact bytes are the immutable visual baseline.
 
 | Path (relative to design-references/personal/approved/) | SHA-256 | Size |
 |---|---|---:|
@@ -22,6 +22,6 @@ All are 941x1672. No reference screenshot is used as an interactive background.
 ## Mandatory acceptance
 1. On clean main, pull fast-forward and record HEAD. Run Gradle wrapper check, androidApp:assembleDebug, webApp:wasmJsBrowserDistribution. Verify old personal data opens and new writes survive restart, on actual devices. Never clear actual customer data.
 2. Test all visible actions and four tabs (test tags personal-tab-0..3), subpage back paths, debt partial/full settlement, invalid amount, duplicate ID, stale writes, category/month budgets, transfers, goals, backup from a separate empty test destination.
-3. Upload exact reference images and compare screenshots at viewport widths 320,360,375,390,412,430,768,1024,1440; screenshot after font loading. Reference values are illustration only. No pixel-perfect claim until measured.
+3. Compare screenshots at viewport widths 320,360,375,390,412,430,768,1024,1440; screenshot after font loading. Reference values are illustration only. No pixel-perfect claim until measured.
 4. Implement IndexedDB migration with async transactional storage; validate cold-start offline after complete initial caching, stale tabs and update lifecycle, persistence under force-stop, browser quota and corruption.
 5. Only certify/approve deployment after actual tests. Verify published version.txt and live mobile behavior after deployment. No commercial UI or engine development in this checkpoint.
