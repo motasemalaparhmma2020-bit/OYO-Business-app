@@ -10,12 +10,13 @@ import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
     private val businessStore by lazy { SqliteBusinessStore(applicationContext) }
+    private val personalStore by lazy { SqliteBusinessStore(applicationContext, personal = true) }
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App(businessStore)
+            App(businessStore, personalStore)
         }
     }
 }
