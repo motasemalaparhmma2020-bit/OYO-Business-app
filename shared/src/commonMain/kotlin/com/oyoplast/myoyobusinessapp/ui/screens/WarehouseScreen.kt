@@ -28,12 +28,12 @@ internal fun WarehouseScreen(repository: BusinessRepository) {
         }
         if (message.isNotBlank()) Text(message)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(locations, key = { it.id }) { location ->
+            items(locations, key = { "warehouse-" + it.id }) { location ->
                 FilterChip(selected = selected == location.id, onClick = { selected = location.id },
                     label = { Text(location.name) }, modifier = Modifier.fillMaxWidth())
             }
             item { Text("أرصدة الأصناف", fontWeight = FontWeight.Bold) }
-            items(products, key = { it.id }) { product ->
+            items(products, key = { "product-" + it.id }) { product ->
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp)) {
                         Text(product.name, Modifier.weight(1f))
@@ -42,7 +42,7 @@ internal fun WarehouseScreen(repository: BusinessRepository) {
                 }
             }
             item { Text("سجل التحويلات", fontWeight = FontWeight.Bold) }
-            items(repository.stockTransfers.asReversed().filter { it.fromId == selected || it.toId == selected }, key = { it.id }) { move ->
+            items(repository.stockTransfers.asReversed().filter { it.fromId == selected || it.toId == selected }, key = { "movement-" + it.id }) { move ->
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp)) {
                         Text(products.find { it.id == move.productId }?.name ?: move.productId)
@@ -86,7 +86,7 @@ internal fun WarehouseScreen(repository: BusinessRepository) {
             text = {
                 LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item { Text("الصنف") }
-                    items(products, key = { it.id }) { product ->
+                    items(products, key = { "product-" + it.id }) { product ->
                         FilterChip(productId == product.id, { productId = product.id; error = false }, label = { Text(product.name) })
                     }
                     item { Text("من") }
