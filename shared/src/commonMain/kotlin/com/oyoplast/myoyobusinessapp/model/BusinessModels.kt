@@ -92,3 +92,8 @@ data class Voucher(
 ) {
     enum class VoucherType { RECEIPT, PAYMENT }
 }
+
+// Locations within one legal entity. Quantity is measured in thousandths of the base unit.
+data class Warehouse(val id: String, val name: String)
+data class StockTransfer(val id: String, val productId: String, val fromId: String, val toId: String,
+    val quantityMilli: Long, val timestamp: Long, val reason: String)
