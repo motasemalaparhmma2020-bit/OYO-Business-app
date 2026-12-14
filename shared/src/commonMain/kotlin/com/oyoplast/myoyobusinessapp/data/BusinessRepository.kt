@@ -1,0 +1,779 @@
+package com.oyoplast.myoyobusinessapp.data
+
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.oyoplast.myoyobusinessapp.engine.AccountingEngine
+import com.oyoplast.myoyobusinessapp.engine.checkedAdd
+import com.oyoplast.myoyobusinessapp.engine.auditBusiness
+import com.oyoplast.myoyobusinessapp.engine.AuditSeverity
+import kotlin.time.Clock
+import kotlin.math.roundToLong
+import kotlin.math.abs
+import com.oyoplast.myoyobusinessapp.model.*
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+class BusinessRepository(private val storage: BusinessStore? = null,
+    private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
+    private val ledgerState = androidx.compose.runtime.mutableStateOf(AccountingEngine())
+    private var ledger: AccountingEngine
+        get() = ledgerState.value
+        set(value) { ledgerState.value = value }
+    val accountingEngine: com.oyoplast.myoyobusinessapp.engine.LedgerReadView get() = ledger
+
+    private val productRows = mutableStateListOf<Product>()
+    private val contactRows = mutableStateListOf<Contact>()
+    private val invoiceRows = mutableStateListOf<Invoice>()
+    private val voucherRows = mutableStateListOf<Voucher>()
+    private val warehouseRows = mutableStateListOf<Warehouse>()
+    private val transferRows = mutableStateListOf<StockTransfer>()
+    val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
+    val stockTransfers: List<StockTransfer> get() = transferRows.toList()
+    val products: List<Product> get() = productRows.toList()
+    val contacts: List<Contact> get() = contactRows.toList()
+    val invoices: List<Invoice> get() = invoiceRows.toList()
+    val vouchers: List<Voucher> get() = voucherRows.toList()
+
+    var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
+        private set
+
+    var demoRole by androidx.compose.runtime.mutableStateOf(DemoRole.OWNER)
+        private set
+
+    // Deliberately open in demo mode. Never use as authentication.
+    fun selectDemoRole(role: DemoRole) { demoRole = role }
+    fun canPerform(action: BusinessAction): Boolean = demoRole.allows(action)
+
+    private var persisted: String? = storage?.load()
+
+    init {
+        persisted?.let { install(BusinessSnapshotCodec.decode(it)) }
+    }
+
+    private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
+        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList())
+
+    private fun install(state: BusinessSnapshot) {
+        val restored = AccountingEngine()
+        require(state.journal.isEmpty() || restored.postEntries(state.journal)) { "Invalid saved journal" }
+        val accounts = restored.getAccounts().associateBy { it.id }
+        fun balance(id: String) = accounts.getValue(id).balance
+        require(state.products.map { it.id }.distinct().size == state.products.size)
+        require(state.contacts.map { it.id }.distinct().size == state.contacts.size)
+        require(state.invoices.map { it.id }.distinct().size == state.invoices.size)
+        require(state.vouchers.map { it.id }.distinct().size == state.vouchers.size)
+        require(state.closedThrough >= -1L)
+        require(state.invoices.all { invoice -> invoice.items.all { it.postedCost == null || it.postedCost >= 0L } })
+        require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null })
+        require(state.contacts.all { it.balance >= 0 })
+        validateWarehouseState(state)
+        require(state.products.fold(0L) { acc, p -> checkedAdd(acc, p.inventoryValue) } ==
+            balance(AccountingEngine.ACC_INVENTORY)) { "Inventory does not reconcile" }
+        for ((type, account) in listOf(Contact.ContactType.CUSTOMER to AccountingEngine.ACC_CUSTOMERS,
+            Contact.ContactType.SUPPLIER to AccountingEngine.ACC_SUPPLIERS)) {
+            require(state.contacts.filter { it.type == type }.fold(0L) { acc, c -> checkedAdd(acc, c.balance) } ==
+                balance(account)) { "Contact balances do not reconcile" }
+        }
+        publish(state, restored)
+    }
+
+    private fun publish(state: BusinessSnapshot, restored: AccountingEngine) {
+        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            productRows.clear(); productRows.addAll(state.products)
+            contactRows.clear(); contactRows.addAll(state.contacts)
+            invoiceRows.clear(); invoiceRows.addAll(state.invoices)
+            voucherRows.clear(); voucherRows.addAll(state.vouchers)
+            ledger = restored
+            closedThrough = state.closedThrough
+            warehouseRows.clear(); warehouseRows.addAll(state.warehouses)
+            transferRows.clear(); transferRows.addAll(state.stockTransfers)
+        }
+    }
+
+    // The staged repository cannot change visible data. Publish only after durable save.
+    // This initial snapshot store is intended for a single writer; no remote sync yet.
+    private fun transact(permission: BusinessAction, action: BusinessRepository.() -> Boolean): Boolean {
+        if (!canPerform(permission)) return false
+        val store = storage
+        val before = snapshot()
+        val staged = BusinessRepository(nowMillis = nowMillis)
+        return try {
+            staged.install(before)
+            if (!staged.action()) return false
+            val state = staged.snapshot()
+            if (state.closedThrough < before.closedThrough ||
+                state.journal.take(before.journal.size) != before.journal ||
+                state.invoices.take(before.invoices.size) != before.invoices ||
+                state.vouchers.take(before.vouchers.size) != before.vouchers ||
+                state.journal.drop(before.journal.size).any { it.timestamp <= before.closedThrough } ||
+                state.stockTransfers.take(before.stockTransfers.size) != before.stockTransfers ||
+                state.stockTransfers.drop(before.stockTransfers.size).any { it.timestamp <= before.closedThrough }) return false
+            staged.install(state) // Reconcile subledgers before publishing or saving.
+            if (store != null) {
+                val next = BusinessSnapshotCodec.encode(state)
+                if (!store.compareAndSet(persisted, next)) return false
+                persisted = next
+            }
+            publish(state, staged.ledger)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Plaintext, versioned business data only. Do not send to logs or external services. */
+    fun exportBusinessBackup(): String {
+        check(canPerform(BusinessAction.BACKUP)) { "Backup is restricted in this role" }
+        return BusinessSnapshotCodec.encode(snapshot())
+    }
+
+    /**
+     * Restore is intentionally limited to an empty durable repository.
+     * Existing data cannot be replaced; stale writers and invalid snapshots are rejected.
+     * A full replacement/merge workflow requires explicit confirmation and separate backups.
+     */
+    fun restoreBusinessBackupIntoEmpty(payload: String): Boolean {
+        if (!canPerform(BusinessAction.BACKUP)) return false
+        val store = storage ?: return false
+        if (products.isNotEmpty() || contacts.isNotEmpty() || invoices.isNotEmpty() ||
+            vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty() || closedThrough >= 0L ||
+            warehouseRows.isNotEmpty() || transferRows.isNotEmpty()) return false
+        val staged = BusinessRepository(nowMillis = nowMillis)
+        return try {
+            val state = BusinessSnapshotCodec.decode(payload)
+            staged.install(state)
+            val encoded = BusinessSnapshotCodec.encode(state)
+            if (!store.compareAndSet(persisted, encoded)) return false
+            persisted = encoded
+            publish(state, staged.ledger)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    // Quantities are validated to 3 decimal places. All book values are Long.
+    // Bound intermediate multiplication; reject oversized transactions instead of wrapping.
+    private fun units(quantity: Double): Long? {
+        if (!quantity.isFinite() || quantity < 0 || quantity > 1_000_000_000.0) return null
+        val scaled = quantity * 1000
+        val rounded = scaled.roundToLong()
+        return if (abs(scaled - rounded) <= 0.0001) rounded else null
+    }
+
+    private fun prorate(value: Long, part: Long, whole: Long): Long? {
+        if (value < 0 || part < 0 || whole <= 0) return null
+        if (part == whole) return value
+        if (part != 0L && value > Long.MAX_VALUE / part) return null
+        return value * part / whole
+    }
+
+    private fun openingEntry(id: String, account: String, amount: Long, debit: Boolean): Boolean {
+        if (amount == 0L) return true
+        val lines = if (debit) listOf(
+            JournalLine(account, "", amount, 0L),
+            JournalLine(AccountingEngine.ACC_CAPITAL, "", 0L, amount)
+        ) else listOf(
+            JournalLine(AccountingEngine.ACC_CAPITAL, "", amount, 0L),
+            JournalLine(account, "", 0L, amount)
+        )
+        return ledger.postEntry(JournalEntry(id, nowMillis(), "رصيد افتتاحي", lines))
+    }
+
+    fun addProduct(product: Product): Boolean = transact(BusinessAction.PRODUCT) { addProductInternal(product) }
+
+    private fun addProductInternal(product: Product): Boolean {
+        if (product.id.isBlank() || product.name.isBlank() || product.buyPrice < 0L || product.sellPrice <= 0L ||
+            products.any { it.id == product.id || (product.barcode.isNotBlank() && it.barcode == product.barcode) }) return false
+        val quantity = units(product.stockQuantity) ?: return false
+        val value = prorate(product.buyPrice, quantity, 1000L) ?: return false
+        if (quantity > 0L && value == 0L) return false
+        if (!openingEntry("OPEN-P-" + product.id, AccountingEngine.ACC_INVENTORY, value, true)) return false
+        productRows.add(product.copy(stockQuantity = quantity / 1000.0, inventoryValue = value))
+        return true
+    }
+
+    // Metadata edits never alter cost, stock quantity, or historical invoice lines.
+    fun editProduct(id: String, name: String, barcode: String, sellPrice: Money, category: String): Boolean =
+        transact(BusinessAction.PRODUCT) {
+            val index = products.indexOfFirst { it.id == id }
+            if (index < 0 || name.isBlank() || sellPrice <= 0L ||
+                products.any { it.id != id && barcode.isNotBlank() && it.barcode == barcode }) false
+            else {
+                productRows[index] = products[index].copy(name = name.trim(), barcode = barcode.trim(),
+                    sellPrice = sellPrice, category = category.trim().ifBlank { "عام" })
+                true
+            }
+        }
+
+    fun addContact(contact: Contact): Boolean = transact(BusinessAction.CONTACT) { addContactInternal(contact) }
+
+    private fun addContactInternal(contact: Contact): Boolean {
+        if (contact.id.isBlank() || contact.name.isBlank() || contact.balance < 0L || contacts.any { it.id == contact.id }) return false
+        val customer = contact.type == Contact.ContactType.CUSTOMER
+        val account = if (customer) AccountingEngine.ACC_CUSTOMERS else AccountingEngine.ACC_SUPPLIERS
+        if (!openingEntry("OPEN-C-" + contact.id, account, contact.balance, customer)) return false
+        contactRows.add(contact)
+        return true
+    }
+
+    private fun validTotal(items: List<InvoiceItem>): Long? {
+        if (items.isEmpty() || items.map { it.productId }.distinct().size != items.size) return null
+        var total = 0L
+        for (item in items) {
+            if (!item.quantity.isFinite() || item.quantity <= 0.0 || item.unitPrice <= 0L || item.total <= 0L) return null
+            val quantity = units(item.quantity) ?: return null
+            val computed = prorate(item.unitPrice, quantity, 1000L) ?: return null
+            if (computed != item.total) return null
+            try { total = checkedAdd(total, item.total) } catch (_: ArithmeticException) { return null }
+        }
+        return total
+    }
+
+    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds) }
+
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount): Boolean {
+        val totalWithoutDiscount = validTotal(items) ?: return false
+        if (discount < 0L || discount >= totalWithoutDiscount) return false
+        val total = totalWithoutDiscount - discount
+        if (paidAmount < 0L || paidAmount > total) return false
+        val customer = contactId?.let { id -> contacts.find { it.id == id && it.type == Contact.ContactType.CUSTOMER } }
+        if ((contactId != null && customer == null) || (paidAmount < total && customer == null)) return false
+        val newBalance = try { customer?.let { checkedAdd(it.balance, total - paidAmount) } } catch (_: ArithmeticException) { return false }
+        val invoiceId = "INV-${1000 + invoices.size + 1}"
+        val timestamp = nowMillis()
+
+        for (item in items) {
+            val p = products.find { it.id == item.productId }
+            if (p == null || p.buyPrice < 0L) return false
+        }
+
+        var totalCost: Money = 0L
+        val historicalCosts = mutableMapOf<String, Money>()
+        val changedProducts = mutableMapOf<Int, Product>()
+        for (item in items) {
+            val index = products.indexOfFirst { it.id == item.productId }
+            val p = products[index]
+            val available = units(p.stockQuantity) ?: return false
+            val sold = units(item.quantity) ?: return false
+            if (sold <= 0L || sold > warehouseUnits(p.id, "MAIN")) return false
+            val cost = prorate(p.inventoryValue, sold, available) ?: return false
+            try { totalCost = checkedAdd(totalCost, cost) } catch (_: ArithmeticException) { return false }
+            historicalCosts[item.productId] = cost
+            changedProducts[index] = p.copy(stockQuantity = (available - sold) / 1000.0, inventoryValue = p.inventoryValue - cost)
+        }
+
+        val lines = mutableListOf<JournalLine>()
+        if (paidAmount > 0L) {
+            lines.add(JournalLine(funds.accountId, funds.title, paidAmount, 0L))
+        }
+        val remaining = total - paidAmount
+        if (remaining > 0L && contactId != null) {
+            lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", remaining, 0L))
+        }
+        lines.add(JournalLine(AccountingEngine.ACC_SALES, "إيرادات المبيعات", 0L, total))
+
+        val cogsLines = listOf(
+            JournalLine(AccountingEngine.ACC_PURCHASES, "تكلفة البضاعة المباعة", totalCost, 0L),
+            JournalLine(AccountingEngine.ACC_INVENTORY, "المخزون والبضائع", 0L, totalCost)
+        )
+
+        val entry = JournalEntry(
+            id = "JE-$invoiceId",
+            timestamp = timestamp,
+            description = "فاتورة مبيعات رقم $invoiceId",
+            lines = lines
+        )
+
+        val batch = if (totalCost > 0L) listOf(entry, JournalEntry("JE-COGS-$invoiceId", timestamp, "إثبات تكلفة مبيعات $invoiceId", cogsLines)) else listOf(entry)
+        val success = ledger.postEntries(batch)
+        if (success) {
+            if (customer != null && newBalance != null) contactRows[contacts.indexOf(customer)] = customer.copy(balance = newBalance)
+            for ((index, product) in changedProducts) productRows[index] = product
+            invoiceRows.add(
+                Invoice(
+                    id = invoiceId,
+                    type = Invoice.InvoiceType.SALE,
+                    contactId = contactId,
+                    contactName = contactName ?: "عميل نقدي",
+                    items = items.map { it.copy(postedCost = historicalCosts.getValue(it.productId)) },
+                    totalAmount = total,
+                    paidAmount = paidAmount,
+                    discount = discount,
+                    timestamp = timestamp,
+                    status = Invoice.InvoiceStatus.COMPLETED
+                )
+            )
+            return true
+        }
+        return false
+    }
+
+    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
+
+    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount): Boolean {
+        val total = validTotal(items) ?: return false
+        if (paidAmount < 0L || paidAmount > total) return false
+        if (paidAmount > 0L && paidAmount > fundsBalance(funds)) return false
+        val supplier = contacts.find { it.id == supplierId && it.type == Contact.ContactType.SUPPLIER } ?: return false
+        val newBalance = try { checkedAdd(supplier.balance, total - paidAmount) } catch (_: ArithmeticException) { return false }
+        val changedProducts = mutableMapOf<Int, Product>()
+        for (item in items) {
+            val index = products.indexOfFirst { it.id == item.productId }
+            if (index < 0) return false
+            val product = products[index]
+            val oldQuantity = units(product.stockQuantity) ?: return false
+            val received = units(item.quantity) ?: return false
+            val newQuantity = oldQuantity + received
+            if (newQuantity <= 0L || newQuantity > 1_000_000_000_000L) return false
+            val value = try { checkedAdd(product.inventoryValue, item.total) } catch (_: ArithmeticException) { return false }
+            val average = prorate(value, 1000L, newQuantity) ?: return false
+            changedProducts[index] = product.copy(
+                stockQuantity = newQuantity / 1000.0,
+                buyPrice = average,
+                inventoryValue = value
+            )
+        }
+        val invoiceId = "PUR-${1000 + invoices.size + 1}"
+        val timestamp = nowMillis()
+
+        val lines = mutableListOf<JournalLine>()
+        lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "المخزون والبضائع", total, 0L))
+
+        if (paidAmount > 0L) {
+            lines.add(JournalLine(funds.accountId, funds.title, 0L, paidAmount))
+        }
+        val remaining = total - paidAmount
+        if (remaining > 0L) {
+            lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", 0L, remaining))
+        }
+
+        val entry = JournalEntry(
+            id = "JE-$invoiceId",
+            timestamp = timestamp,
+            description = "فاتورة مشريات رقم $invoiceId",
+            lines = lines
+        )
+
+        val success = ledger.postEntry(entry)
+        if (success) {
+            contactRows[contacts.indexOf(supplier)] = supplier.copy(balance = newBalance)
+            for ((index, product) in changedProducts) productRows[index] = product
+            invoiceRows.add(
+                Invoice(
+                    id = invoiceId,
+                    type = Invoice.InvoiceType.PURCHASE,
+                    contactId = supplierId,
+                    contactName = supplierName,
+                    items = items.map { it.copy(postedCost = it.total) },
+                    totalAmount = total,
+                    paidAmount = paidAmount,
+                    discount = 0L,
+                    timestamp = timestamp,
+                    status = Invoice.InvoiceStatus.COMPLETED
+                )
+            )
+            return true
+        }
+        return false
+    }
+
+    /** Close all currently posted nominal balances at the requested cutoff.
+     * No future-dated activity may exist beyond that cutoff. The close is
+     * append-only and does not change physical stock, debts, or cash.
+     */
+    fun closeFinancialPeriod(cutoffMillis: Long): Boolean = transact(BusinessAction.CLOSE) {
+        if (cutoffMillis < 0L || cutoffMillis <= closedThrough || cutoffMillis > nowMillis()) return@transact false
+        if (ledger.getJournalEntries().any { it.timestamp > cutoffMillis } ||
+            stockTransfers.any { it.timestamp > cutoffMillis }) return@transact false
+        if (auditBusiness().any { it.severity == AuditSeverity.ERROR }) return@transact false
+        val nominal = ledger.getAccounts().filter {
+            it.type == Account.AccountType.REVENUE || it.type == Account.AccountType.EXPENSE
+        }
+        val lines = mutableListOf<JournalLine>()
+        var debit = 0L
+        var credit = 0L
+        for (account in nominal) {
+            if (account.balance == 0L) continue
+            val magnitude = if (account.balance < 0L)
+                com.oyoplast.myoyobusinessapp.engine.checkedSubtract(0L, account.balance) else account.balance
+            val debitSide = (account.type == Account.AccountType.REVENUE) == (account.balance > 0L)
+            val line = if (debitSide) JournalLine(account.id, "", magnitude, 0L)
+                else JournalLine(account.id, "", 0L, magnitude)
+            lines.add(line)
+            debit = checkedAdd(debit, line.debit)
+            credit = checkedAdd(credit, line.credit)
+        }
+        if (debit > credit) lines.add(JournalLine(AccountingEngine.ACC_RETAINED_EARNINGS, "", 0L, debit - credit))
+        if (credit > debit) lines.add(JournalLine(AccountingEngine.ACC_RETAINED_EARNINGS, "", credit - debit, 0L))
+        if (lines.isEmpty()) return@transact false
+        if (!ledger.postEntry(JournalEntry("CLOSE-" + cutoffMillis, cutoffMillis,
+                "إقفال حسابات الإيرادات والمصروفات", lines))) return@transact false
+        closedThrough = cutoffMillis
+        true
+    }
+
+    /** Monotonic posting lock, not a year-end transfer of profit to retained earnings. */
+    fun lockPeriodThrough(cutoffMillis: Long): Boolean = transact(BusinessAction.CLOSE) {
+        if (cutoffMillis < 0L || cutoffMillis <= closedThrough ||
+            cutoffMillis >= nowMillis()) false
+        else { closedThrough = cutoffMillis; true }
+    }
+
+    private fun linkedReturns(invoiceId: String): List<Invoice> = invoices.filter {
+        (it.type == Invoice.InvoiceType.SALE_RETURN || it.type == Invoice.InvoiceType.PURCHASE_RETURN) &&
+            (it.id == "RET-" + invoiceId || it.id.startsWith("RET-P-" + invoiceId + "-"))
+    }
+
+    fun remainingReturnQuantity(invoiceId: String, productId: String): Double {
+        val original = invoices.find { it.id == invoiceId } ?: return 0.0
+        val item = original.items.find { it.productId == productId } ?: return 0.0
+        val originalUnits = units(item.quantity) ?: return 0.0
+        val returned = linkedReturns(invoiceId).flatMap { it.items }.filter { it.productId == productId }
+            .fold(0L) { sum, line -> checkedAdd(sum, units(line.quantity) ?: error("Invalid return quantity")) }
+        return (originalUnits - returned).coerceAtLeast(0L) / 1000.0
+    }
+
+    fun isFullyReturned(invoiceId: String): Boolean {
+        val invoice = invoices.find { it.id == invoiceId } ?: return false
+        return invoice.items.isNotEmpty() && invoice.items.all { remainingReturnQuantity(invoiceId, it.productId) == 0.0 }
+    }
+
+    fun returnInvoice(invoiceId: String): Boolean = transact(BusinessAction.RETURN) {
+        val original = invoices.find { it.id == invoiceId } ?: return@transact false
+        val remaining = original.items.associate { it.productId to remainingReturnQuantity(invoiceId, it.productId) }
+            .filterValues { it > 0.0 }
+        returnInvoiceInternal(invoiceId, remaining, "RET-" + invoiceId)
+    }
+
+    /** Partial returns use cumulative allocation so the last return absorbs rounding.
+     * A retry must carry the same request ID; invoice and ledger are saved together.
+     */
+    fun returnInvoicePart(requestId: String, invoiceId: String, quantities: Map<String, Double>): Boolean = transact(BusinessAction.RETURN) {
+        if (requestId.isBlank() || requestId.length > 18 || requestId.any { it !in '0'..'9' }) return@transact false
+        returnInvoiceInternal(invoiceId, quantities, "RET-P-" + invoiceId + "-" + requestId)
+    }
+
+    private fun returnInvoiceInternal(invoiceId: String, quantities: Map<String, Double>, id: String): Boolean {
+        val original = invoices.find { it.id == invoiceId } ?: return false
+        if (original.type != Invoice.InvoiceType.SALE && original.type != Invoice.InvoiceType.PURCHASE) return false
+        if (original.status != Invoice.InvoiceStatus.COMPLETED || isFullyReturned(invoiceId) ||
+            invoices.any { it.id == id } || quantities.isEmpty() || original.timestamp <= closedThrough) return false
+        if (quantities.keys.any { key -> original.items.none { it.productId == key } }) return false
+        val sale = original.type == Invoice.InvoiceType.SALE
+        val journal = ledger.getJournalEntries()
+        val originalEntryIndex = journal.indexOfFirst { it.id == "JE-" + invoiceId }
+        if (originalEntryIndex < 0) return false
+        val originalEntry = journal[originalEntryIndex]
+        val originalCost = journal.find { it.id == "JE-COGS-" + invoiceId }?.lines
+            ?.filter { it.accountId == AccountingEngine.ACC_PURCHASES }
+            ?.fold(0L) { sum, line -> checkedAdd(sum, line.debit) } ?: 0L
+        val prior = linkedReturns(invoiceId)
+        val originalGross = validTotal(original.items) ?: return false
+        val priorGross = prior.flatMap { it.items }.fold(0L) { sum, item -> checkedAdd(sum, item.total) }
+        val priorNet = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.totalAmount) }
+        val priorPaid = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.paidAmount) }
+        val originalDebt = original.totalAmount - original.paidAmount
+        val contact = original.contactId?.let { cid -> contacts.find { it.id == cid } ?: return false }
+        // Settlement is not allocated to individual invoices yet. Refuse ambiguous credit returns.
+        if (originalDebt > 0L) {
+            if (contact == null) return false
+            val laterIds = journal.drop(originalEntryIndex + 1).map { it.id }.toSet()
+            if (vouchers.any { it.contactId == contact.id && "JE-VCH-" + it.id in laterIds }) return false
+        }
+        val changed = mutableMapOf<Int, Product>()
+        val returnedItems = mutableListOf<InvoiceItem>()
+        var gross = 0L
+        var returnedCost = 0L
+        for (item in original.items) {
+            val requested = quantities[item.productId] ?: continue
+            val quantity = units(requested) ?: return false
+            val full = units(item.quantity) ?: return false
+            val previous = prior.flatMap { it.items }.filter { it.productId == item.productId }
+            val already = previous.fold(0L) { sum, line -> checkedAdd(sum, units(line.quantity) ?: return false) }
+            if (quantity <= 0L || already > full || quantity > full - already) return false
+            val cumulative = already + quantity
+            val priorLineGross = previous.fold(0L) { sum, line -> checkedAdd(sum, line.total) }
+            val lineGross = (prorate(item.total, cumulative, full) ?: return false) - priorLineGross
+            val historical = if (!sale) item.total else item.postedCost
+                ?: if (original.items.size == 1) originalCost else return false
+            val priorCost = previous.fold(0L) { sum, line -> checkedAdd(sum, line.postedCost ?: return false) }
+            val cost = (prorate(historical, cumulative, full) ?: return false) - priorCost
+            if (lineGross < 0L || cost < 0L) return false
+            val index = products.indexOfFirst { it.id == item.productId }
+            if (index < 0 || changed.containsKey(index)) return false
+            val product = products[index]
+            val current = units(product.stockQuantity) ?: return false
+            val nextQuantity: Long
+            val nextValue: Long
+            if (sale) {
+                nextQuantity = current + quantity
+                if (nextQuantity > 1_000_000_000_000L) return false
+                nextValue = checkedAdd(product.inventoryValue, cost)
+            } else {
+                if (quantity > warehouseUnits(product.id, "MAIN") || prorate(product.inventoryValue, quantity, current) != cost) return false
+                nextQuantity = current - quantity
+                nextValue = product.inventoryValue - cost
+            }
+            val average = if (nextQuantity == 0L) product.buyPrice
+                else prorate(nextValue, 1000L, nextQuantity) ?: return false
+            changed[index] = product.copy(stockQuantity = nextQuantity / 1000.0,
+                inventoryValue = nextValue, buyPrice = average)
+            returnedItems.add(item.copy(quantity = quantity / 1000.0, total = lineGross, postedCost = cost))
+            gross = checkedAdd(gross, lineGross)
+            returnedCost = checkedAdd(returnedCost, cost)
+        }
+        if (returnedItems.isEmpty()) return false
+        val cumulativeGross = checkedAdd(priorGross, gross)
+        if (cumulativeGross > originalGross) return false
+        val cumulativeNet = prorate(original.totalAmount, cumulativeGross, originalGross) ?: return false
+        val net = cumulativeNet - priorNet
+        val paid = (prorate(original.paidAmount, cumulativeNet, original.totalAmount) ?: return false) - priorPaid
+        val debt = net - paid
+        if (net <= 0L || paid < 0L || debt < 0L || gross < net) return false
+        if (debt > 0L && (contact == null || contact.balance < debt)) return false
+        val funds = if (paid > 0L) FundsAccount.entries.singleOrNull { a ->
+            originalEntry.lines.any { it.accountId == a.accountId &&
+                (if (sale) it.debit else it.credit) == original.paidAmount }
+        } ?: return false else null
+        if (sale && funds != null && fundsBalance(funds) < paid) return false
+        if (sale && checkedAdd(prior.flatMap { it.items }.fold(0L) { sum, line -> checkedAdd(sum, line.postedCost ?: return false) }, returnedCost) > originalCost) return false
+        val lines = mutableListOf<JournalLine>()
+        if (sale) {
+            lines.add(JournalLine(AccountingEngine.ACC_SALES, "", net, 0L))
+            if (funds != null) lines.add(JournalLine(funds.accountId, "", 0L, paid))
+            if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "", 0L, debt))
+        } else {
+            lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "", 0L, net))
+            if (funds != null) lines.add(JournalLine(funds.accountId, "", paid, 0L))
+            if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "", debt, 0L))
+        }
+        if (!sale && returnedCost != net) return false
+        val timestamp = nowMillis()
+        val description = "مرتجع الفاتورة " + invoiceId
+        val entries = mutableListOf(JournalEntry("JE-" + id, timestamp, description, lines))
+        if (sale && returnedCost > 0L) entries.add(JournalEntry("JE-" + id + "-COGS", timestamp, description,
+            listOf(JournalLine(AccountingEngine.ACC_INVENTORY, "", returnedCost, 0L),
+                JournalLine(AccountingEngine.ACC_PURCHASES, "", 0L, returnedCost))))
+        if (!ledger.postEntries(entries)) return false
+        changed.forEach { (index, product) -> productRows[index] = product }
+        if (contact != null && debt > 0L) contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - debt)
+        invoiceRows.add(original.copy(id = id, type = if (sale) Invoice.InvoiceType.SALE_RETURN
+            else Invoice.InvoiceType.PURCHASE_RETURN, items = returnedItems.toList(), totalAmount = net,
+            paidAmount = paid, discount = gross - net, timestamp = timestamp))
+        return true
+    }
+
+    /** Single-location stock count; reconcile at carrying cost, never rewrite an invoice. */
+    fun adjustStockCount(requestId: String, productId: String, expectedQuantity: Double,
+                         countedQuantity: Double, reason: String): Boolean = transact(BusinessAction.COUNT) {
+        if (requestId.isBlank() || requestId.length > 100 || reason.isBlank() || reason.length > 240) return@transact false
+        val index = products.indexOfFirst { it.id == productId }
+        if (index < 0) return@transact false
+        val product = products[index]
+        val total = units(product.stockQuantity) ?: return@transact false
+        val old = warehouseUnits(product.id, "MAIN")
+        val expected = units(expectedQuantity) ?: return@transact false
+        val counted = units(countedQuantity) ?: return@transact false
+        if (old != expected || old == counted) return@transact false
+        val increase = counted > old
+        val difference = if (increase) counted - old else old - counted
+        val newTotal = if (increase) total + difference else total - difference
+        if (newTotal > 1_000_000_000_000L) return@transact false
+        val value = (if (total == 0L) prorate(product.buyPrice, difference, 1000L)
+            else prorate(product.inventoryValue, difference, total)) ?: return@transact false
+        if (value <= 0L) return@transact false
+        val newValue = if (increase) checkedAdd(product.inventoryValue, value) else product.inventoryValue - value
+        val average = if (newTotal == 0L) product.buyPrice else prorate(newValue, 1000L, newTotal) ?: return@transact false
+        val debit = if (increase) AccountingEngine.ACC_INVENTORY else AccountingEngine.ACC_EXPENSES
+        val credit = if (increase) AccountingEngine.ACC_OTHER_INCOME else AccountingEngine.ACC_INVENTORY
+        val description = "تسوية جرد: " + product.id + " — " + product.name +
+            " (" + expectedQuantity + " إلى " + countedQuantity + ") — " + reason.trim()
+        if (!ledger.postEntry(JournalEntry("COUNT-" + requestId, nowMillis(),
+                description, listOf(JournalLine(debit, "", value, 0L), JournalLine(credit, "", 0L, value))))) return@transact false
+        productRows[index] = product.copy(stockQuantity = newTotal / 1000.0, inventoryValue = newValue, buyPrice = average)
+        true
+    }
+
+    // Inventory value and average cost stay consolidated for one legal entity.
+    // Secondary warehouses are quantities allocated from the existing product total.
+    private fun allocations(movements: List<StockTransfer>): Map<Pair<String, String>, Long> {
+        val result = mutableMapOf<Pair<String, String>, Long>()
+        for (movement in movements) {
+            if (movement.fromId != "MAIN") {
+                val key = movement.productId to movement.fromId
+                val old = result[key] ?: 0L
+                require(old >= movement.quantityMilli) { "Negative warehouse stock" }
+                result[key] = old - movement.quantityMilli
+            }
+            if (movement.toId != "MAIN") {
+                val key = movement.productId to movement.toId
+                result[key] = checkedAdd(result[key] ?: 0L, movement.quantityMilli)
+            }
+        }
+        return result
+    }
+
+    private fun validateWarehouseState(state: BusinessSnapshot) {
+        val ids = state.warehouses.map { it.id }
+        require(ids.distinct().size == ids.size && ids.none { it.isBlank() || it == "MAIN" })
+        require(state.warehouses.all { it.name.isNotBlank() })
+        val valid = ids.toSet() + "MAIN"
+        val productsById = state.products.associateBy { it.id }
+        require(state.stockTransfers.map { it.id }.distinct().size == state.stockTransfers.size)
+        require(state.stockTransfers.all { it.id.isNotBlank() && it.productId in productsById &&
+            it.fromId in valid && it.toId in valid && it.fromId != it.toId &&
+            it.quantityMilli in 1L..1_000_000_000_000L && it.reason.isNotBlank() && it.timestamp >= 0L })
+        val allocated = allocations(state.stockTransfers)
+        for (product in state.products) {
+            val reserved = allocated.filterKeys { it.first == product.id }.values.fold(0L, ::checkedAdd)
+            require(reserved <= (units(product.stockQuantity) ?: error("Invalid stock"))) { "Warehouse stock exceeds total" }
+        }
+    }
+
+    private fun warehouseUnits(productId: String, warehouseId: String): Long {
+        val product = products.find { it.id == productId } ?: return 0L
+        val allocated = allocations(transferRows)
+        return if (warehouseId == "MAIN") (units(product.stockQuantity) ?: 0L) -
+            allocated.filterKeys { it.first == productId }.values.fold(0L, ::checkedAdd)
+        else allocated[productId to warehouseId] ?: 0L
+    }
+
+    fun warehouseQuantity(productId: String, warehouseId: String): Double =
+        warehouseUnits(productId, warehouseId) / 1000.0
+
+    fun addWarehouse(id: String, name: String): Boolean = transact(BusinessAction.WAREHOUSE) {
+        if (id.isBlank() || id.length > 80 || name.isBlank() || name.length > 120 ||
+            warehouses.any { it.id == id || it.name.equals(name.trim(), ignoreCase = true) }) false
+        else { warehouseRows.add(Warehouse(id, name.trim())); true }
+    }
+
+    /** Transfer completed physical movement; no sale, revenue, expense, or new GL entry. */
+    fun transferStock(requestId: String, productId: String, fromId: String, toId: String,
+                      quantity: Double, reason: String): Boolean = transact(BusinessAction.STOCK_TRANSFER) {
+        val qty = units(quantity) ?: return@transact false
+        if (requestId.isBlank() || requestId.length > 100 || qty <= 0L ||
+            reason.isBlank() || reason.length > 240 || fromId == toId ||
+            warehouses.none { it.id == fromId } || warehouses.none { it.id == toId } ||
+            products.none { it.id == productId } || transferRows.any { it.id == requestId } ||
+            qty > warehouseUnits(productId, fromId)) return@transact false
+        val time = nowMillis()
+        if (time <= closedThrough || time < 0L) return@transact false
+        transferRows.add(StockTransfer(requestId, productId, fromId, toId, qty, time, reason.trim()))
+        true
+    }
+
+    enum class FundsAccount(val accountId: String, val title: String) {
+        CASH(AccountingEngine.ACC_CASH, "الصندوق الرئيسي"),
+        WALLET(AccountingEngine.ACC_WALLET, "المحفظة الإلكترونية"),
+        BANK(AccountingEngine.ACC_BANK, "الحساب البنكي")
+    }
+
+    fun fundsBalance(account: FundsAccount): Money =
+        accountingEngine.getAccounts().single { it.id == account.accountId }.balance
+
+    val cashBalance: Money get() = fundsBalance(FundsAccount.CASH)
+
+    fun fundsJournal(account: FundsAccount): List<JournalEntry> =
+        accountingEngine.getJournalEntries().filter { entry ->
+            entry.lines.any { it.accountId == account.accountId }
+        }
+
+    fun cashJournal(): List<JournalEntry> = fundsJournal(FundsAccount.CASH)
+
+    enum class CashKind { CAPITAL_DEPOSIT, OTHER_INCOME, EXPENSE, OWNER_WITHDRAWAL }
+
+    fun postCash(requestId: String, kind: CashKind, amount: Money, note: String): Boolean =
+        postFunds(requestId, FundsAccount.CASH, kind, amount, note)
+
+    // This records a financial movement; it never calls a bank or wallet provider.
+    fun postFunds(requestId: String, account: FundsAccount, kind: CashKind, amount: Money, note: String): Boolean =
+        transact(BusinessAction.FUNDS) {
+            if (!validFundsRequest(requestId, amount, note)) false
+            else {
+                val outgoing = kind == CashKind.EXPENSE || kind == CashKind.OWNER_WITHDRAWAL
+                if (outgoing && amount > fundsBalance(account)) false
+                else {
+                    val counterpart = when (kind) {
+                        CashKind.CAPITAL_DEPOSIT, CashKind.OWNER_WITHDRAWAL -> AccountingEngine.ACC_CAPITAL
+                        CashKind.OTHER_INCOME -> AccountingEngine.ACC_OTHER_INCOME
+                        CashKind.EXPENSE -> AccountingEngine.ACC_EXPENSES
+                    }
+                    val title = when (kind) {
+                        CashKind.CAPITAL_DEPOSIT -> "إيداع رأس مال"
+                        CashKind.OTHER_INCOME -> "إيراد آخر"
+                        CashKind.EXPENSE -> "مصروف تشغيلي"
+                        CashKind.OWNER_WITHDRAWAL -> "مسحوبات المالك"
+                    }
+                    val debit = if (outgoing) counterpart else account.accountId
+                    val credit = if (outgoing) account.accountId else counterpart
+                    postFundsEntry("CASH-" + requestId, title + " — " + note.trim(),
+                        debit, credit, amount)
+                }
+            }
+        }
+
+    // One balanced entry, one durable commit. No revenue or expense is recognized.
+    fun transferFunds(requestId: String, from: FundsAccount, to: FundsAccount,
+                      amount: Money, note: String): Boolean = transact(BusinessAction.FUNDS_TRANSFER) {
+        if (!validFundsRequest(requestId, amount, note) || from == to || amount > fundsBalance(from)) false
+        else postFundsEntry("TRF-" + requestId,
+            "تحويل داخلي: " + from.title + " إلى " + to.title + " — " + note.trim(),
+            to.accountId, from.accountId, amount)
+    }
+
+    private fun validFundsRequest(requestId: String, amount: Money, note: String): Boolean =
+        requestId.isNotBlank() && requestId.length <= 100 && amount > 0L &&
+            note.isNotBlank() && note.length <= 240
+
+    private fun postFundsEntry(id: String, description: String, debit: String, credit: String, amount: Money): Boolean {
+        val posted = ledger.postEntry(JournalEntry(id, nowMillis(),
+            description, listOf(JournalLine(debit, "", amount, 0L), JournalLine(credit, "", 0L, amount))))
+        if (posted) {
+            val refreshed = AccountingEngine()
+            check(refreshed.postEntries(ledger.getJournalEntries()))
+            ledger = refreshed
+        }
+        return posted
+    }
+
+    fun addVoucher(voucher: Voucher, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(if (voucher.type == Voucher.VoucherType.RECEIPT) BusinessAction.RECEIPT else BusinessAction.PAYMENT) { addVoucherInternal(voucher, funds) }
+
+    private fun addVoucherInternal(voucher: Voucher, funds: FundsAccount): Boolean {
+        if (voucher.id.isBlank() || vouchers.any { it.id == voucher.id } || voucher.amount <= 0L) return false
+        val expectedType = if (voucher.type == Voucher.VoucherType.RECEIPT) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER
+        val contact = contacts.find { it.id == voucher.contactId && it.type == expectedType } ?: return false
+        if (voucher.amount > contact.balance) return false
+        if (voucher.type == Voucher.VoucherType.PAYMENT && voucher.amount > fundsBalance(funds)) return false
+        val timestamp = nowMillis()
+        val entryId = "VCH-${voucher.id}"
+        val lines = mutableListOf<JournalLine>()
+
+        if (voucher.type == Voucher.VoucherType.RECEIPT) {
+            lines.add(JournalLine(funds.accountId, funds.title, voucher.amount, 0L))
+            if (voucher.contactId != null) {
+                lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", 0L, voucher.amount))
+            }
+        } else {
+            if (voucher.contactId != null) {
+                lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", voucher.amount, 0L))
+            }
+            lines.add(JournalLine(funds.accountId, funds.title, 0L, voucher.amount))
+        }
+
+        val entry = JournalEntry(
+            id = "JE-$entryId",
+            timestamp = timestamp,
+            description = voucher.notes.ifBlank { if (voucher.type == Voucher.VoucherType.RECEIPT) "سند قبض" else "سند صرف" },
+            lines = lines
+        )
+
+        val success = ledger.postEntry(entry)
+        if (success) {
+            contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - voucher.amount)
+            voucherRows.add(voucher.copy(timestamp = timestamp))
+            return true
+        }
+        return false
+    }
+}

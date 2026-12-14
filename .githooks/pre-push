@@ -1,0 +1,20 @@
+#!/bin/sh
+# Optional local guard for branch pushes. Tags are outside the branch policy.
+set -eu
+reject() { printf '%s\n' "OYO: $1" >&2; exit 1; }
+repo=motasemalaparhmma2020-bit/OYO-Business-app
+while read -r local_ref local_oid remote_ref remote_oid; do
+    case "$remote_ref" in
+        refs/heads/main) ;;
+        refs/heads/*) reject "Use main only. See AGENTS.md." ;;
+        *) continue ;;
+    esac
+    case "${2%.git}" in
+        "https://github.com/$repo"|"git@github.com:$repo"|"ssh://git@github.com/$repo") ;;
+        *) reject "Expected github.com/$repo. Check the push URL." ;;
+    esac
+    [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || reject "Switch to main before pushing."
+    [ "$local_oid" = "$(git rev-parse --verify refs/heads/main)" ] || reject "Push the current main tip only."
+    git merge-base --is-ancestor "$remote_oid" "$local_oid" 2>/dev/null ||
+        reject "Fetch origin/main and reconcile changes. Do not force push."
+done

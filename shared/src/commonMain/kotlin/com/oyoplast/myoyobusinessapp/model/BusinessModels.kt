@@ -1,0 +1,99 @@
+package com.oyoplast.myoyobusinessapp.model
+
+// Money representation in minor units (fils / halalas) to prevent float errors. 1 Rial = 100 units.
+typealias Money = Long
+
+fun Money.toFormattedMoney(): String {
+    val rials = this / 100
+    val fils = kotlin.math.abs(this % 100)
+    return if (fils == 0L) "$rials ر.ي" else "${if (this < 0 && rials == 0L) "-" else ""}$rials.${fils.toString().padStart(2, '0')} ر.ي"
+}
+
+data class Product(
+    val id: String,
+    val name: String,
+    val barcode: String,
+    val buyPrice: Money,
+    val sellPrice: Money,
+    val stockQuantity: Double,
+    val category: String,
+    val unit: String,
+    // Book value in minor currency units; assigned by the repository.
+    val inventoryValue: Money = 0L
+)
+
+data class Contact(
+    val id: String,
+    val name: String,
+    val phone: String,
+    val type: ContactType,
+    val balance: Money // Positive = they owe us (Customer) or we owe them (Supplier)
+) {
+    enum class ContactType { CUSTOMER, SUPPLIER }
+}
+
+data class InvoiceItem(
+    val productId: String,
+    val productName: String,
+    val quantity: Double,
+    val unitPrice: Money,
+    val total: Money,
+    // Historical cost assigned by the posting engine, not by the UI.
+    val postedCost: Money? = null
+)
+
+data class Invoice(
+    val id: String,
+    val type: InvoiceType,
+    val contactId: String?,
+    val contactName: String?,
+    val items: List<InvoiceItem>,
+    val totalAmount: Money,
+    val paidAmount: Money,
+    val discount: Money,
+    val timestamp: Long,
+    val status: InvoiceStatus
+) {
+    enum class InvoiceType { SALE, PURCHASE, SALE_RETURN, PURCHASE_RETURN }
+    enum class InvoiceStatus { COMPLETED, CANCELLED }
+}
+
+data class Account(
+    val id: String,
+    val name: String,
+    val type: AccountType,
+    val balance: Money
+) {
+    enum class AccountType { ASSET, LIABILITY, EQUITY, REVENUE, EXPENSE }
+}
+
+data class JournalLine(
+    val accountId: String,
+    val accountName: String,
+    val debit: Money,
+    val credit: Money
+)
+
+data class JournalEntry(
+    val id: String,
+    val timestamp: Long,
+    val description: String,
+    val lines: List<JournalLine>
+)
+
+data class Voucher(
+    val id: String,
+    val type: VoucherType,
+    val contactId: String?,
+    val contactName: String?,
+    val amount: Money,
+    val timestamp: Long,
+    val notes: String
+) {
+    enum class VoucherType { RECEIPT, PAYMENT }
+}
+
+// Locations within one legal entity. Quantity is measured in thousandths of the base unit.
+data class Warehouse(val id: String, val name: String)
+data class StockTransfer(val id: String, val productId: String, val fromId: String, val toId: String,
+    val quantityMilli: Long, val timestamp: Long, val reason: String)
