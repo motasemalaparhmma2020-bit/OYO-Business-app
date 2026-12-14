@@ -442,6 +442,34 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         return true
     }
 
+    /** Single-location stock count; reconcile at carrying cost, never rewrite an invoice. */
+    fun adjustStockCount(requestId: String, productId: String, expectedQuantity: Double,
+                         countedQuantity: Double, reason: String): Boolean = transact {
+        if (requestId.isBlank() || requestId.length > 100 || reason.isBlank() || reason.length > 240) return@transact false
+        val index = products.indexOfFirst { it.id == productId }
+        if (index < 0) return@transact false
+        val product = products[index]
+        val old = units(product.stockQuantity) ?: return@transact false
+        val expected = units(expectedQuantity) ?: return@transact false
+        val counted = units(countedQuantity) ?: return@transact false
+        if (old != expected || old == counted) return@transact false
+        val increase = counted > old
+        val difference = if (increase) counted - old else old - counted
+        val value = (if (old == 0L) prorate(product.buyPrice, difference, 1000L)
+            else prorate(product.inventoryValue, difference, old)) ?: return@transact false
+        if (value <= 0L) return@transact false
+        val newValue = if (increase) checkedAdd(product.inventoryValue, value) else product.inventoryValue - value
+        val average = if (counted == 0L) product.buyPrice else prorate(newValue, 1000L, counted) ?: return@transact false
+        val debit = if (increase) AccountingEngine.ACC_INVENTORY else AccountingEngine.ACC_EXPENSES
+        val credit = if (increase) AccountingEngine.ACC_OTHER_INCOME else AccountingEngine.ACC_INVENTORY
+        val description = "تسوية جرد: " + product.id + " — " + product.name +
+            " (" + expectedQuantity + " إلى " + countedQuantity + ") — " + reason.trim()
+        if (!ledger.postEntry(JournalEntry("COUNT-" + requestId, Clock.System.now().toEpochMilliseconds(),
+                description, listOf(JournalLine(debit, "", value, 0L), JournalLine(credit, "", 0L, value))))) return@transact false
+        productRows[index] = product.copy(stockQuantity = counted / 1000.0, inventoryValue = newValue, buyPrice = average)
+        true
+    }
+
     enum class FundsAccount(val accountId: String, val title: String) {
         CASH(AccountingEngine.ACC_CASH, "الصندوق الرئيسي"),
         WALLET(AccountingEngine.ACC_WALLET, "المحفظة الإلكترونية"),
