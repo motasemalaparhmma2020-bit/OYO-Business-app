@@ -8,7 +8,9 @@ internal data class BusinessSnapshot(
     val invoices: List<Invoice>,
     val vouchers: List<Voucher>,
     val journal: List<JournalEntry>,
-    val closedThrough: Long = -1L
+    val closedThrough: Long = -1L,
+    val warehouses: List<Warehouse> = emptyList(),
+    val stockTransfers: List<StockTransfer> = emptyList()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -17,7 +19,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-2")
+        put("OYO-BUSINESS-3")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -41,18 +43,20 @@ internal object BusinessSnapshotCodec {
             list(e.lines) { l -> put(l.accountId); put(l.accountName); put(l.debit); put(l.credit) }
         }
         put(state.closedThrough)
+        list(state.warehouses) { w -> put(w.id); put(w.name) }
+        list(state.stockTransfers) { t -> put(t.id); put(t.productId); put(t.fromId); put(t.toId); put(t.quantityMilli); put(t.timestamp); put(t.reason) }
     }.finish()
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
         val version = get()
-        require(version == "OYO-BUSINESS-1" || version == "OYO-BUSINESS-2") { "Unsupported business snapshot schema" }
+        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3")) { "Unsupported business snapshot schema" }
         val products = list { Product(get(), get(), get(), long(), long(), double(), get(), get(), long()) }
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
         val invoices = list {
             val id = get(); val type = Invoice.InvoiceType.valueOf(get())
             val contactId = nullable(); val contactName = nullable()
             val items = list { InvoiceItem(get(), get(), double(), long(), long(),
-                if (version == "OYO-BUSINESS-2") nullable()?.toLong() else null) }
+                if (version != "OYO-BUSINESS-1") nullable()?.toLong() else null) }
             Invoice(id, type, contactId, contactName, items, long(), long(), long(), long(), Invoice.InvoiceStatus.valueOf(get()))
         }
         val vouchers = list {
@@ -62,10 +66,12 @@ internal object BusinessSnapshotCodec {
             val id = get(); val timestamp = long(); val description = get()
             JournalEntry(id, timestamp, description, list { JournalLine(get(), get(), long(), long()) })
         }
-        val closedThrough = if (version == "OYO-BUSINESS-2") long() else -1L
+        val closedThrough = if (version != "OYO-BUSINESS-1") long() else -1L
         require(closedThrough >= -1L)
+        val warehouses = if (version == "OYO-BUSINESS-3") list { Warehouse(get(), get()) } else emptyList()
+        val transfers = if (version == "OYO-BUSINESS-3") list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
         require(done()) { "Trailing snapshot data" }
-        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough)
+        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers)
     }
 
     private class Writer {
