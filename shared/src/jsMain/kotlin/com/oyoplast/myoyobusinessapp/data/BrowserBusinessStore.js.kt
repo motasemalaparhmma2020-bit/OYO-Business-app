@@ -11,3 +11,14 @@ actual fun platformBusinessStore(): BusinessStore? = object : BusinessStore {
         return true
     }
 }
+
+private fun readPersonal(): String? = js("globalThis.localStorage.getItem('oyo.personal.v1')")
+private fun writePersonal(value: String): Unit { js("globalThis.localStorage.setItem('oyo.personal.v1', value)") }
+actual fun platformPersonalStore(): BusinessStore? = object : BusinessStore {
+    override fun load(): String? = readPersonal()
+    override fun compareAndSet(expected: String?, next: String): Boolean {
+        if (readPersonal() != expected) return false
+        writePersonal(next)
+        return true
+    }
+}
