@@ -1,0 +1,13 @@
+{
+  "name": "oyo-personal-visual-qa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "compare": "node compare.mjs",
+    "test": "node --test compare.test.mjs"
+  },
+  "dependencies": {
+    "pixelmatch": "7.1.0",
+    "pngjs": "7.0.0"
+  }
+}
