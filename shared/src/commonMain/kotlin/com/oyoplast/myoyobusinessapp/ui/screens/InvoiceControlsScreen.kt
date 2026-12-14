@@ -1,6 +1,8 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -18,8 +20,10 @@ import kotlin.time.Instant
 internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () -> Unit) {
     var search by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Invoice?>(null) }
+    var partial by remember { mutableStateOf<Invoice?>(null) }
     var lockCutoff by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
+    var partialError by remember { mutableStateOf(false) }
     val latest = repository.accountingEngine.getJournalEntries().maxOfOrNull { it.timestamp }
     fun time(value: Long) = Instant.fromEpochMilliseconds(value).toString()
     val visible = repository.invoices.asReversed().filter {
@@ -59,7 +63,10 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () ->
                             if (returned) Text("مرتجعة بالكامل")
                             else if (invoice.timestamp <= repository.closedThrough) Text("الفترة مقفلة")
                             else if (invoice.status == Invoice.InvoiceStatus.COMPLETED) {
-                                TextButton(onClick = { pending = invoice; message = "" }) { Text("مرتجع كامل") }
+                                Row {
+                                    TextButton(onClick = { pending = invoice; message = "" }) { Text("إرجاع المتبقي") }
+                                    TextButton(onClick = { partial = invoice; message = ""; partialError = false }) { Text("مرتجع جزئي") }
+                                }
                             }
                         }
                     }
@@ -69,13 +76,50 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () ->
     }
     pending?.let { invoice ->
         AlertDialog(onDismissRequest = { pending = null }, title = { Text("تأكيد المرتجع الكامل") },
-            text = { Text("عكس الفاتورة " + invoice.id + " بكامل كمياتها ومبلغها، مع رد المبلغ المدفوع إلى حسابه الأصلي. يبقى أصل الفاتورة محفوظاً.") },
+            text = { Text("إرجاع جميع الكميات المتبقية من الفاتورة " + invoice.id + "، مع تسوية المبالغ بحسب الدفع الأصلي. يبقى أصل الفاتورة محفوظاً.") },
             confirmButton = { TextButton(onClick = {
                 val saved = repository.returnInvoice(invoice.id)
                 message = if (saved) "تم ترحيل المرتجع." else "رفض المرتجع: تحقق من المخزون والتكلفة والتسويات اللاحقة ورصيد الرد والقفل."
                 pending = null
             }) { Text("تأكيد الترحيل") } },
             dismissButton = { TextButton(onClick = { pending = null }) { Text("إلغاء") } })
+    }
+    partial?.let { invoice ->
+        val inputs = remember(invoice.id) { mutableStateMapOf<String, String>() }
+        val requestId = remember(invoice.id) {
+            val prefix = "RET-P-" + invoice.id + "-"
+            val max = repository.invoices.mapNotNull { if (it.id.startsWith(prefix))
+                it.id.removePrefix(prefix).toLongOrNull() else null }.maxOrNull() ?: 9999L
+            if (max == Long.MAX_VALUE) "" else (max.coerceAtLeast(9999L) + 1L).toString()
+        }
+        fun parse(raw: String): Double? = raw.trim().map { it.digitToIntOrNull()?.digitToChar() ?: it }
+            .joinToString("").replace('٫', '.').ifBlank { "0" }.toDoubleOrNull()
+        val parsed = invoice.items.associate { it.productId to parse(inputs[it.productId].orEmpty()) }
+        val valid = parsed.all { (id, value) -> value != null && value.isFinite() && value >= 0.0 &&
+            value <= repository.remainingReturnQuantity(invoice.id, id) } && parsed.values.any { it != null && it > 0.0 }
+        AlertDialog(onDismissRequest = { partial = null }, title = { Text("مرتجع جزئي — " + invoice.id) },
+            text = {
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("أدخل الكمية المطلوب إرجاعها فقط. الخصم والمدفوع والآجل توزع تراكمياً وفق الفاتورة الأصلية.")
+                    if (partialError) Text("تعذر الترحيل. راجع الكمية والرصيد أو التكلفة والتسويات.", color = MaterialTheme.colorScheme.error)
+                    invoice.items.forEach { item ->
+                        val remaining = repository.remainingReturnQuantity(invoice.id, item.productId)
+                        if (remaining > 0.0) {
+                            Text(item.productName + " — المتبقي: " + remaining)
+                            OutlinedTextField(inputs[item.productId].orEmpty(), { inputs[item.productId] = it.take(20); partialError = false },
+                                Modifier.fillMaxWidth(), singleLine = true, label = { Text("كمية المرتجع") })
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(enabled = valid && requestId.isNotBlank(), onClick = {
+                val quantities = parsed.mapNotNull { (id, value) -> if (value != null && value > 0.0) id to value else null }.toMap()
+                val saved = repository.returnInvoicePart(requestId, invoice.id, quantities)
+                message = if (saved) "تم ترحيل المرتجع الجزئي." else "رفض المرتجع: تحقق من الكمية والتكلفة والرصيد والتسويات والفترة."
+                if (saved) partial = null else partialError = true
+            }) { Text("ترحيل المرتجع") } },
+            dismissButton = { TextButton(onClick = { partial = null }) { Text("إلغاء") } })
     }
     lockCutoff?.let { cutoff ->
         AlertDialog(onDismissRequest = { lockCutoff = null }, title = { Text("تأكيد قفل الفترة") },
