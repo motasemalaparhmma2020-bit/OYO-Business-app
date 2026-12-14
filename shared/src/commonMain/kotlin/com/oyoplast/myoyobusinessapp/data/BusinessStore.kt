@@ -8,3 +8,5 @@ interface BusinessStore {
 
 /** Android supplies its SQLite store explicitly; browsers use a local adapter. */
 expect fun platformBusinessStore(): BusinessStore?
+
+expect fun platformPersonalStore(): BusinessStore?
