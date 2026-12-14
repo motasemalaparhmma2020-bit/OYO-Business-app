@@ -25,6 +25,9 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
     val invoices: List<Invoice> get() = invoiceRows
     val vouchers: List<Voucher> get() = voucherRows
 
+    var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
+        private set
+
     private var persisted: String? = storage?.load()
 
     init {
@@ -32,7 +35,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
     }
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
-        vouchers.toList(), ledger.getJournalEntries())
+        vouchers.toList(), ledger.getJournalEntries(), closedThrough)
 
     private fun install(state: BusinessSnapshot) {
         val restored = AccountingEngine()
@@ -43,6 +46,8 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         require(state.contacts.map { it.id }.distinct().size == state.contacts.size)
         require(state.invoices.map { it.id }.distinct().size == state.invoices.size)
         require(state.vouchers.map { it.id }.distinct().size == state.vouchers.size)
+        require(state.closedThrough >= -1L)
+        require(state.invoices.all { invoice -> invoice.items.all { it.postedCost == null || it.postedCost >= 0L } })
         require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null })
         require(state.contacts.all { it.balance >= 0 })
         require(state.products.fold(0L) { acc, p -> checkedAdd(acc, p.inventoryValue) } ==
@@ -62,21 +67,29 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             invoiceRows.clear(); invoiceRows.addAll(state.invoices)
             voucherRows.clear(); voucherRows.addAll(state.vouchers)
             ledger = restored
+            closedThrough = state.closedThrough
         }
     }
 
     // The staged repository cannot change visible data. Publish only after durable save.
     // This initial snapshot store is intended for a single writer; no remote sync yet.
     private fun transact(action: BusinessRepository.() -> Boolean): Boolean {
-        val store = storage ?: return action()
+        val store = storage
+        val before = snapshot()
         val staged = BusinessRepository()
         return try {
-            staged.install(snapshot())
+            staged.install(before)
             if (!staged.action()) return false
             val state = staged.snapshot()
-            val next = BusinessSnapshotCodec.encode(state)
-            if (!store.compareAndSet(persisted, next)) return false
-            persisted = next
+            if (state.closedThrough < before.closedThrough ||
+                state.journal.take(before.journal.size) != before.journal ||
+                state.journal.drop(before.journal.size).any { it.timestamp <= before.closedThrough }) return false
+            staged.install(state) // Reconcile subledgers before publishing or saving.
+            if (store != null) {
+                val next = BusinessSnapshotCodec.encode(state)
+                if (!store.compareAndSet(persisted, next)) return false
+                persisted = next
+            }
             publish(state, staged.ledger)
             true
         } catch (_: Exception) {
@@ -95,7 +108,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
     fun restoreBusinessBackupIntoEmpty(payload: String): Boolean {
         val store = storage ?: return false
         if (products.isNotEmpty() || contacts.isNotEmpty() || invoices.isNotEmpty() ||
-            vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty()) return false
+            vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty() || closedThrough >= 0L) return false
         val staged = BusinessRepository()
         return try {
             val state = BusinessSnapshotCodec.decode(payload)
@@ -207,6 +220,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
         }
 
         var totalCost: Money = 0L
+        val historicalCosts = mutableMapOf<String, Money>()
         val changedProducts = mutableMapOf<Int, Product>()
         for (item in items) {
             val index = products.indexOfFirst { it.id == item.productId }
@@ -216,6 +230,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             if (sold <= 0L || sold > available) return false
             val cost = prorate(p.inventoryValue, sold, available) ?: return false
             try { totalCost = checkedAdd(totalCost, cost) } catch (_: ArithmeticException) { return false }
+            historicalCosts[item.productId] = cost
             changedProducts[index] = p.copy(stockQuantity = (available - sold) / 1000.0, inventoryValue = p.inventoryValue - cost)
         }
 
@@ -252,7 +267,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
                     type = Invoice.InvoiceType.SALE,
                     contactId = contactId,
                     contactName = contactName ?: "عميل نقدي",
-                    items = items.toList(),
+                    items = items.map { it.copy(postedCost = historicalCosts.getValue(it.productId)) },
                     totalAmount = total,
                     paidAmount = paidAmount,
                     discount = discount,
@@ -321,7 +336,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
                     type = Invoice.InvoiceType.PURCHASE,
                     contactId = supplierId,
                     contactName = supplierName,
-                    items = items.toList(),
+                    items = items.map { it.copy(postedCost = it.total) },
                     totalAmount = total,
                     paidAmount = paidAmount,
                     discount = 0L,
@@ -332,6 +347,97 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             return true
         }
         return false
+    }
+
+    /** Monotonic posting lock, not a year-end transfer of profit to retained earnings. */
+    fun lockPeriodThrough(cutoffMillis: Long): Boolean = transact {
+        if (cutoffMillis < 0L || cutoffMillis <= closedThrough ||
+            cutoffMillis >= Clock.System.now().toEpochMilliseconds()) false
+        else { closedThrough = cutoffMillis; true }
+    }
+
+    fun isFullyReturned(invoiceId: String): Boolean = invoices.any { it.id == "RET-" + invoiceId }
+
+    /**
+     * Full reversal only. Refund the original paid amount to/from its original funds
+     * account. Unallocated later settlements are deliberately not guessed.
+     */
+    fun returnInvoice(invoiceId: String): Boolean = transact {
+        returnInvoiceInternal(invoiceId)
+    }
+
+    private fun returnInvoiceInternal(invoiceId: String): Boolean {
+        val original = invoices.find { it.id == invoiceId } ?: return false
+        if (original.type != Invoice.InvoiceType.SALE && original.type != Invoice.InvoiceType.PURCHASE) return false
+        if (original.status != Invoice.InvoiceStatus.COMPLETED || isFullyReturned(invoiceId)) return false
+        if (original.timestamp <= closedThrough) return false
+        val sale = original.type == Invoice.InvoiceType.SALE
+        val journal = ledger.getJournalEntries()
+        val originalEntryIndex = journal.indexOfFirst { it.id == "JE-" + invoiceId }
+        if (originalEntryIndex < 0) return false
+        val originalEntry = journal[originalEntryIndex]
+        val costEntry = journal.find { it.id == "JE-COGS-" + invoiceId }
+        val originalCost = costEntry?.lines?.filter { it.accountId == AccountingEngine.ACC_PURCHASES }
+            ?.fold(0L) { sum, line -> checkedAdd(sum, line.debit) } ?: 0L
+        val debt = original.totalAmount - original.paidAmount
+        val contact = original.contactId?.let { id -> contacts.find { it.id == id } ?: return false }
+        if (contact != null && debt > 0L) {
+            val laterIds = journal.drop(originalEntryIndex + 1).map { it.id }.toSet()
+            if (vouchers.any { it.contactId == contact.id && "JE-VCH-" + it.id in laterIds }) return false
+            if (contact.balance < debt) return false
+        } else if (debt > 0L) return false
+        if (sale && original.paidAmount > 0L) {
+            val funds = FundsAccount.entries.singleOrNull { a ->
+                originalEntry.lines.any { it.accountId == a.accountId && it.debit == original.paidAmount }
+            } ?: return false
+            if (fundsBalance(funds) < original.paidAmount) return false
+        }
+        val changed = mutableMapOf<Int, Product>()
+        var restoredCost = 0L
+        for (item in original.items) {
+            val index = products.indexOfFirst { it.id == item.productId }
+            if (index < 0 || changed.containsKey(index)) return false
+            val product = products[index]
+            val current = units(product.stockQuantity) ?: return false
+            val quantity = units(item.quantity) ?: return false
+            if (quantity <= 0L) return false
+            val cost = if (!sale) item.total else item.postedCost
+                ?: if (original.items.size == 1) originalCost else return false
+            if (cost < 0L) return false
+            val nextQuantity: Long
+            val nextValue: Long
+            if (sale) {
+                nextQuantity = current + quantity
+                if (nextQuantity > 1_000_000_000_000L) return false
+                nextValue = checkedAdd(product.inventoryValue, cost)
+                restoredCost = checkedAdd(restoredCost, cost)
+            } else {
+                if (quantity > current) return false
+                // Until purchase-price variance posting is implemented, do not
+                // reverse a purchase at a different current carrying cost.
+                if (prorate(product.inventoryValue, quantity, current) != cost) return false
+                nextQuantity = current - quantity
+                nextValue = product.inventoryValue - cost
+            }
+            val average = if (nextQuantity == 0L) product.buyPrice
+                else prorate(nextValue, 1000L, nextQuantity) ?: return false
+            changed[index] = product.copy(stockQuantity = nextQuantity / 1000.0,
+                inventoryValue = nextValue, buyPrice = average)
+        }
+        if (sale && restoredCost != originalCost) return false
+        val id = "RET-" + invoiceId
+        val timestamp = Clock.System.now().toEpochMilliseconds()
+        fun reverse(entry: JournalEntry, suffix: String) = JournalEntry(
+            "JE-" + id + suffix, timestamp, "مرتجع كامل للفاتورة " + invoiceId,
+            entry.lines.map { it.copy(debit = it.credit, credit = it.debit) })
+        val entries = listOf(reverse(originalEntry, "")) +
+            if (sale && costEntry != null) listOf(reverse(costEntry, "-COGS")) else emptyList()
+        if (!ledger.postEntries(entries)) return false
+        changed.forEach { (index, product) -> productRows[index] = product }
+        if (contact != null && debt > 0L) contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - debt)
+        invoiceRows.add(original.copy(id = id, type = if (sale) Invoice.InvoiceType.SALE_RETURN
+            else Invoice.InvoiceType.PURCHASE_RETURN, timestamp = timestamp))
+        return true
     }
 
     enum class FundsAccount(val accountId: String, val title: String) {
