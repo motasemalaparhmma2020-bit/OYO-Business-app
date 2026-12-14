@@ -2,7 +2,7 @@
 """Real UI acceptance runner. Requires Playwright Chromium and Pillow.
 Never attaches to an existing user browser/profile. Does not seed data via database APIs.
 The owner references contain illustrative values; raw visual diffs are diagnostic only."""
-import argparse, json, re, hashlib, subprocess
+import argparse, json, re, hashlib, subprocess, os
 from pathlib import Path
 from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import sync_playwright, expect
@@ -18,24 +18,74 @@ HASHES = ["5f554f4812e43a408a9c10c9e140410134e3b1c53ffcea14321597ec2beac35a","51
 def visible(page, label):
     # Accessibility-backed text; strict failure if the expected element isn't exposed.
     node=page.get_by_text(label,exact=True).first
-    expect(node).to_be_visible(timeout=12000)
-    return node
+    try:
+        expect(node).to_be_visible(timeout=12000)
+        return node
+    except AssertionError:
+        # Composite accessible names (movement rows, wallet rows) append amount and
+        # date to the label, so an exact text node does not exist for those.
+        loose=page.get_by_text(label,exact=False).first
+        expect(loose).to_be_visible(timeout=12000)
+        return loose
 
 def click(page, label, role=None):
     node=page.get_by_role(role,name=label,exact=True).first if role else page.get_by_text(label,exact=True).first
+    if node.count()==0:
+        node=page.get_by_role(role,name=label).first if role else page.get_by_text(label).first
     expect(node).to_be_visible(timeout=12000)
-    node.click()
+    # Compose renders into a canvas that receives pointer events; the semantics
+    # element is an accessibility layer, so click its on-screen center instead.
+    box=node.bounding_box()
+    if box is None: raise RuntimeError("No layout box for "+label)
+    page.mouse.click(box["x"]+box["width"]/2,box["y"]+box["height"]/2)
+    page.wait_for_timeout(250)
 
 def tab(page,i):
     click(page,TABS[i][0],"tab")
-    visible(page,TABS[i][2])
+    try:
+        visible(page,TABS[i][2])
+    except AssertionError:
+        # A viewport resize can leave one stale layout frame; retry once.
+        click(page,TABS[i][0],"tab")
+        visible(page,TABS[i][2])
 
 def field(page,label,value):
     node=page.get_by_role("textbox",name=label,exact=True)
     if node.count()!=1:
         node=page.get_by_label(label,exact=True)
     expect(node).to_have_count(1)
-    node.fill(value)
+    # contenteditable semantics nodes do not accept Playwright fill(); type through
+    # the focused Compose input after focusing the field with a real pointer click.
+    box=node.first.bounding_box()
+    if box is None: raise RuntimeError("No layout box for field "+label)
+    viewport=page.viewport_size
+    # Fields inside a tall dialog can be scrolled out of its visible card; a wheel
+    # over the dialog center brings them into view. Clicking a clipped position
+    # would hit the scrim and dismiss the dialog.
+    if page.get_by_role("dialog").count()>0:
+        center=box["y"]+box["height"]/2
+        if abs(center-viewport["height"]/2)>80:
+            page.mouse.move(viewport["width"]/2,viewport["height"]/2)
+            page.mouse.wheel(0,center-viewport["height"]/2)
+            page.wait_for_timeout(500)
+            box=node.first.bounding_box()
+            if box is None: raise RuntimeError("Field disappeared while scrolling: "+label)
+    page.mouse.click(box["x"]+box["width"]/2,box["y"]+box["height"]/2)
+    page.wait_for_timeout(150)
+    # Arabic composition can reorder characters when keystrokes arrive faster than
+    # Compose commits them; verify the committed text and retry slower if needed.
+    secret="المرور" in label
+    actual=None
+    for delay in (20,80,200):
+        page.keyboard.press("Control+A")
+        page.keyboard.type(value,delay=delay)
+        page.wait_for_timeout(250)
+        if secret: break
+        actual=node.first.evaluate("el=>el.textContent")
+        if actual==value: break
+    if not secret and actual!=value:
+        raise RuntimeError(f"Field {label} did not accept the value (got {actual!r})")
+    page.wait_for_timeout(200)
 
 def open_personal(page,url):
     response=page.goto(url,wait_until="domcontentloaded",timeout=60000)
@@ -75,7 +125,7 @@ def main():
             report["checks"].append({"name":name,"status":"fail","error":str(e)[:1800]})
             raise
     with sync_playwright() as p:
-        browser=p.chromium.launch(headless=not args.headed)
+        browser=p.chromium.launch(headless=not args.headed,executable_path=os.environ.get("OYO_CHROMIUM") or None)
         try:
             context=browser.new_context(viewport={"width":390,"height":844},device_scale_factor=1,accept_downloads=True)
             context.tracing.start(screenshots=True,snapshots=True,sources=False)
@@ -90,6 +140,9 @@ def main():
             for width in WIDTHS:
                 height=round(width*1672/941) if width<768 else 900
                 page.set_viewport_size({"width":width,"height":height})
+                # Compose lays out asynchronously after a viewport change; clicking
+                # before it settles can hit a stale position.
+                page.wait_for_timeout(700)
                 for i,(_,filename,_) in enumerate(TABS):
                     step(f"tab {i} at {width}",lambda i=i:tab(page,i))
                     page.evaluate("document.fonts.ready")
@@ -119,6 +172,8 @@ def main():
                             record["pixelmatch_diff"]=pm_diff.name
                     report["visual"].append(record)
             page.set_viewport_size({"width":390,"height":844})
+            # Let Compose relayout after the last wide capture before clicking tabs.
+            page.wait_for_timeout(700)
             # Every operation below uses actual UI, not injected state.
             def income():
                 tab(page,0);click(page,"إضافة دخل","button")
