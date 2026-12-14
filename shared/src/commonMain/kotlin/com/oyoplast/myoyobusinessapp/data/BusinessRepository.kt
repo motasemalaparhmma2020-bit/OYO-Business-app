@@ -37,6 +37,13 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
 
+    var demoRole by androidx.compose.runtime.mutableStateOf(DemoRole.OWNER)
+        private set
+
+    // Deliberately open in demo mode. Never use as authentication.
+    fun selectDemoRole(role: DemoRole) { demoRole = role }
+    fun canPerform(action: BusinessAction): Boolean = demoRole.allows(action)
+
     private var persisted: String? = storage?.load()
 
     init {
@@ -85,7 +92,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     // The staged repository cannot change visible data. Publish only after durable save.
     // This initial snapshot store is intended for a single writer; no remote sync yet.
-    private fun transact(action: BusinessRepository.() -> Boolean): Boolean {
+    private fun transact(permission: BusinessAction, action: BusinessRepository.() -> Boolean): Boolean {
+        if (!canPerform(permission)) return false
         val store = storage
         val before = snapshot()
         val staged = BusinessRepository(nowMillis = nowMillis)
@@ -114,7 +122,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     /** Plaintext, versioned business data only. Do not send to logs or external services. */
-    fun exportBusinessBackup(): String = BusinessSnapshotCodec.encode(snapshot())
+    fun exportBusinessBackup(): String {
+        check(canPerform(BusinessAction.BACKUP)) { "Backup is restricted in this role" }
+        return BusinessSnapshotCodec.encode(snapshot())
+    }
 
     /**
      * Restore is intentionally limited to an empty durable repository.
@@ -122,6 +133,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
      * A full replacement/merge workflow requires explicit confirmation and separate backups.
      */
     fun restoreBusinessBackupIntoEmpty(payload: String): Boolean {
+        if (!canPerform(BusinessAction.BACKUP)) return false
         val store = storage ?: return false
         if (products.isNotEmpty() || contacts.isNotEmpty() || invoices.isNotEmpty() ||
             vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty() || closedThrough >= 0L ||
@@ -168,7 +180,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return ledger.postEntry(JournalEntry(id, nowMillis(), "رصيد افتتاحي", lines))
     }
 
-    fun addProduct(product: Product): Boolean = transact { addProductInternal(product) }
+    fun addProduct(product: Product): Boolean = transact(BusinessAction.PRODUCT) { addProductInternal(product) }
 
     private fun addProductInternal(product: Product): Boolean {
         if (product.id.isBlank() || product.name.isBlank() || product.buyPrice < 0L || product.sellPrice <= 0L ||
@@ -183,7 +195,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     // Metadata edits never alter cost, stock quantity, or historical invoice lines.
     fun editProduct(id: String, name: String, barcode: String, sellPrice: Money, category: String): Boolean =
-        transact {
+        transact(BusinessAction.PRODUCT) {
             val index = products.indexOfFirst { it.id == id }
             if (index < 0 || name.isBlank() || sellPrice <= 0L ||
                 products.any { it.id != id && barcode.isNotBlank() && it.barcode == barcode }) false
@@ -194,7 +206,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             }
         }
 
-    fun addContact(contact: Contact): Boolean = transact { addContactInternal(contact) }
+    fun addContact(contact: Contact): Boolean = transact(BusinessAction.CONTACT) { addContactInternal(contact) }
 
     private fun addContactInternal(contact: Contact): Boolean {
         if (contact.id.isBlank() || contact.name.isBlank() || contact.balance < 0L || contacts.any { it.id == contact.id }) return false
@@ -218,7 +230,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return total
     }
 
-    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds) }
+    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds) }
 
     private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount): Boolean {
         val totalWithoutDiscount = validTotal(items) ?: return false
@@ -297,7 +309,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 
-    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
+    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
 
     private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount): Boolean {
         val total = validTotal(items) ?: return false
@@ -370,7 +382,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
      * No future-dated activity may exist beyond that cutoff. The close is
      * append-only and does not change physical stock, debts, or cash.
      */
-    fun closeFinancialPeriod(cutoffMillis: Long): Boolean = transact {
+    fun closeFinancialPeriod(cutoffMillis: Long): Boolean = transact(BusinessAction.CLOSE) {
         if (cutoffMillis < 0L || cutoffMillis <= closedThrough || cutoffMillis > nowMillis()) return@transact false
         if (ledger.getJournalEntries().any { it.timestamp > cutoffMillis } ||
             stockTransfers.any { it.timestamp > cutoffMillis }) return@transact false
@@ -402,7 +414,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     /** Monotonic posting lock, not a year-end transfer of profit to retained earnings. */
-    fun lockPeriodThrough(cutoffMillis: Long): Boolean = transact {
+    fun lockPeriodThrough(cutoffMillis: Long): Boolean = transact(BusinessAction.CLOSE) {
         if (cutoffMillis < 0L || cutoffMillis <= closedThrough ||
             cutoffMillis >= nowMillis()) false
         else { closedThrough = cutoffMillis; true }
@@ -427,7 +439,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return invoice.items.isNotEmpty() && invoice.items.all { remainingReturnQuantity(invoiceId, it.productId) == 0.0 }
     }
 
-    fun returnInvoice(invoiceId: String): Boolean = transact {
+    fun returnInvoice(invoiceId: String): Boolean = transact(BusinessAction.RETURN) {
         val original = invoices.find { it.id == invoiceId } ?: return@transact false
         val remaining = original.items.associate { it.productId to remainingReturnQuantity(invoiceId, it.productId) }
             .filterValues { it > 0.0 }
@@ -437,7 +449,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     /** Partial returns use cumulative allocation so the last return absorbs rounding.
      * A retry must carry the same request ID; invoice and ledger are saved together.
      */
-    fun returnInvoicePart(requestId: String, invoiceId: String, quantities: Map<String, Double>): Boolean = transact {
+    fun returnInvoicePart(requestId: String, invoiceId: String, quantities: Map<String, Double>): Boolean = transact(BusinessAction.RETURN) {
         if (requestId.isBlank() || requestId.length > 18 || requestId.any { it !in '0'..'9' }) return@transact false
         returnInvoiceInternal(invoiceId, quantities, "RET-P-" + invoiceId + "-" + requestId)
     }
@@ -554,7 +566,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     /** Single-location stock count; reconcile at carrying cost, never rewrite an invoice. */
     fun adjustStockCount(requestId: String, productId: String, expectedQuantity: Double,
-                         countedQuantity: Double, reason: String): Boolean = transact {
+                         countedQuantity: Double, reason: String): Boolean = transact(BusinessAction.COUNT) {
         if (requestId.isBlank() || requestId.length > 100 || reason.isBlank() || reason.length > 240) return@transact false
         val index = products.indexOfFirst { it.id == productId }
         if (index < 0) return@transact false
@@ -630,7 +642,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     fun warehouseQuantity(productId: String, warehouseId: String): Double =
         warehouseUnits(productId, warehouseId) / 1000.0
 
-    fun addWarehouse(id: String, name: String): Boolean = transact {
+    fun addWarehouse(id: String, name: String): Boolean = transact(BusinessAction.WAREHOUSE) {
         if (id.isBlank() || id.length > 80 || name.isBlank() || name.length > 120 ||
             warehouses.any { it.id == id || it.name.equals(name.trim(), ignoreCase = true) }) false
         else { warehouseRows.add(Warehouse(id, name.trim())); true }
@@ -638,7 +650,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     /** Transfer completed physical movement; no sale, revenue, expense, or new GL entry. */
     fun transferStock(requestId: String, productId: String, fromId: String, toId: String,
-                      quantity: Double, reason: String): Boolean = transact {
+                      quantity: Double, reason: String): Boolean = transact(BusinessAction.STOCK_TRANSFER) {
         val qty = units(quantity) ?: return@transact false
         if (requestId.isBlank() || requestId.length > 100 || qty <= 0L ||
             reason.isBlank() || reason.length > 240 || fromId == toId ||
@@ -676,7 +688,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     // This records a financial movement; it never calls a bank or wallet provider.
     fun postFunds(requestId: String, account: FundsAccount, kind: CashKind, amount: Money, note: String): Boolean =
-        transact {
+        transact(BusinessAction.FUNDS) {
             if (!validFundsRequest(requestId, amount, note)) false
             else {
                 val outgoing = kind == CashKind.EXPENSE || kind == CashKind.OWNER_WITHDRAWAL
@@ -703,7 +715,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     // One balanced entry, one durable commit. No revenue or expense is recognized.
     fun transferFunds(requestId: String, from: FundsAccount, to: FundsAccount,
-                      amount: Money, note: String): Boolean = transact {
+                      amount: Money, note: String): Boolean = transact(BusinessAction.FUNDS_TRANSFER) {
         if (!validFundsRequest(requestId, amount, note) || from == to || amount > fundsBalance(from)) false
         else postFundsEntry("TRF-" + requestId,
             "تحويل داخلي: " + from.title + " إلى " + to.title + " — " + note.trim(),
@@ -725,7 +737,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return posted
     }
 
-    fun addVoucher(voucher: Voucher, funds: FundsAccount = FundsAccount.CASH): Boolean = transact { addVoucherInternal(voucher, funds) }
+    fun addVoucher(voucher: Voucher, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(if (voucher.type == Voucher.VoucherType.RECEIPT) BusinessAction.RECEIPT else BusinessAction.PAYMENT) { addVoucherInternal(voucher, funds) }
 
     private fun addVoucherInternal(voucher: Voucher, funds: FundsAccount): Boolean {
         if (voucher.id.isBlank() || vouchers.any { it.id == voucher.id } || voucher.amount <= 0L) return false
