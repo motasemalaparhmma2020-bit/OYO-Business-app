@@ -19,6 +19,11 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 fun ReportsScreen(repository: BusinessRepository) {
     var tab by remember { mutableStateOf(0) }
     var showControls by remember { mutableStateOf(false) }
+    var showFinancialControl by remember { mutableStateOf(false) }
+    if (showFinancialControl) {
+        FinancialControlScreen(repository) { showFinancialControl = false }
+        return
+    }
     if (showControls) {
         InvoiceControlsScreen(repository) { showControls = false }
         return
@@ -27,8 +32,9 @@ fun ReportsScreen(repository: BusinessRepository) {
     val report = runCatching { ledger.financialReport() }.getOrNull()
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("التقارير المالية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        Text("جميع القيود المرحلة حتى الآن", style = MaterialTheme.typography.bodySmall)
+        Text("الأرصدة الحالية؛ نتيجة النشاط منذ آخر إقفال مالي", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { showControls = true }, modifier = Modifier.fillMaxWidth()) { Text("الفواتير والمرتجعات وقفل الفترة") }
+        OutlinedButton(onClick = { showFinancialControl = true }, modifier = Modifier.fillMaxWidth()) { Text("الإقفال والرقابة المالية") }
         if (report == null) {
             Text("تعذر احتساب التقرير ضمن حدود القيم المالية.", color = MaterialTheme.colorScheme.error)
             return@Column
@@ -54,6 +60,7 @@ fun ReportsScreen(repository: BusinessRepository) {
                         ReportLine("الأصول", report.assets)
                         ReportLine("الالتزامات", report.liabilities)
                         ReportLine("رأس المال وصافي المسحوبات", report.capital)
+                        ReportLine("الأرباح والخسائر المرحلة", report.retainedEarnings)
                         ReportLine("نتيجة النشاط", report.netProfit)
                         ReportLine("حقوق الملكية", report.equityIncludingProfit)
                         Text(if (report.positionBalanced) "المركز المالي متوازن" else "المركز المالي غير متوازن",
