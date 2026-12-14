@@ -15,24 +15,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
-private enum class PersonalKind(val title: String) {
-    INCOME("إضافة دخل"), EXPENSE("إضافة مصروف"),
-    BORROW("اقتراض (دين عليّ)"), LEND("إقراض (دين لي)"),
-    REPAY("سداد دين عليّ"), RECEIVE("استلام دين لي")
-}
-
-private data class PersonalEntry(val kind: PersonalKind, val amount: Long, val note: String)
+import com.oyoplast.myoyobusinessapp.data.PersonalRepository
+import com.oyoplast.myoyobusinessapp.data.PersonalKind
 
 @Composable
-fun PersonalFinanceScreen() {
-    val entries = remember { mutableStateListOf<PersonalEntry>() }
+fun PersonalFinanceScreen(repository: PersonalRepository) {
+    val entries = repository.entries
     var pendingKind by remember { mutableStateOf<PersonalKind?>(null) }
-
-    val totalIncome = entries.filter { it.kind == PersonalKind.INCOME }.sumOf { it.amount }
-    val totalExpense = entries.filter { it.kind == PersonalKind.EXPENSE }.sumOf { it.amount }
-    val totalOwed = entries.filter { it.kind == PersonalKind.BORROW }.sumOf { it.amount } - entries.filter { it.kind == PersonalKind.REPAY }.sumOf { it.amount }
-    val totalReceivable = entries.filter { it.kind == PersonalKind.LEND }.sumOf { it.amount } - entries.filter { it.kind == PersonalKind.RECEIVE }.sumOf { it.amount }
-    val netBalance = totalIncome - totalExpense + totalOwed - totalReceivable
+    var error by remember { mutableStateOf(false) }
+    val totals = repository.totals
+    val totalExpense = totals.expense
+    val totalOwed = totals.owed
+    val totalReceivable = totals.receivable
+    val netBalance = totals.cash
 
     Column(
         modifier = Modifier
@@ -52,18 +47,23 @@ fun PersonalFinanceScreen() {
             MetricCard("ديون لي", "$totalReceivable ر.ي", Color(0xFF52C41A), Modifier.weight(1f))
         }
 
+        if (!repository.durable) Text("وضع معاينة: البيانات غير محفوظة بعد الإغلاق.")
         Spacer(modifier = Modifier.height(4.dp))
         Text("عمليات سريعة", fontWeight = FontWeight.Bold, fontSize = 16.sp)
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { pendingKind = PersonalKind.INCOME }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary)) { Text("إضافة دخل") }
-            Button(onClick = { pendingKind = PersonalKind.EXPENSE }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF4D4F))) { Text("تسجيل مصروف") }
+            Button(onClick = { error = false; pendingKind = PersonalKind.INCOME }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary)) { Text("إضافة دخل") }
+            Button(onClick = { error = false; pendingKind = PersonalKind.EXPENSE }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF4D4F))) { Text("تسجيل مصروف") }
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { pendingKind = PersonalKind.BORROW }, modifier = Modifier.weight(1f)) { Text("تسجيل دين عليّ") }
-            OutlinedButton(onClick = { pendingKind = PersonalKind.LEND }, modifier = Modifier.weight(1f)) { Text("تسجيل دين لي") }
+            OutlinedButton(onClick = { error = false; pendingKind = PersonalKind.BORROW }, modifier = Modifier.weight(1f)) { Text("تسجيل دين عليّ") }
+            OutlinedButton(onClick = { error = false; pendingKind = PersonalKind.LEND }, modifier = Modifier.weight(1f)) { Text("تسجيل دين لي") }
         }
 
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { error = false; pendingKind = PersonalKind.REPAY }, modifier = Modifier.weight(1f)) { Text("سداد دين") }
+            OutlinedButton(onClick = { error = false; pendingKind = PersonalKind.RECEIVE }, modifier = Modifier.weight(1f)) { Text("تحصيل دين") }
+        }
         Spacer(modifier = Modifier.height(8.dp))
         Text("سجل الحركات الشخصية", fontWeight = FontWeight.Bold, fontSize = 16.sp)
 
@@ -91,24 +91,28 @@ fun PersonalFinanceScreen() {
     }
 
     pendingKind?.let { kind ->
-        var amountText by remember { mutableStateOf("") }
-        var noteText by remember { mutableStateOf("") }
+        var amountText by remember(kind) { mutableStateOf("") }
+        val requestId = remember(kind) {
+            val max = entries.mapNotNull { it.id.toLongOrNull() }.maxOrNull() ?: 9999L
+            if (max == Long.MAX_VALUE) "" else (max.coerceAtLeast(9999L) + 1L).toString()
+        }
+        val amount = amountText.trim().map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("").toLongOrNull()
+        var noteText by remember(kind) { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { pendingKind = null },
             title = { Text(kind.title) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = amountText, onValueChange = { amountText = it }, label = { Text("المبلغ (ريال)") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = noteText, onValueChange = { noteText = it }, label = { Text("ملاحظة") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = amountText, onValueChange = { amountText = it.take(19); error = false }, label = { Text("المبلغ (ريال)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = noteText, onValueChange = { noteText = it.take(240); error = false }, label = { Text("ملاحظة") }, modifier = Modifier.fillMaxWidth())
+                    if (error) Text("رفض الحفظ: تحقق من الرصيد والدين أو التخزين.", color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    val amt = amountText.toLongOrNull() ?: 0L
-                    if (amt > 0L) {
-                        entries.add(PersonalEntry(kind, amt, noteText))
-                        pendingKind = null
-                    }
+                Button(enabled = amount != null && amount > 0L && requestId.isNotBlank(), onClick = {
+                    if (amount != null && repository.post(requestId, kind, amount, noteText)) {
+                        pendingKind = null; error = false
+                    } else error = true
                 }) {
                     Text("حفظ")
                 }
