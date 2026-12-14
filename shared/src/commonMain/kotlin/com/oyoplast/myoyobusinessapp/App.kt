@@ -6,8 +6,8 @@ import com.oyoplast.myoyobusinessapp.ui.MainAppScreen
 import com.oyoplast.myoyobusinessapp.data.BusinessStore
 
 @Composable
-fun App(storage: BusinessStore? = null) {
-    MainAppScreen(storage)
+fun App(storage: BusinessStore? = null, personalStorage: BusinessStore? = null) {
+    MainAppScreen(storage, personalStorage)
 }
 
 @Preview
