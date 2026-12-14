@@ -1,6 +1,8 @@
 package com.oyoplast.myoyobusinessapp.data
 
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import com.oyoplast.myoyobusinessapp.engine.AccountingEngine
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import kotlin.time.Clock
@@ -431,7 +433,7 @@ class BusinessRepository(private val storage: BusinessStore? = null) {
             "JE-" + id + suffix, timestamp, "مرتجع كامل للفاتورة " + invoiceId,
             entry.lines.map { it.copy(debit = it.credit, credit = it.debit) })
         val entries = listOf(reverse(originalEntry, "")) +
-            if (sale && costEntry != null) listOf(reverse(costEntry, "-COGS")) else emptyList()
+            (if (sale && costEntry != null) listOf(reverse(costEntry, "-COGS")) else emptyList())
         if (!ledger.postEntries(entries)) return false
         changed.forEach { (index, product) -> productRows[index] = product }
         if (contact != null && debt > 0L) contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - debt)
