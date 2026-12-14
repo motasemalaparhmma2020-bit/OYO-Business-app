@@ -24,7 +24,8 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () ->
     var lockCutoff by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
     var partialError by remember { mutableStateOf(false) }
-    val latest = repository.accountingEngine.getJournalEntries().maxOfOrNull { it.timestamp }
+    val latest = (repository.accountingEngine.getJournalEntries().map { it.timestamp } +
+        repository.stockTransfers.map { it.timestamp }).maxOrNull()
     fun time(value: Long) = Instant.fromEpochMilliseconds(value).toString()
     val visible = repository.invoices.asReversed().filter {
         it.id.contains(search.trim(), ignoreCase = true) || it.contactName.orEmpty().contains(search.trim())
@@ -38,7 +39,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () ->
         Text(if (repository.closedThrough < 0) "لا توجد فترة مقفلة"
             else "قفل الترحيل حتى " + time(repository.closedThrough))
         OutlinedButton(onClick = { lockCutoff = latest }, enabled = latest != null && latest > repository.closedThrough,
-            modifier = Modifier.fillMaxWidth()) { Text("قفل الحركات حتى آخر قيد") }
+            modifier = Modifier.fillMaxWidth()) { Text("قفل الحركات حتى آخر قيد أو تحويل") }
         Text("القفل يمنع تعديل أو عكس فواتير الفترة المقفلة، وليس إقفالاً سنوياً للأرباح.",
             style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
