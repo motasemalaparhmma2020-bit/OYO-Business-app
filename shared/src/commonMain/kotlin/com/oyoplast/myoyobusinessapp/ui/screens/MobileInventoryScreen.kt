@@ -21,7 +21,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 private enum class InventoryPage(val title: String) {
     HOME("المخزون"), LIST("الأصناف"), ADD("إضافة صنف"), DETAIL("تفاصيل الصنف"),
-    EDIT("تعديل الصنف"), BARCODE("البحث بالباركود")
+    EDIT("تعديل الصنف"), BARCODE("البحث بالباركود"), WAREHOUSES("المخازن")
 }
 
 @Composable
@@ -75,6 +75,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                     }
                 }
                 item { Text("إدارة المخزون", fontWeight = FontWeight.Bold) }
+                item { OutlinedButton(onClick = { navigate(InventoryPage.WAREHOUSES) }, Modifier.fillMaxWidth()) { Text("المخازن والتحويلات") } }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         OutlinedButton(onClick = { filter = 0; query = ""; navigate(InventoryPage.LIST) }, Modifier.weight(1f)) { Text("الأصناف") }
@@ -134,6 +135,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                             Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
                                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                     InventoryLine("الوحدة الأساسية", p.unit)
+                                    InventoryLine("المتاح في المخزن الرئيسي", repository.warehouseQuantity(p.id, "MAIN").toString())
                                     InventoryLine("التصنيف", p.category)
                                     InventoryLine("سعر الشراء المتوسط", p.buyPrice.toFormattedMoney())
                                     InventoryLine("سعر البيع", p.sellPrice.toFormattedMoney())
@@ -159,10 +161,11 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                             }
                         }
                     }
-                    OutlinedButton(onClick = { countProduct = p }, Modifier.fillMaxWidth()) { Text("جرد وتسوية الكمية") }
+                    OutlinedButton(onClick = { countProduct = p.copy(stockQuantity = repository.warehouseQuantity(p.id, "MAIN")) }, Modifier.fillMaxWidth()) { Text("جرد وتسوية الكمية") }
                     Button(onClick = { navigate(InventoryPage.EDIT) }, Modifier.fillMaxWidth()) { Text("تعديل بيانات الصنف") }
                 }
             }
+            InventoryPage.WAREHOUSES -> WarehouseScreen(repository)
             InventoryPage.BARCODE -> Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("أدخل الباركود للبحث في المخزون المحلي.")
                 OutlinedTextField(barcode, { barcode = it; message = null }, Modifier.fillMaxWidth(),
