@@ -71,3 +71,7 @@ kotlin {
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
+
+compose.resources {
+    packageOfResClass = "com.oyoplast.myoyobusinessapp.resources"
+}

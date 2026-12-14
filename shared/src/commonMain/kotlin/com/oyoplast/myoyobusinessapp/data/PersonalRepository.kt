@@ -4,87 +4,223 @@ import androidx.compose.runtime.mutableStateOf
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.engine.checkedSubtract
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 enum class PersonalKind(val title: String) {
-    INCOME("إضافة دخل"), EXPENSE("إضافة مصروف"), BORROW("اقتراض (دين عليّ)"),
-    LEND("إقراض (دين لي)"), REPAY("سداد دين عليّ"), RECEIVE("استلام دين لي")
+    INCOME("دخل"), EXPENSE("مصروف"), BORROW("استلام سلفة"), LEND("إقراض"),
+    REPAY("سداد دين"), RECEIVE("تحصيل دين"), TRANSFER("تحويل"),
+    OPEN_OWED("دين سابق عليّ"), OPEN_RECEIVABLE("دين سابق لي")
 }
-
-data class PersonalEntry(val id: String, val kind: PersonalKind, val amount: Long, val note: String, val timestamp: Long)
+data class PersonalEntry(val id: String, val kind: PersonalKind, val amount: Long, val note: String,
+    val timestamp: Long, val walletId: String = "MAIN", val category: String = "أخرى",
+    val debtId: String = "", val toWalletId: String = "")
 data class PersonalTotals(val cash: Long = 0, val income: Long = 0, val expense: Long = 0,
     val owed: Long = 0, val receivable: Long = 0)
+data class PersonalWallet(val id: String, val name: String)
+data class PersonalDebt(val id: String, val name: String, val phone: String, val owed: Boolean,
+    val dueDate: String, val description: String, val installment: Long = 0)
+data class PersonalBudget(val month: String, val category: String, val limit: Long)
+data class PersonalGoal(val id: String, val name: String, val target: Long, val walletId: String)
+data class PersonalProfile(val name: String = "", val phone: String = "", val notifications: Boolean = true)
 
-/** Whole rials, no implicit conversion to the commercial minor-unit ledger. */
+private data class PersonalState(
+    val entries: List<PersonalEntry> = emptyList(),
+    val wallets: List<PersonalWallet> = listOf(PersonalWallet("MAIN", "النقدية")),
+    val debts: List<PersonalDebt> = emptyList(),
+    val budgets: List<PersonalBudget> = emptyList(),
+    val goals: List<PersonalGoal> = emptyList(),
+    val profile: PersonalProfile = PersonalProfile()
+)
+private data class PersonalBalances(val totals: PersonalTotals, val wallets: Map<String, Long>,
+    val debts: Map<String, Long>)
+
+@OptIn(kotlin.time.ExperimentalTime::class)
+fun personalDate(timestamp: Long): String = Instant.fromEpochMilliseconds(checkedAdd(timestamp, 10800000L))
+    .toString().substringBefore('T')
+
+private fun validMonth(value: String): Boolean = value.length == 7 && value[4] == '-' &&
+    (value.take(4).toIntOrNull() ?: 0) in 1900..9999 && (value.takeLast(2).toIntOrNull() ?: 0) in 1..12
+private fun validDate(value: String): Boolean {
+    if (value.length != 10 || value[7] != '-' || !validMonth(value.take(7))) return false
+    val y = value.take(4).toInt()
+    val m = value.substring(5,7).toInt()
+    val days = when(m) { 2 -> if (y%4 == 0 && (y%100 != 0 || y%400 == 0)) 29 else 28
+        4,6,9,11 -> 30; else -> 31 }
+    return (value.takeLast(2).toIntOrNull() ?: 0) in 1..days
+}
+
+/** One versioned snapshot; all personal amounts are whole Yemeni rials.
+ * Schema 1 remains readable. Existing unallocated debts remain visibly separate.
+ */
 @OptIn(kotlin.time.ExperimentalTime::class)
 class PersonalRepository(private val store: BusinessStore? = null,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
     private var persisted = store?.load()
-    private val rows = mutableStateOf(persisted?.let { decode(it) } ?: emptyList())
-    val entries: List<PersonalEntry> get() = rows.value.toList()
-    val totals: PersonalTotals get() = calculate(rows.value)
-    val durable: Boolean get() = store != null
+    private val state = mutableStateOf(persisted?.let { decode(it) } ?: PersonalState())
+    val entries get() = state.value.entries.toList()
+    val wallets get() = state.value.wallets.toList()
+    val debts get() = state.value.debts.toList()
+    val budgets get() = state.value.budgets.toList()
+    val goals get() = state.value.goals.toList()
+    val profile get() = state.value.profile
+    val totals get() = calculate(state.value).totals
+    val durable get() = store != null
+    val today get() = personalDate(nowMillis())
+    val month get() = today.take(7)
+    init { calculate(state.value) }
 
-    init { calculate(rows.value) }
+    fun walletBalance(id: String): Long = calculate(state.value).wallets[id] ?: 0
+    fun debtBalance(id: String): Long = calculate(state.value).debts[id] ?: 0
+    fun legacyDebt(owed: Boolean): Long = debtBalance(if (owed) "LEGACY-OWED" else "LEGACY-RECEIVABLE")
+    fun debtOriginal(id: String): Long = entries.filter { it.debtId == id &&
+        it.kind in setOf(PersonalKind.BORROW, PersonalKind.LEND, PersonalKind.OPEN_OWED, PersonalKind.OPEN_RECEIVABLE) }
+        .fold(0L) { sum,e -> checkedAdd(sum,e.amount) }
+    fun monthAmount(month: String, kind: PersonalKind, category: String? = null): Long =
+        entries.filter { personalDate(it.timestamp).take(7) == month && it.kind == kind &&
+            (category == null || it.category == category) }.fold(0L) { sum,e -> checkedAdd(sum,e.amount) }
+    fun alerts(): List<String> {
+        if (!profile.notifications) return emptyList()
+        return debts.filter { it.dueDate.isNotBlank() && it.dueDate <= today && debtBalance(it.id) > 0 }
+            .map { "استحقاق " + it.name + " — " + debtBalance(it.id) + " ر.ي" } +
+            budgets.filter { it.month == month && monthAmount(month, PersonalKind.EXPENSE,it.category) >= it.limit }
+                .map { "بلغت حد ميزانية " + it.category }
+    }
+    fun nextId(): String {
+        val max = (entries.map { it.id } + wallets.map { it.id } + debts.map { it.id } + goals.map { it.id })
+            .mapNotNull { it.toLongOrNull() }.maxOrNull() ?: 9999L
+        return if (max == Long.MAX_VALUE) "" else (max.coerceAtLeast(9999L)+1).toString()
+    }
+    private fun commit(next: PersonalState): Boolean = try {
+        calculate(next)
+        val encoded = encode(next)
+        if (store != null && !store.compareAndSet(persisted, encoded)) false
+        else { persisted = encoded; state.value = next; true }
+    } catch (_: Exception) { false }
+    private fun validId(id: String) = id.isNotBlank() && id.length <= 80
+    private fun newEntry(id:String, kind:PersonalKind, amount:Long, note:String, walletId:String,
+        category:String="أخرى", debtId:String="", to:String="") =
+        PersonalEntry(id,kind,amount,note.trim(),nowMillis(),walletId,category.trim().ifBlank { "أخرى" },debtId,to)
 
-    fun post(id: String, kind: PersonalKind, amount: Long, note: String): Boolean {
-        if (id.isBlank() || id.length > 80 || amount <= 0 || note.length > 240 || rows.value.any { it.id == id }) return false
-        return try {
-            val entry = PersonalEntry(id, kind, amount, note.trim(), nowMillis())
-            if (entry.timestamp < 0) return false
-            val next = rows.value + entry
-            calculate(next)
-            val encoded = encode(next)
-            if (store != null && !store.compareAndSet(persisted, encoded)) return false
-            persisted = encoded
-            rows.value = next
-            true
-        } catch (_: Exception) { false }
+    // Retained for legacy callers. New debt operations use named accounts.
+    fun post(id:String,kind:PersonalKind,amount:Long,note:String,walletId:String="MAIN",category:String="أخرى"):Boolean {
+        if (kind == PersonalKind.TRANSFER || kind == PersonalKind.OPEN_OWED || kind == PersonalKind.OPEN_RECEIVABLE) return false
+        return commit(state.value.copy(entries=entries+newEntry(id,kind,amount,note,walletId,category)))
+    }
+    fun addDebt(id:String,name:String,phone:String,owed:Boolean,amount:Long,due:String,note:String,
+        installment:Long, cashMovement:Boolean, walletId:String="MAIN"):Boolean {
+        if (!validId(id) || id.startsWith("LEGACY-") || debts.any { it.id == id }) return false
+        val kind = if (owed) { if(cashMovement) PersonalKind.BORROW else PersonalKind.OPEN_OWED }
+            else { if(cashMovement) PersonalKind.LEND else PersonalKind.OPEN_RECEIVABLE }
+        return commit(state.value.copy(debts=debts+PersonalDebt(id,name.trim(),phone.trim(),owed,due,note.trim(),installment),
+            entries=entries+newEntry(id,kind,amount,note,walletId,debtId=id)))
+    }
+    fun settleDebt(id:String,debtId:String,amount:Long,walletId:String="MAIN",note:String=""):Boolean {
+        val debt = debts.find { it.id == debtId } ?: return false
+        return commit(state.value.copy(entries=entries+newEntry(id,if(debt.owed) PersonalKind.REPAY else PersonalKind.RECEIVE,
+            amount,note,walletId,debtId=debtId)))
+    }
+    fun setBudget(month:String,category:String,limit:Long):Boolean {
+        val name=category.trim()
+        return commit(state.value.copy(budgets=budgets.filterNot { it.month==month && it.category==name }+
+            PersonalBudget(month,name,limit)))
+    }
+    fun addWallet(id:String,name:String):Boolean = commit(state.value.copy(wallets=wallets+PersonalWallet(id,name.trim())))
+    fun transfer(id:String,from:String,to:String,amount:Long,note:String=""):Boolean =
+        commit(state.value.copy(entries=entries+newEntry(id,PersonalKind.TRANSFER,amount,note,from,to=to)))
+    fun addGoal(id:String,name:String,target:Long):Boolean {
+        val wallet="GOAL-"+id
+        return commit(state.value.copy(goals=goals+PersonalGoal(id,name.trim(),target,wallet),
+            wallets=wallets+PersonalWallet(wallet,"ادخار: "+name.trim())))
+    }
+    fun saveProfile(name:String,phone:String,notifications:Boolean):Boolean =
+        commit(state.value.copy(profile=PersonalProfile(name.trim(),phone.trim(),notifications)))
+    fun exportBackup():String = encode(state.value)
+    fun restoreEmpty(payload:String):Boolean {
+        if (store == null || state.value != PersonalState()) return false
+        return try { commit(decode(payload)) } catch (_:Exception) { false }
     }
 
-    private fun calculate(entries: List<PersonalEntry>): PersonalTotals {
-        var t = PersonalTotals()
-        for (e in entries) {
-            require(e.amount > 0 && e.id.isNotBlank() && e.timestamp >= 0)
-            val a = e.amount
-            t = when (e.kind) {
-                PersonalKind.INCOME -> t.copy(cash = checkedAdd(t.cash, a), income = checkedAdd(t.income, a))
-                PersonalKind.EXPENSE -> t.copy(cash = checkedSubtract(t.cash, a), expense = checkedAdd(t.expense, a))
-                PersonalKind.BORROW -> t.copy(cash = checkedAdd(t.cash, a), owed = checkedAdd(t.owed, a))
-                PersonalKind.LEND -> t.copy(cash = checkedSubtract(t.cash, a), receivable = checkedAdd(t.receivable, a))
-                PersonalKind.REPAY -> t.copy(cash = checkedSubtract(t.cash, a), owed = checkedSubtract(t.owed, a))
-                PersonalKind.RECEIVE -> t.copy(cash = checkedAdd(t.cash, a), receivable = checkedSubtract(t.receivable, a))
+    private fun calculate(s:PersonalState):PersonalBalances {
+        require(s.entries.size<=100000 && s.wallets.size<=1000 && s.debts.size<=10000 && s.budgets.size<=10000 && s.goals.size<=1000)
+        require(s.wallets.any { it.id=="MAIN" } && s.wallets.map{it.id}.distinct().size==s.wallets.size)
+        require(s.wallets.all{validId(it.id)&&it.name.isNotBlank()&&it.name.length<=120})
+        require(s.debts.map{it.id}.distinct().size==s.debts.size && s.debts.all{
+            validId(it.id)&&!it.id.startsWith("LEGACY-")&&it.name.isNotBlank()&&it.name.length<=120&&
+            it.phone.length<=40&&it.description.length<=240&&it.installment>=0&&(it.dueDate.isBlank()||validDate(it.dueDate))})
+        require(s.budgets.map{it.month to it.category}.distinct().size==s.budgets.size &&
+            s.budgets.all{validMonth(it.month)&&it.category.isNotBlank()&&it.category.length<=80&&it.limit>0})
+        require(s.goals.map{it.id}.distinct().size==s.goals.size && s.goals.map{it.walletId}.distinct().size==s.goals.size &&
+            s.goals.all{validId(it.id)&&it.name.isNotBlank()&&it.name.length<=100&&it.target>0&&
+                it.walletId!="MAIN"&&s.wallets.any{w->w.id==it.walletId}})
+        require(s.profile.name.length<=120&&s.profile.phone.length<=40)
+        val wallets=s.wallets.associate{it.id to 0L}.toMutableMap()
+        val debts=(s.debts.map{it.id} + listOf("LEGACY-OWED","LEGACY-RECEIVABLE")).associateWith{0L}.toMutableMap()
+        val definitions=s.debts.associateBy{it.id}
+        val seen=mutableSetOf<String>()
+        val opened=mutableSetOf<String>()
+        var income=0L;var expense=0L
+        fun cash(id:String,amount:Long){val next=checkedAdd(wallets.getValue(id),amount);require(next>=0);wallets[id]=next}
+        for(e in s.entries){
+            require(validId(e.id)&&seen.add(e.id)&&e.amount>0&&e.note.length<=240&&e.category.length<=80&&e.timestamp>=0)
+            require(e.walletId in wallets)
+            val a=e.amount
+            when(e.kind){
+                PersonalKind.INCOME -> {require(e.debtId.isEmpty());cash(e.walletId,a);income=checkedAdd(income,a)}
+                PersonalKind.EXPENSE -> {require(e.debtId.isEmpty());cash(e.walletId,-a);expense=checkedAdd(expense,a)}
+                PersonalKind.TRANSFER -> {require(e.debtId.isEmpty()&&e.walletId!=e.toWalletId);cash(e.walletId,-a);cash(e.toWalletId,a)}
+                else -> {
+                    val owed=e.kind in setOf(PersonalKind.BORROW,PersonalKind.REPAY,PersonalKind.OPEN_OWED)
+                    val opening=e.kind in setOf(PersonalKind.BORROW,PersonalKind.LEND,PersonalKind.OPEN_OWED,PersonalKind.OPEN_RECEIVABLE)
+                    val id=e.debtId.ifBlank{if(owed)"LEGACY-OWED" else "LEGACY-RECEIVABLE"}
+                    if(e.debtId.isNotEmpty()){
+                        require(definitions.getValue(id).owed==owed)
+                        if(opening)require(opened.add(id)) else require(id in opened)
+                    } else require(e.kind!=PersonalKind.OPEN_OWED&&e.kind!=PersonalKind.OPEN_RECEIVABLE)
+                    val next=checkedAdd(debts.getValue(id),if(opening)a else -a);require(next>=0);debts[id]=next
+                    when(e.kind){
+                        PersonalKind.BORROW,PersonalKind.RECEIVE -> cash(e.walletId,a)
+                        PersonalKind.LEND,PersonalKind.REPAY -> cash(e.walletId,-a)
+                        else -> Unit
+                    }
+                }
             }
-            require(t.cash >= 0 && t.owed >= 0 && t.receivable >= 0) { "Insufficient balance" }
         }
-        return t
+        require(opened==definitions.keys)
+        val owed=s.debts.filter{it.owed}.fold(debts.getValue("LEGACY-OWED")){sum,d->checkedAdd(sum,debts.getValue(d.id))}
+        val receivable=s.debts.filterNot{it.owed}.fold(debts.getValue("LEGACY-RECEIVABLE")){sum,d->checkedAdd(sum,debts.getValue(d.id))}
+        return PersonalBalances(PersonalTotals(wallets.values.fold(0L,::checkedAdd),income,expense,owed,receivable),wallets,debts)
     }
 
-    private fun encode(entries: List<PersonalEntry>): String = buildString {
-        fun field(s: String) { append(s.length).append(':').append(s) }
-        require(entries.size <= 100000)
-        field("OYO-PERSONAL-1"); field(entries.size.toString())
-        entries.forEach { e ->
-            field(e.id); field(e.kind.name); field(e.amount.toString()); field(e.note); field(e.timestamp.toString())
-        }
+    private fun encode(s:PersonalState):String=buildString{
+        fun f(value:Any){val v=value.toString();append(v.length).append(':').append(v)}
+        f("OYO-PERSONAL-2");f(s.entries.size)
+        s.entries.forEach{e->f(e.id);f(e.kind.name);f(e.amount);f(e.note);f(e.timestamp);f(e.walletId);f(e.category);f(e.debtId);f(e.toWalletId)}
+        f(s.wallets.size);s.wallets.forEach{f(it.id);f(it.name)}
+        f(s.debts.size);s.debts.forEach{f(it.id);f(it.name);f(it.phone);f(it.owed);f(it.dueDate);f(it.description);f(it.installment)}
+        f(s.budgets.size);s.budgets.forEach{f(it.month);f(it.category);f(it.limit)}
+        f(s.goals.size);s.goals.forEach{f(it.id);f(it.name);f(it.target);f(it.walletId)}
+        f(s.profile.name);f(s.profile.phone);f(s.profile.notifications)
     }
-
-    private fun decode(payload: String): List<PersonalEntry> {
-        var offset = 0
-        fun field(): String {
-            val colon = payload.indexOf(':', offset)
-            require(colon >= offset && colon - offset in 1..10)
-            val length = payload.substring(offset, colon).toInt()
-            require(length >= 0 && length <= payload.length - colon - 1)
-            offset = colon + 1
-            return payload.substring(offset, offset + length).also { offset += length }
+    private fun decode(payload:String):PersonalState{
+        var offset=0
+        fun f():String{
+            val colon=payload.indexOf(':',offset);require(colon>=offset&&colon-offset in 1..10)
+            val len=payload.substring(offset,colon).toInt();require(len>=0&&len<=payload.length-colon-1)
+            offset=colon+1;return payload.substring(offset,offset+len).also{offset+=len}
         }
-        require(field() == "OYO-PERSONAL-1")
-        val count = field().toInt()
-        require(count in 0..100000 && count <= payload.length - offset)
-        val result = List(count) {
-            PersonalEntry(field(), PersonalKind.valueOf(field()), field().toLong(), field(), field().toLong())
+        fun count(max:Int):Int=f().toInt().also{require(it in 0..max&&it<=payload.length-offset)}
+        val version=f();require(version=="OYO-PERSONAL-1"||version=="OYO-PERSONAL-2")
+        val entries=List(count(100000)){
+            val e=PersonalEntry(f(),PersonalKind.valueOf(f()),f().toLong(),f(),f().toLong())
+            if(version=="OYO-PERSONAL-1")e else e.copy(walletId=f(),category=f(),debtId=f(),toWalletId=f())
         }
-        require(offset == payload.length && result.map { it.id }.distinct().size == result.size)
-        return result
+        val s=if(version=="OYO-PERSONAL-1")PersonalState(entries=entries) else {
+            val wallets=List(count(1000)){PersonalWallet(f(),f())}
+            val debts=List(count(10000)){PersonalDebt(f(),f(),f(),f().toBooleanStrict(),f(),f(),f().toLong())}
+            val budgets=List(count(10000)){PersonalBudget(f(),f(),f().toLong())}
+            val goals=List(count(1000)){PersonalGoal(f(),f(),f().toLong(),f())}
+            PersonalState(entries,wallets,debts,budgets,goals,PersonalProfile(f(),f(),f().toBooleanStrict()))
+        }
+        require(offset==payload.length);return s
     }
 }

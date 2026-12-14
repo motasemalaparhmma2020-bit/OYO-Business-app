@@ -55,22 +55,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         )
                     }
                     AppMode.PERSONAL -> {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            Surface(color = Color.White, shadowElevation = 1.dp) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text("أويو للأفراد والعائلات", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-                                    TextButton(onClick = { appMode = AppMode.NONE }) { Text("تغيير الحساب") }
+                        val personal = personalResult.getOrNull()
+                        if (personal == null) {
+                            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                Column {
+                                    Text("تعذر فتح البيانات الشخصية. لم تُحذف البيانات.")
+                                    TextButton(onClick = { appMode = AppMode.NONE }) { Text("رجوع") }
                                 }
                             }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                val personal = personalResult.getOrNull()
-                                if (personal == null) Text("تعذر فتح البيانات الشخصية. لم تُحذف البيانات.")
-                                else PersonalFinanceScreen(personal)
-                            }
-                        }
+                        } else PersonalFinanceScreen(personal) { appMode = AppMode.NONE }
                     }
                     AppMode.BUSINESS -> {
                         Scaffold(
