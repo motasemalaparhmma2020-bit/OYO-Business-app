@@ -15,6 +15,9 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -116,7 +119,7 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
 }
 @Composable private fun Panel(modifier:Modifier=Modifier,onClick:(()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
     val m=modifier.clip(Shape).background(Color.White).border(1.dp,Border,Shape)
-    Column(if(onClick==null)m.padding(11.dp) else m.clickable(onClick=onClick).padding(11.dp),
+    Column(if(onClick==null)m.padding(11.dp) else m.clickable(role=Role.Button,onClick=onClick).padding(11.dp),
         verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
 }
 @Composable private fun Heading(title:String){Text(title,fontSize=18.sp,fontWeight=FontWeight.Bold,color=Ink)}
@@ -138,7 +141,7 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
     OutlinedButton(onClick,modifier.heightIn(min=44.dp),shape=RoundedCornerShape(9.dp)){Text(label,color=Blue,fontWeight=FontWeight.Medium)}
 }
 @Composable private fun MenuRow(title:String,icon:String,onClick:()->Unit,subtitle:String?=null){
-    Row(Modifier.fillMaxWidth().clickable(onClick=onClick).heightIn(min=48.dp).padding(vertical=5.dp),
+    Row(Modifier.fillMaxWidth().semantics { contentDescription=title }.clickable(role=Role.Button,onClick=onClick).heightIn(min=48.dp).padding(vertical=5.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         Tile(icon,dim=34);Column(Modifier.weight(1f)){Text(title,color=Ink,fontWeight=FontWeight.Medium,fontSize=14.sp)
             subtitle?.let{Text(it,color=Muted,fontSize=12.sp)}}
@@ -154,7 +157,7 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
         Box(Modifier.padding(horizontal=10.dp).width(1.dp).height(38.dp).background(Border))
         Column(Modifier.weight(1f)){Text(title,fontSize=19.sp,fontWeight=FontWeight.Bold,color=Ink)
             Text(subtitle,fontSize=12.sp,color=Muted)}
-        Box(Modifier.size(40.dp).clip(Shape).background(Color.White).border(1.dp,Border,Shape).clickable(onClick=onAlerts),contentAlignment=Alignment.Center){
+        Box(Modifier.size(40.dp).clip(Shape).background(Color.White).border(1.dp,Border,Shape).testTag("personal-notifications").semantics { contentDescription="فتح الإشعارات" }.clickable(role=Role.Button,onClick=onAlerts),contentAlignment=Alignment.Center){
             Glyph("bell",if(alerts) Blue else Muted)
             if(alerts)Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(7.dp).background(Blue,RoundedCornerShape(50)))
         }
@@ -299,7 +302,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         Heading("إجراءات سريعة")
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                             listOf(Triple("إضافة دخل","plus","income"),Triple("إضافة مصروف","cart","expense"),Triple("سداد دين","coins","paypick"),Triple("تسجيل سلفة","hand","advance")).forEach{(label,icon,action)->
-                                Panel(Modifier.weight(1f),{if(action=="paypick")debtPage(true) else {if(action=="advance")owed=true;openForm(action)}}){
+                                Panel(Modifier.weight(1f).testTag("personal-action-"+action).semantics { contentDescription=label },{if(action=="paypick")debtPage(true) else {if(action=="advance")owed=true;openForm(action)}}){
                                     Column(Modifier.fillMaxWidth().heightIn(min=52.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                                         Glyph(icon,Blue,Modifier.size(26.dp));Spacer(Modifier.height(5.dp));Text(label,fontSize=11.sp,color=Ink,maxLines=2)
                                     }
@@ -399,7 +402,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                 Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                     tabs.forEachIndexed{i,label->
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(tab==i)Pale else Color.Transparent)
-                            .testTag("personal-tab-"+i).clickable{go(i)}.heightIn(min=54.dp).padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
+                            .testTag("personal-tab-"+i).semantics { contentDescription=label }.clickable(role=Role.Tab){go(i)}.heightIn(min=54.dp).padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
                             Glyph(tabIcons[i],if(tab==i)Blue else Muted,Modifier.size(23.dp),tab==i&&i==0)
                             Text(label,color=if(tab==i)Blue else Muted,fontSize=12.sp,fontWeight=if(tab==i)FontWeight.Bold else FontWeight.Normal)
                         }
@@ -418,7 +421,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
 }
 @Composable private fun MovementRow(e:PersonalEntry,onClick:()->Unit){
     val neutral=e.kind in listOf(PersonalKind.TRANSFER,PersonalKind.OPEN_OWED,PersonalKind.OPEN_RECEIVABLE)
-    Row(Modifier.fillMaxWidth().clickable(onClick=onClick).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+    Row(Modifier.fillMaxWidth().testTag("personal-movement-"+e.id).clickable(role=Role.Button,onClick=onClick).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
         Tile(movementIcon(e.kind),dim=34)
         Column(Modifier.weight(1f)){Text(e.note.ifBlank{e.kind.title},fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(e.kind.title,fontSize=11.sp,color=Muted)}
         Column(horizontalAlignment=Alignment.End){Text((if(neutral)"" else if(incoming(e.kind))"+" else "−")+money(e.amount),fontSize=13.sp,fontWeight=FontWeight.Bold,color=if(neutral)Blue else if(incoming(e.kind))Green else Red);Text(personalDate(e.timestamp),fontSize=11.sp,color=Muted)}
