@@ -2,7 +2,7 @@
 """Real UI acceptance runner. Requires Playwright Chromium and Pillow.
 Never attaches to an existing user browser/profile. Does not seed data via database APIs.
 The owner references contain illustrative values; raw visual diffs are diagnostic only."""
-import argparse, json, re, hashlib
+import argparse, json, re, hashlib, subprocess
 from pathlib import Path
 from PIL import Image, ImageChops, ImageStat
 from playwright.sync_api import sync_playwright, expect
@@ -60,6 +60,7 @@ def main():
     ap.add_argument("--expected-version",help="Required exact version for public URL")
     ap.add_argument("--output",default="build/oyo-personal-ui-acceptance")
     ap.add_argument("--headed",action="store_true")
+    ap.add_argument("--pixelmatch",action="store_true",help="Include diagnostic Pixelmatch ratios for phone captures")
     args=ap.parse_args()
     host=urlparse(args.url).hostname
     if host not in ("localhost","127.0.0.1","::1") and (host!="oyo-business-app.yemenpack.com" or not re.fullmatch(r"[0-9a-f]{40}",args.expected_version or "")):
@@ -77,6 +78,7 @@ def main():
         browser=p.chromium.launch(headless=not args.headed)
         try:
             context=browser.new_context(viewport={"width":390,"height":844},device_scale_factor=1,accept_downloads=True)
+            context.tracing.start(screenshots=True,snapshots=True,sources=False)
             page=context.new_page()
             page.on("pageerror",lambda e:report["errors"].append(str(e)))
             if args.expected_version:
@@ -99,6 +101,22 @@ def main():
                         d=out/f"{width}-P0{i+1}-diff.png"
                         record["mean_rgb_difference_percent"]=diff(REF/filename,capture,d)
                         record["diff"]=d.name
+                        if args.pixelmatch:
+                            # Explicitly normalized diagnostic frames, NOT a strict approval comparison.
+                            # Reference values are illustrative; current capture contains no seeded transactions.
+                            ref_png=out/f"ref-P0{i+1}.png"
+                            actual_png=out/f"{width}-P0{i+1}-normalized.png"
+                            pm_diff=out/f"{width}-P0{i+1}-pixelmatch.png"
+                            a=Image.open(REF/filename).convert("RGBA")
+                            a.save(ref_png)
+                            Image.open(capture).convert("RGBA").resize(a.size,Image.Resampling.LANCZOS).save(actual_png)
+                            proc=subprocess.run(["node",str(ROOT/"tools/visual-qa/compare.mjs"),
+                                str(ref_png),str(actual_png),str(pm_diff),"100","0.1"],
+                                capture_output=True,text=True,timeout=60)
+                            if proc.returncode!=0:
+                                raise RuntimeError("Pixelmatch execution failed: "+proc.stderr[:500])
+                            record["pixelmatch_diagnostic"]=json.loads(proc.stdout)
+                            record["pixelmatch_diff"]=pm_diff.name
                     report["visual"].append(record)
             page.set_viewport_size({"width":390,"height":844})
             # Every operation below uses actual UI, not injected state.
@@ -121,9 +139,13 @@ def main():
                 click(page,"سداد");field(page,"المبلغ بالريال اليمني","50");click(page,"حفظ")
                 visible(page,"QA-debt");click(page,"تفاصيل");visible(page,"كشف الحساب")
             step("partial repayment 50 and debt details",settle)
+            def balance():
+                tab(page,0)
+                visible(page,"750 ر.ي")
+            step("cash equals income minus expense and repayment (750)",balance)
             def budget():
-                tab(page,2);click(page,"إضافة بند");field(page,"اسم البند / التصنيف","QA-budget")
-                field(page,"المبلغ بالريال اليمني","300");click(page,"حفظ");visible(page,"QA-budget")
+                tab(page,2);click(page,"إضافة بند");field(page,"اسم البند / التصنيف","أخرى")
+                field(page,"المبلغ بالريال اليمني","300");click(page,"حفظ");visible(page,"أخرى");visible(page,"66%")
             step("budget 300",budget)
             for label in MENU:
                 def menu(label=label):
@@ -131,19 +153,35 @@ def main():
                 step("account menu "+label,menu)
             def reopen():
                 open_personal(page,args.url);visible(page,"QA-income");visible(page,"QA-expense")
-                tab(page,1);visible(page,"QA-debt");tab(page,2);visible(page,"QA-budget")
+                visible(page,"750 ر.ي");tab(page,1);visible(page,"QA-debt");tab(page,2);visible(page,"أخرى")
             step("reload and restore visible records",reopen)
+            def offline():
+                page.wait_for_function("navigator.serviceWorker.controller !== null",timeout=60000)
+                context.set_offline(True)
+                try:
+                    reopen()
+                    tab(page,0)
+                    click(page,"إضافة مصروف","button")
+                    field(page,"المبلغ بالريال اليمني","50");field(page,"البيان","QA-offline")
+                    click(page,"حفظ");visible(page,"QA-offline");visible(page,"700 ر.ي")
+                    open_personal(page,args.url)
+                    visible(page,"QA-offline");visible(page,"700 ر.ي")
+                finally:
+                    context.set_offline(False)
+            step("offline cold reload and expense persists (700)",offline)
             # Raw reference values differ; no automated claim of pixel-perfect.
-            context.close()
         except Exception as e:
             report["blocked_or_failed"]=str(e)[:1800]
             if "page" in locals():
                 try: page.screenshot(path=str(out/"failure.png"))
                 except Exception: pass
         finally:
+            if "context" in locals():
+                try: context.tracing.stop(path=str(out/"trace.zip"))
+                finally: context.close()
             browser.close()
     report["status"]="partial_or_failed" if report.get("blocked_or_failed") or report["errors"] else "covered_checks_passed"
-    report["not_covered"]=["all form variants and invalid operations","native Android UI","file chooser/export/import","actual offline cold start","pixel-perfect sign-off with matched fixtures"]
+    report["not_covered"]=["all form variants and invalid operations","native Android UI","file chooser/export/import","native Android offline restart","pixel-perfect sign-off with matched fixtures"]
     (out/"results.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
     print(json.dumps({"status":report["status"],"checks":len(report["checks"]),"screenshots":len(report["visual"]),"report":str(out/"results.json")},ensure_ascii=False))
     return 1 if report["status"]=="partial_or_failed" else 0
