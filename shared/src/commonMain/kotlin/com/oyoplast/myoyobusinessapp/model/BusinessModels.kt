@@ -37,7 +37,9 @@ data class InvoiceItem(
     val productName: String,
     val quantity: Double,
     val unitPrice: Money,
-    val total: Money
+    val total: Money,
+    // Historical cost assigned by the posting engine, not by the UI.
+    val postedCost: Money? = null
 )
 
 data class Invoice(
