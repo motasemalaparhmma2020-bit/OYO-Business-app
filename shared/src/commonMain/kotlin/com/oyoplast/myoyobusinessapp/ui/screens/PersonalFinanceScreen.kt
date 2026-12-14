@@ -50,8 +50,8 @@ private val Border=Color(0xFFE1E5EB)
 private val Green=Color(0xFF159947)
 private val Red=Color(0xFFD81735)
 private val Shape=RoundedCornerShape(12.dp)
-private val tabs=listOf("الرئيسية","الديون","الميزانية","حسابي")
-private val tabIcons=listOf("home","coins","pie","person")
+private val tabs=listOf("الرئيسية","الميزانية","الديون","حسابي")
+private val tabIcons=listOf("home","pie","coins","person")
 private val categories=listOf("الطعام","المواصلات","الفواتير","التسوق","الصحة","التعليم","أخرى")
 private fun money(n:Long):String {
     val raw=n.toString()
@@ -214,7 +214,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     var transferSource by remember{mutableStateOf("MAIN")}
     var transferTarget by remember{mutableStateOf("")}
     fun go(t:Int){tab=t;pageStack.clear();form=null}
-    fun debtPage(isOwed:Boolean){owed=isOwed;go(1)}
+    fun debtPage(isOwed:Boolean){owed=isOwed;go(2)}
     fun openForm(name:String){transferSource="MAIN";transferTarget="";form=name}
     fun openTransfer(source:String="MAIN",target:String=""){transferSource=source;transferTarget=target;form="transfer"}
     val totals=repository.totals
@@ -225,8 +225,8 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     val activeDebts=displayedDebts.filter{repository.debtBalance(it.id)>0}
     Box(Modifier.fillMaxSize().background(Bg),contentAlignment=Alignment.TopCenter){
         Column(Modifier.widthIn(max=520.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
-            Header(if(tab==1 && page==null)if(owed)"ديوني عليّ" else "ديون الناس لي" else "أويو للأفراد",
-                if(tab==1&&page==null)"إدارة الديون والأقساط" else "ملخصي المالي",alerts.isNotEmpty()){showPage("الإشعارات")}
+            Header(if(tab==2 && page==null)if(owed)"ديوني عليّ" else "ديون الناس لي" else "أويو للأفراد",
+                if(tab==2&&page==null)"إدارة الديون والأقساط" else "ملخصي المالي",alerts.isNotEmpty()){showPage("الإشعارات")}
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screenScroll).padding(horizontal=12.dp).testTag("personal-screen-"+tab),
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(!repository.durable) Text("معاينة فقط: الحفظ الدائم غير متاح.",color=Red,fontSize=12.sp)
@@ -331,45 +331,9 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         }
                     }
                     1->{
-                        val all=repository.debts.filter{it.owed==owed}
-                        val total=runCatching { all.fold(0L){sum,d->com.oyoplast.myoyobusinessapp.engine.checkedAdd(sum,repository.debtOriginal(d.id))} }.getOrNull()
-                        val remaining=if(owed)totals.owed else totals.receivable
-                        val upcoming=all.mapNotNull{repository.nextInstallment(it.id)}.minByOrNull{it.dueDate}
-                        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                            if(total!=null) Metric("إجمالي الديون",total,"coins",if(owed)Red else Green,Modifier.weight(1f))
-                            else Panel(Modifier.weight(1f)){Text("إجمالي الديون");Text("يتجاوز نطاق العرض العددي",color=Red,fontSize=12.sp)}
-                            Metric("القسط القادم",upcoming?.amount?:0,"calendar",Red,Modifier.weight(1f))
+                        Panel(Modifier.fillMaxWidth()){
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Tile("calendar",dim=42);Column{Heading("الميزانية الشهرية");Text("تابع خطتك المالية لهذا الشهر",color=Muted,fontSize=13.sp)}}
                         }
-                        Metric("المتبقي",remaining,"wallet",Blue,Modifier.fillMaxWidth())
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(owed,{owed=true},label={Text("ديوني عليّ")});FilterChip(!owed,{owed=false},label={Text("ديون الناس لي")})}
-                        OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth(),singleLine=true,label={Text("بحث بالاسم أو الهاتف")})
-                        Heading("قائمة ديوني")
-                        if(displayedDebts.isEmpty())Panel(Modifier.fillMaxWidth()){Text("لا توجد ديون مسجلة.",color=Muted)}
-                        displayedDebts.forEach{d->
-                            val left=repository.debtBalance(d.id);val next=repository.nextInstallment(d.id);val late=next!=null&&next.dueDate<repository.today
-                            Panel(Modifier.fillMaxWidth()){
-                                Row(verticalAlignment=Alignment.CenterVertically){Tile("coins");Column(Modifier.weight(1f)){Text(d.name,fontWeight=FontWeight.Bold);Text(d.description,color=Muted,fontSize=12.sp)}
-                                    Text(if(left==0L)"مسدد" else if(late)"متأخر" else "نشط",color=if(late)Red else Green,fontSize=12.sp)}
-                                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                                    Column(Modifier.weight(1f)){Text("المبلغ الأصلي",fontSize=11.sp,color=Muted);Text(money(repository.debtOriginal(d.id)),fontSize=12.sp,fontWeight=FontWeight.Bold)}
-                                    Column(Modifier.weight(1f)){Text("المتبقي",fontSize=11.sp,color=Muted);Text(money(left),fontSize=12.sp,color=if(late)Red else Blue)}
-                                    Column(Modifier.weight(1f)){Text("الاستحقاق",fontSize=11.sp,color=Muted);Text(next?.dueDate ?: "—",fontSize=12.sp)}
-                                }
-                                HorizontalDivider()
-                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                    if(left>0)Secondary(if(owed)"سداد" else "تحصيل",{debt=d;openForm("settle")},Modifier.weight(1f))
-                                    Secondary("تفاصيل",{debt=d;showPage("تفاصيل الدين")},Modifier.weight(1f))
-                                }
-                            }
-                        }
-                        if(repository.legacyDebt(owed)>0)Panel(Modifier.fillMaxWidth()){
-                            Text("رصيد سابق غير موزع على الأشخاص: "+money(repository.legacyDebt(owed)))
-                            Secondary(if(owed)"سداد الرصيد السابق" else "تحصيل الرصيد السابق",{openForm("legacy")},Modifier.fillMaxWidth())
-                        }
-                        Primary("＋ إضافة دين",{openForm("debt")},Modifier.fillMaxWidth())
-                    }
-                    2->{
-                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Tile("calendar",dim=42);Column{Heading("الميزانية الشهرية");Text("تابع خطتك المالية لهذا الشهر",color=Muted,fontSize=13.sp)}}
                         MonthPicker(month){month=it}
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
                             Metric("إجمالي الدخل",monthlyIncome,"coins",Green,Modifier.weight(1f))
@@ -400,6 +364,44 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                             Primary("تعديل الميزانية",{category=repository.budgets.firstOrNull{it.month==month}?.category.orEmpty();openForm("budget")},Modifier.weight(1f))
                             Secondary("إضافة بند",{category="";openForm("budget")},Modifier.weight(1f))
                         }
+                    }
+                    2->{
+                        val all=repository.debts.filter{it.owed==owed}
+                        val total=runCatching { all.fold(0L){sum,d->com.oyoplast.myoyobusinessapp.engine.checkedAdd(sum,repository.debtOriginal(d.id))} }.getOrNull()
+                        val remaining=if(owed)totals.owed else totals.receivable
+                        val upcoming=all.mapNotNull{repository.nextInstallment(it.id)}.minByOrNull{it.dueDate}
+                        Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
+                            if(total!=null) Metric("إجمالي الديون",total,"coins",if(owed)Red else Green,Modifier.weight(1f))
+                            else Panel(Modifier.weight(1f)){Text("إجمالي الديون");Text("يتجاوز نطاق العرض العددي",color=Red,fontSize=12.sp)}
+                            Metric("القسط القادم",upcoming?.amount?:0,"calendar",Red,Modifier.weight(1f))
+                        }
+                        Metric("المتبقي",remaining,"wallet",Blue,Modifier.fillMaxWidth())
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(owed,{owed=true},label={Text("ديوني عليّ")});FilterChip(!owed,{owed=false},label={Text("ديون الناس لي")})}
+                        OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth(),singleLine=true,label={Text("بحث بالاسم أو الهاتف")})
+                        Heading("قائمة ديوني")
+                        if(displayedDebts.isEmpty())Panel(Modifier.fillMaxWidth()){Text("لا توجد ديون مسجلة.",color=Muted)}
+                        displayedDebts.forEach{d->
+                            val left=repository.debtBalance(d.id);val next=repository.nextInstallment(d.id);val late=next!=null&&next.dueDate<repository.today
+                            Panel(Modifier.fillMaxWidth()){
+                                Row(verticalAlignment=Alignment.CenterVertically){Tile("coins");Column(Modifier.weight(1f)){Text(d.name,fontWeight=FontWeight.Bold);Text(d.description,color=Muted,fontSize=12.sp)}
+                                    Text(if(left==0L)"مسدد" else if(late)"متأخر" else "نشط",color=if(late)Red else Green,fontSize=12.sp)}
+                                Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                                    Column(Modifier.weight(1f)){Text("المبلغ الأصلي",fontSize=11.sp,color=Muted);Text(money(repository.debtOriginal(d.id)),fontSize=12.sp,fontWeight=FontWeight.Bold)}
+                                    Column(Modifier.weight(1f)){Text("المتبقي",fontSize=11.sp,color=Muted);Text(money(left),fontSize=12.sp,color=if(late)Red else Blue)}
+                                    Column(Modifier.weight(1.2f)){Text("تاريخ الاستحقاق",fontSize=11.sp,color=Muted);Text(next?.dueDate ?: "—",fontSize=12.sp)}
+                                }
+                                HorizontalDivider()
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    if(left>0)Secondary(if(owed)"سداد" else "تحصيل",{debt=d;openForm("settle")},Modifier.weight(1f))
+                                    Secondary("تفاصيل",{debt=d;showPage("تفاصيل الدين")},Modifier.weight(1f))
+                                }
+                            }
+                        }
+                        if(repository.legacyDebt(owed)>0)Panel(Modifier.fillMaxWidth()){
+                            Text("رصيد سابق غير موزع على الأشخاص: "+money(repository.legacyDebt(owed)))
+                            Secondary(if(owed)"سداد الرصيد السابق" else "تحصيل الرصيد السابق",{openForm("legacy")},Modifier.fillMaxWidth())
+                        }
+                        Primary("＋ إضافة دين",{openForm("debt")},Modifier.fillMaxWidth())
                     }
                     3->{
                         Heading("حسابي")
