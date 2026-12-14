@@ -359,66 +359,98 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         else { closedThrough = cutoffMillis; true }
     }
 
-    fun isFullyReturned(invoiceId: String): Boolean = invoices.any { it.id == "RET-" + invoiceId }
-
-    /**
-     * Full reversal only. Refund the original paid amount to/from its original funds
-     * account. Unallocated later settlements are deliberately not guessed.
-     */
-    fun returnInvoice(invoiceId: String): Boolean = transact {
-        returnInvoiceInternal(invoiceId)
+    private fun linkedReturns(invoiceId: String): List<Invoice> = invoices.filter {
+        (it.type == Invoice.InvoiceType.SALE_RETURN || it.type == Invoice.InvoiceType.PURCHASE_RETURN) &&
+            (it.id == "RET-" + invoiceId || it.id.startsWith("RET-P-" + invoiceId + "-"))
     }
 
-    private fun returnInvoiceInternal(invoiceId: String): Boolean {
+    fun remainingReturnQuantity(invoiceId: String, productId: String): Double {
+        val original = invoices.find { it.id == invoiceId } ?: return 0.0
+        val item = original.items.find { it.productId == productId } ?: return 0.0
+        val originalUnits = units(item.quantity) ?: return 0.0
+        val returned = linkedReturns(invoiceId).flatMap { it.items }.filter { it.productId == productId }
+            .fold(0L) { sum, line -> checkedAdd(sum, units(line.quantity) ?: error("Invalid return quantity")) }
+        return (originalUnits - returned).coerceAtLeast(0L) / 1000.0
+    }
+
+    fun isFullyReturned(invoiceId: String): Boolean {
+        val invoice = invoices.find { it.id == invoiceId } ?: return false
+        return invoice.items.isNotEmpty() && invoice.items.all { remainingReturnQuantity(invoiceId, it.productId) == 0.0 }
+    }
+
+    fun returnInvoice(invoiceId: String): Boolean = transact {
+        val original = invoices.find { it.id == invoiceId } ?: return@transact false
+        val remaining = original.items.associate { it.productId to remainingReturnQuantity(invoiceId, it.productId) }
+            .filterValues { it > 0.0 }
+        returnInvoiceInternal(invoiceId, remaining, "RET-" + invoiceId)
+    }
+
+    /** Partial returns use cumulative allocation so the last return absorbs rounding.
+     * A retry must carry the same request ID; invoice and ledger are saved together.
+     */
+    fun returnInvoicePart(requestId: String, invoiceId: String, quantities: Map<String, Double>): Boolean = transact {
+        if (requestId.isBlank() || requestId.length > 18 || requestId.any { it !in '0'..'9' }) return@transact false
+        returnInvoiceInternal(invoiceId, quantities, "RET-P-" + invoiceId + "-" + requestId)
+    }
+
+    private fun returnInvoiceInternal(invoiceId: String, quantities: Map<String, Double>, id: String): Boolean {
         val original = invoices.find { it.id == invoiceId } ?: return false
         if (original.type != Invoice.InvoiceType.SALE && original.type != Invoice.InvoiceType.PURCHASE) return false
-        if (original.status != Invoice.InvoiceStatus.COMPLETED || isFullyReturned(invoiceId)) return false
-        if (original.timestamp <= closedThrough) return false
+        if (original.status != Invoice.InvoiceStatus.COMPLETED || isFullyReturned(invoiceId) ||
+            invoices.any { it.id == id } || quantities.isEmpty() || original.timestamp <= closedThrough) return false
+        if (quantities.keys.any { key -> original.items.none { it.productId == key } }) return false
         val sale = original.type == Invoice.InvoiceType.SALE
         val journal = ledger.getJournalEntries()
         val originalEntryIndex = journal.indexOfFirst { it.id == "JE-" + invoiceId }
         if (originalEntryIndex < 0) return false
         val originalEntry = journal[originalEntryIndex]
-        val costEntry = journal.find { it.id == "JE-COGS-" + invoiceId }
-        val originalCost = costEntry?.lines?.filter { it.accountId == AccountingEngine.ACC_PURCHASES }
+        val originalCost = journal.find { it.id == "JE-COGS-" + invoiceId }?.lines
+            ?.filter { it.accountId == AccountingEngine.ACC_PURCHASES }
             ?.fold(0L) { sum, line -> checkedAdd(sum, line.debit) } ?: 0L
-        val debt = original.totalAmount - original.paidAmount
-        val contact = original.contactId?.let { id -> contacts.find { it.id == id } ?: return false }
-        if (contact != null && debt > 0L) {
+        val prior = linkedReturns(invoiceId)
+        val originalGross = validTotal(original.items) ?: return false
+        val priorGross = prior.flatMap { it.items }.fold(0L) { sum, item -> checkedAdd(sum, item.total) }
+        val priorNet = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.totalAmount) }
+        val priorPaid = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.paidAmount) }
+        val originalDebt = original.totalAmount - original.paidAmount
+        val contact = original.contactId?.let { cid -> contacts.find { it.id == cid } ?: return false }
+        // Settlement is not allocated to individual invoices yet. Refuse ambiguous credit returns.
+        if (originalDebt > 0L) {
+            if (contact == null) return false
             val laterIds = journal.drop(originalEntryIndex + 1).map { it.id }.toSet()
             if (vouchers.any { it.contactId == contact.id && "JE-VCH-" + it.id in laterIds }) return false
-            if (contact.balance < debt) return false
-        } else if (debt > 0L) return false
-        if (sale && original.paidAmount > 0L) {
-            val funds = FundsAccount.entries.singleOrNull { a ->
-                originalEntry.lines.any { it.accountId == a.accountId && it.debit == original.paidAmount }
-            } ?: return false
-            if (fundsBalance(funds) < original.paidAmount) return false
         }
         val changed = mutableMapOf<Int, Product>()
-        var restoredCost = 0L
+        val returnedItems = mutableListOf<InvoiceItem>()
+        var gross = 0L
+        var returnedCost = 0L
         for (item in original.items) {
+            val requested = quantities[item.productId] ?: continue
+            val quantity = units(requested) ?: return false
+            val full = units(item.quantity) ?: return false
+            val previous = prior.flatMap { it.items }.filter { it.productId == item.productId }
+            val already = previous.fold(0L) { sum, line -> checkedAdd(sum, units(line.quantity) ?: return false) }
+            if (quantity <= 0L || already > full || quantity > full - already) return false
+            val cumulative = already + quantity
+            val priorLineGross = previous.fold(0L) { sum, line -> checkedAdd(sum, line.total) }
+            val lineGross = (prorate(item.total, cumulative, full) ?: return false) - priorLineGross
+            val historical = if (!sale) item.total else item.postedCost
+                ?: if (original.items.size == 1) originalCost else return false
+            val priorCost = previous.fold(0L) { sum, line -> checkedAdd(sum, line.postedCost ?: return false) }
+            val cost = (prorate(historical, cumulative, full) ?: return false) - priorCost
+            if (lineGross < 0L || cost < 0L) return false
             val index = products.indexOfFirst { it.id == item.productId }
             if (index < 0 || changed.containsKey(index)) return false
             val product = products[index]
             val current = units(product.stockQuantity) ?: return false
-            val quantity = units(item.quantity) ?: return false
-            if (quantity <= 0L) return false
-            val cost = if (!sale) item.total else item.postedCost
-                ?: if (original.items.size == 1) originalCost else return false
-            if (cost < 0L) return false
             val nextQuantity: Long
             val nextValue: Long
             if (sale) {
                 nextQuantity = current + quantity
                 if (nextQuantity > 1_000_000_000_000L) return false
                 nextValue = checkedAdd(product.inventoryValue, cost)
-                restoredCost = checkedAdd(restoredCost, cost)
             } else {
-                if (quantity > current) return false
-                // Until purchase-price variance posting is implemented, do not
-                // reverse a purchase at a different current carrying cost.
-                if (prorate(product.inventoryValue, quantity, current) != cost) return false
+                if (quantity > current || prorate(product.inventoryValue, quantity, current) != cost) return false
                 nextQuantity = current - quantity
                 nextValue = product.inventoryValue - cost
             }
@@ -426,20 +458,48 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 else prorate(nextValue, 1000L, nextQuantity) ?: return false
             changed[index] = product.copy(stockQuantity = nextQuantity / 1000.0,
                 inventoryValue = nextValue, buyPrice = average)
+            returnedItems.add(item.copy(quantity = quantity / 1000.0, total = lineGross, postedCost = cost))
+            gross = checkedAdd(gross, lineGross)
+            returnedCost = checkedAdd(returnedCost, cost)
         }
-        if (sale && restoredCost != originalCost) return false
-        val id = "RET-" + invoiceId
+        if (returnedItems.isEmpty()) return false
+        val cumulativeGross = checkedAdd(priorGross, gross)
+        if (cumulativeGross > originalGross) return false
+        val cumulativeNet = prorate(original.totalAmount, cumulativeGross, originalGross) ?: return false
+        val net = cumulativeNet - priorNet
+        val paid = (prorate(original.paidAmount, cumulativeNet, original.totalAmount) ?: return false) - priorPaid
+        val debt = net - paid
+        if (net <= 0L || paid < 0L || debt < 0L || gross < net) return false
+        if (debt > 0L && (contact == null || contact.balance < debt)) return false
+        val funds = if (paid > 0L) FundsAccount.entries.singleOrNull { a ->
+            originalEntry.lines.any { it.accountId == a.accountId &&
+                (if (sale) it.debit else it.credit) == original.paidAmount }
+        } ?: return false else null
+        if (sale && funds != null && fundsBalance(funds) < paid) return false
+        if (sale && checkedAdd(prior.flatMap { it.items }.fold(0L) { sum, line -> checkedAdd(sum, line.postedCost ?: return false) }, returnedCost) > originalCost) return false
+        val lines = mutableListOf<JournalLine>()
+        if (sale) {
+            lines.add(JournalLine(AccountingEngine.ACC_SALES, "", net, 0L))
+            if (funds != null) lines.add(JournalLine(funds.accountId, "", 0L, paid))
+            if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "", 0L, debt))
+        } else {
+            lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "", 0L, net))
+            if (funds != null) lines.add(JournalLine(funds.accountId, "", paid, 0L))
+            if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "", debt, 0L))
+        }
+        if (!sale && returnedCost != net) return false
         val timestamp = nowMillis()
-        fun reverse(entry: JournalEntry, suffix: String) = JournalEntry(
-            "JE-" + id + suffix, timestamp, "مرتجع كامل للفاتورة " + invoiceId,
-            entry.lines.map { it.copy(debit = it.credit, credit = it.debit) })
-        val entries = listOf(reverse(originalEntry, "")) +
-            (if (sale && costEntry != null) listOf(reverse(costEntry, "-COGS")) else emptyList())
+        val description = "مرتجع الفاتورة " + invoiceId
+        val entries = mutableListOf(JournalEntry("JE-" + id, timestamp, description, lines))
+        if (sale && returnedCost > 0L) entries.add(JournalEntry("JE-" + id + "-COGS", timestamp, description,
+            listOf(JournalLine(AccountingEngine.ACC_INVENTORY, "", returnedCost, 0L),
+                JournalLine(AccountingEngine.ACC_PURCHASES, "", 0L, returnedCost))))
         if (!ledger.postEntries(entries)) return false
         changed.forEach { (index, product) -> productRows[index] = product }
         if (contact != null && debt > 0L) contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - debt)
         invoiceRows.add(original.copy(id = id, type = if (sale) Invoice.InvoiceType.SALE_RETURN
-            else Invoice.InvoiceType.PURCHASE_RETURN, timestamp = timestamp))
+            else Invoice.InvoiceType.PURCHASE_RETURN, items = returnedItems.toList(), totalAmount = net,
+            paidAmount = paid, discount = gross - net, timestamp = timestamp))
         return true
     }
 
