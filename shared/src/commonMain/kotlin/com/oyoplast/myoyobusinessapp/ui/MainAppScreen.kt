@@ -54,10 +54,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
             ) {
                 when (appMode) {
                     AppMode.NONE -> {
-                        ModeSelectionScreen(
-                            onSelectBusiness = { appMode = AppMode.BUSINESS; selectedTab = 0; showCash = false },
-                            onSelectPersonal = { appMode = AppMode.PERSONAL }
-                        )
+                        Column(Modifier.fillMaxSize()) {
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                ModeSelectionScreen(
+                                    onSelectBusiness = { appMode = AppMode.BUSINESS; selectedTab = 0; showCash = false },
+                                    onSelectPersonal = { appMode = AppMode.PERSONAL }
+                                )
+                            }
+                            OyoTools(repository, personalResult.getOrNull())
+                        }
                     }
                     AppMode.PERSONAL -> {
                         val personal = personalResult.getOrNull()
@@ -118,7 +123,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     .background(Color(0xFFF5F7FA))
                             ) {
                                 if (showBackup && repository.canPerform(BusinessAction.BACKUP)) {
-                                    BusinessBackupScreen(repository) { showBackup = false }
+                                    EncryptedBusinessBackup(repository) { showBackup = false }
                                 } else when (selectedTab) {
                                     0 -> if (showCash) CashStatementScreen(repository) { showCash = false }
                                         else DashboardScreen(repository) { showCash = true }

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>أويو | التواصل المالي</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f7fa;color:#1f2937;font:16px/1.7 system-ui;margin:0 auto;max-width:670px;padding:14px}
+header,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}h1,h2,h3{margin:4px 0;font-size:19px}
+article,section,details{background:white;border:1px solid #e1e8f4;border-radius:16px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+summary{font-weight:700;cursor:pointer}button,input,select,textarea{font:inherit;padding:10px;border-radius:11px;border:1px solid #cdd8ea}
+input,select,textarea{width:100%;margin:5px 0 9px;background:white;color:inherit}button{cursor:pointer;color:#144f9d;background:#edf5ff;border:none;margin:4px 0}
+button.primary,button[aria-pressed=true]{background:#126be2;color:white}button:disabled{opacity:.5}small{color:#54647a;display:block}
+strong{font-size:21px;color:#1168d7}img{width:100%;max-height:70vh;object-fit:contain}#msg{position:sticky;top:0;background:#fff3d5;z-index:1;padding:8px;border-radius:8px}#msg:empty,[hidden]{display:none!important}
+a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::backdrop{background:#10264785}
+</style>
+<header><h1 dir="ltr">OYO Connect</h1><a href="/">عودة إلى أويو</a></header>
+<div id="msg" role="status"></div>
+<section id="auth" hidden>
+<h2>الدخول برقم الهاتف</h2>
+<label>الهاتف مع مفتاح الدولة<input id="phone" dir="ltr" type="tel" placeholder="+967…"></label>
+<button id="start">إرسال رمز التحقق</button>
+<label>الاسم عند التسجيل<input id="name" maxlength="70"></label>
+<select id="kind" aria-label="نوع الحساب"><option value="personal">فرد</option><option value="shop">نشاط تجاري</option><option value="supplier">مورد</option></select>
+<label>رمز التحقق<input id="code" inputmode="numeric" autocomplete="one-time-code"></label>
+<button class="primary" id="verify">دخول أو إنشاء حساب</button></section>
+<main hidden id="home">
+<header><b id="identity"></b><button id="logout">خروج</button></header>
+<small>يوثّق أويو الاتفاق بين الطرفين. لا يحوّل أموالًا. كشف التبادل مستقل عن دفاترك المحلية.</small>
+<details id="compose"><summary>＋ إرسال سند أو فاتورة</summary>
+<label>هاتف الطرف الآخر<input id="target" dir="ltr" type="tel"></label><button id="lookup">بحث بالرقم</button>
+<b id="peer"></b>
+<select id="type" aria-label="المستند"><option value="pay">سند صرف</option><option value="receive">سند قبض</option><option value="sale">فاتورة بيع آجل</option><option value="buy">فاتورة شراء آجل</option></select>
+<label>المبلغ بالريال اليمني<input id="amount" inputmode="numeric"></label>
+<div id="payment">
+<select id="method" aria-label="طريقة الدفع"><option value="jaib">جيب</option><option value="bank">بنك</option><option value="remittance">حوالة</option><option value="cash">نقدًا</option></select>
+<label id="refbox">مرجع التحويل<input id="reference" dir="ltr" maxlength="60"></label>
+<label>إرفاق إشعار يراه الطرف الآخر<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+<button id="scan">رفع الصورة لخادم أويو لقراءة الأرقام</button>
+<small id="suggest"></small>
+</div>
+<label hidden id="lines">كل صنف في سطر بالصيغة التالية، الاسم | الكمية | سعر الوحدة<textarea id="items" placeholder="أكياس | 2 | 3000"></textarea></label>
+<label>البيان<input id="note" maxlength="300"></label>
+<button class="primary" id="send">حفظ وإرسال</button> <button id="reset">إلغاء</button>
+</details>
+<details><summary>نسخ مشفرة بين أجهزتي</summary>
+<small>صدّر ملفًا مشفرًا من أويو واختر القسم الصحيح. نزّل النسخة السابقة قبل استبدالها. الاستعادة من داخل القسم في حساب فارغ.</small>
+<select id="scope" aria-label="قسم النسخة"><option value="business">التجاري</option><option value="personal">الشخصي</option></select>
+<input id="backup" type="file" accept=".oyobak">
+<button id="download">تنزيل آخر نسخة</button> <button id="upload">رفع الملف المشفر</button>
+</details>
+<div id="queue"></div>
+<nav id="tabs"></nav>
+<input type="search" id="search" placeholder="بحث بالاسم أو الرقم أو المرجع أو المبلغ">
+<div id="list"></div>
+</main>
+<dialog id="review"><h2 id="title"></h2><div id="summary"></div>
+<label>أدخل المبلغ الذي تحققت منه<input id="actual" inputmode="numeric"></label>
+<label id="actualBox">مرجع التحويل في حسابك<input id="actualRef" dir="ltr"></label>
+<label><input style="width:auto" type="checkbox" id="confirm"> راجعت بيانات العملية وتحققت من الدفع أو من تفاصيل الفاتورة وأوافق على تسجيلها</label>
+<button class="primary" id="approve">تأكيد واعتماد</button> <button id="cancel">إلغاء</button>
+</dialog>
+<script src="/connect/connect.js"></script></html>

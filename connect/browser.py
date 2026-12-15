@@ -1,0 +1,54 @@
+"""Mobile viewport integration test. Optional local receipt never leaves loopback."""
+from playwright.sync_api import sync_playwright, expect
+import tempfile,os,subprocess,time,sys
+from pathlib import Path
+from urllib.request import urlopen
+url='http://127.0.0.1:18789/connect/'
+with tempfile.TemporaryDirectory() as root,sync_playwright() as pw:
+    code=Path(root)/'otp'
+    proc=subprocess.Popen(['node',str(Path(__file__).with_name('fixture.mjs'))],env={**os.environ,'OYO_TEST_CODE':str(code)})
+    try:
+        for _ in range(50):
+            try:
+                urlopen(url).close()
+                break
+            except OSError:time.sleep(.1)
+        browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
+        def login(i):
+            page=browser.new_page(viewport={'width':390,'height':840},is_mobile=True)
+            page.set_default_timeout(7000)
+            page.on('dialog',lambda d:d.accept())
+            page.on('pageerror',lambda e:print('Browser error',e))
+            page.goto(url)
+            page.fill('#phone','+96770000000'+str(i))
+            page.click('#start')
+            expect(page.locator('#msg')).to_contain_text('خمس')
+            page.fill('#name','عميل'+str(i));page.fill('#code',code.read_text())
+            page.click('#verify');page.wait_for_selector('#identity')
+            return page
+        a=login(1);b=login(2)
+        a.click('#compose summary');a.fill('#target','+967700000002');a.click('#lookup')
+        expect(a.locator('#peer')).to_contain_text('عميل2')
+        ref='10000000000001'
+        if len(sys.argv)>1:
+            a.set_input_files('#file',sys.argv[1]);a.click('#scan')
+            a.wait_for_selector('#suggest:not(:empty)',timeout=25000)
+            print('OCR amount',a.input_value('#amount'),'reference length',len(a.input_value('#reference')))
+            ref=a.input_value('#reference') or ref
+        a.fill('#reference',ref);a.fill('#amount','6000')
+        a.context.set_offline(True);a.click('#send')
+        a.wait_for_selector('#queue article')
+        a.context.set_offline(False)
+        b.wait_for_selector('#list article')
+        b.get_by_text('مراجعة واعتماد').click()
+        b.fill('#actual','6000');b.fill('#actualRef',ref);b.check('#confirm');b.click('#approve')
+        expect(a.locator('#list')).to_contain_text('معتمد')
+        if len(sys.argv)>1:
+            b.get_by_text('عرض الإثبات').first.click()
+            b.wait_for_selector('article img[src]')
+        a.reload();a.get_by_text('المعتمدة',exact=False).first.click()
+        expect(a.locator('#list')).to_contain_text('6,000')
+        print('PASS mobile contexts, offline queue, reconnect, notification, approval and reload')
+        browser.close()
+    finally:
+        proc.terminate();proc.wait()

@@ -59,10 +59,10 @@ class FinancialIntegrityTest {
 
     private fun source(): BusinessSnapshot {
         val repo = BusinessRepository()
-        assertTrue(repo.addProduct(Product("p", "صنف", "123", 60000, 100000, 1.0, "عام", "قطعة")))
+        assertTrue(repo.addProduct(Product("p", "صنف", "123", 6_000_000, 10_000_000, 1.0, "عام", "قطعة")))
         assertTrue(repo.addContact(Contact("c", "محمد", "", Contact.ContactType.CUSTOMER, 0)))
-        assertTrue(repo.processSale("c", "محمد", listOf(InvoiceItem("p", "صنف", 1.0, 100000, 100000)), 0, 0))
-        assertTrue(repo.addVoucher(Voucher("v", Voucher.VoucherType.RECEIPT, "c", "محمد", 25000, 0, ""), BusinessRepository.FundsAccount.WALLET))
+        assertTrue(repo.processSale("c", "محمد", listOf(InvoiceItem("p", "صنف", 1.0, 10_000_000, 10_000_000)), 0, 0))
+        assertTrue(repo.addVoucher(Voucher("v", Voucher.VoucherType.RECEIPT, "c", "محمد", 2_500_000, 0, ""), BusinessRepository.FundsAccount.WALLET))
         return BusinessSnapshotCodec.decode(repo.exportBusinessBackup())
     }
 
@@ -71,7 +71,7 @@ class FinancialIntegrityTest {
         val v = state.vouchers.single()
         val store = Store()
         val repo = BusinessRepository(store)
-        for (bad in listOf(v.copy(amount = 25001), v.copy(timestamp = 0), v.copy(contactId = "missing"),
+        for (bad in listOf(v.copy(amount = 2_500_100), v.copy(timestamp = 0), v.copy(contactId = "missing"),
             v.copy(type = Voucher.VoucherType.PAYMENT), v.copy(id = "other"))) {
             assertFalse(repo.restoreBusinessBackupIntoEmpty(BusinessSnapshotCodec.encode(state.copy(vouchers = listOf(bad)))))
             assertNull(store.data)
@@ -91,19 +91,19 @@ class FinancialIntegrityTest {
         repo.selectDemoRole(DemoRole.OWNER)
         assertTrue(repo.restoreBusinessBackupIntoEmpty(payload))
         val copy = BusinessRepository(store)
-        assertEquals(75000L, copy.contacts.single().balance)
-        assertEquals(25000L, copy.fundsBalance(BusinessRepository.FundsAccount.WALLET))
-        assertEquals(40000L, copy.accountingEngine.financialReport().netProfit)
+        assertEquals(7_500_000L, copy.contacts.single().balance)
+        assertEquals(2_500_000L, copy.fundsBalance(BusinessRepository.FundsAccount.WALLET))
+        assertEquals(4_000_000L, copy.accountingEngine.financialReport().netProfit)
         assertTrue(copy.auditBusiness().none { it.severity == AuditSeverity.ERROR })
     }
 
     @Test fun supplierPaymentSurvivesRestoreAndStaleWriterCannotDuplicateIt() {
         val repo = BusinessRepository()
-        assertTrue(repo.postCash("1", BusinessRepository.CashKind.CAPITAL_DEPOSIT, 100000, "رأس المال"))
-        assertTrue(repo.addProduct(Product("p", "صنف", "123", 100000, 120000, 0.0, "عام", "قطعة")))
+        assertTrue(repo.postCash("1", BusinessRepository.CashKind.CAPITAL_DEPOSIT, 10_000_000, "رأس المال"))
+        assertTrue(repo.addProduct(Product("p", "صنف", "123", 10_000_000, 12_000_000, 0.0, "عام", "قطعة")))
         assertTrue(repo.addContact(Contact("s", "مورد", "", Contact.ContactType.SUPPLIER, 0)))
-        assertTrue(repo.processPurchase("s", "مورد", listOf(InvoiceItem("p", "صنف", 1.0, 100000, 100000)), 0))
-        val payment = Voucher("pay", Voucher.VoucherType.PAYMENT, "s", "مورد", 25000, 0, "")
+        assertTrue(repo.processPurchase("s", "مورد", listOf(InvoiceItem("p", "صنف", 1.0, 10_000_000, 10_000_000)), 0))
+        val payment = Voucher("pay", Voucher.VoucherType.PAYMENT, "s", "مورد", 2_500_000, 0, "")
         assertTrue(repo.addVoucher(payment))
         val store = Store()
         val stale = BusinessRepository(store)
@@ -111,8 +111,8 @@ class FinancialIntegrityTest {
         assertFalse(stale.restoreBusinessBackupIntoEmpty(repo.exportBusinessBackup()))
         val restored = BusinessRepository(store)
         assertFalse(restored.addVoucher(payment))
-        assertEquals(75000L, restored.contacts.single().balance)
-        assertEquals(75000L, restored.fundsBalance(BusinessRepository.FundsAccount.CASH))
+        assertEquals(7_500_000L, restored.contacts.single().balance)
+        assertEquals(7_500_000L, restored.fundsBalance(BusinessRepository.FundsAccount.CASH))
         assertEquals(0L, restored.accountingEngine.financialReport().netProfit)
     }
 }

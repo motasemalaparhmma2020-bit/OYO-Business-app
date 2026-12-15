@@ -28,6 +28,7 @@ android {
     }
 
     defaultConfig {
+        manifestPlaceholders["oyoConnectOrigin"] = providers.gradleProperty("oyoConnectOrigin").orElse("disabled").get()
         applicationId = "com.oyoplast.myoyobusinessapp"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()

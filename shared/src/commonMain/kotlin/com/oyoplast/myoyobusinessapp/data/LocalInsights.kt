@@ -1,0 +1,65 @@
+package com.oyoplast.myoyobusinessapp.data
+
+import com.oyoplast.myoyobusinessapp.engine.financialReport
+import com.oyoplast.myoyobusinessapp.engine.periodIncome
+import com.oyoplast.myoyobusinessapp.model.Contact
+import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
+import kotlin.time.Clock
+
+/** Deterministic answers only. No network calls, tool execution or mutations. */
+object LocalInsights {
+    private fun normalize(s: String) = s.trim().lowercase().map {
+        when (it) {
+            'أ','إ','آ' -> 'ا'
+            in '٠'..'٩' -> '0' + (it - '٠')
+            else -> it
+        }
+    }.joinToString("")
+
+    fun personal(repo: PersonalRepository, query: String): String {
+        val q = normalize(query)
+        val month = repo.month
+        val income = repo.monthAmount(month, PersonalKind.INCOME)
+        val expense = repo.monthAmount(month, PersonalKind.EXPENSE)
+        return when {
+            q.isEmpty() -> "اسأل عن الدخل والمصروفات والادخار أو ابحث باسم الدائن"
+            "ادخار" in q || "هدف" in q -> repo.goals.joinToString("\n") {
+                it.name + " • " + repo.walletBalance(it.walletId) + " من " + it.target + " ر.ي"
+            }.ifEmpty { "لم تسجل أهدافًا بعد" }
+            "دخل" in q || "مصروف" in q || "ميزاني" in q ->
+                "شهر $month • الدخل $income ر.ي • المصروف $expense ر.ي • الصافي ${income-expense} ر.ي"
+            "رصيد" in q -> "إجمالي المحافظ بما فيها الادخار ${repo.totals.cash} ر.ي"
+            else -> repo.debts.filter { "ديون" in q || q in normalize(it.name) || q in it.phone }
+                .take(20).joinToString("\n") { it.name + (if (it.owed) " • عليّ " else " • لي ") + repo.debtBalance(it.id) + " ر.ي" }
+                .ifEmpty { "لم أجد دينًا مطابقًا" }
+        }
+    }
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    fun business(repo: BusinessRepository, query: String, now: Long = Clock.System.now().toEpochMilliseconds()): String {
+        if (repo.demoRole != DemoRole.OWNER) return "متاح للمالك في الوضع المحلي"
+        val q = normalize(query)
+        return when {
+            q.isEmpty() -> "اسأل عن الربح أو الصندوق أو ابحث باسم العميل أو رقمه أو الصنف"
+            "اليوم" in q && ("ربح" in q || "ايراد" in q || "ارباح" in q) -> {
+                val start = now - (now + 10800000L) % 86400000L
+                val r = repo.accountingEngine.periodIncome(start, now)
+                "إيراد اليوم بتوقيت اليمن ${r.revenue.toFormattedMoney()} • الصافي ${r.netProfit.toFormattedMoney()}"
+            }
+            "ربح" in q || "ارباح" in q || "خسار" in q -> {
+                val r = repo.accountingEngine.financialReport()
+                "منذ آخر إقفال • الإيرادات ${r.revenue.toFormattedMoney()} • الصافي ${r.netProfit.toFormattedMoney()}"
+            }
+            "صندوق" in q -> "النقدية " + repo.cashBalance.toFormattedMoney()
+            else -> {
+                val people = repo.contacts.filter { q in normalize(it.name) || q in it.phone }.take(20).map {
+                    it.name + (if (it.type == Contact.ContactType.CUSTOMER) " • لنا " else " • علينا ") + it.balance.toFormattedMoney()
+                }
+                val stock = repo.products.filter { q in normalize(it.name) || it.barcode == q }.take(20).map {
+                    it.name + " • " + it.stockQuantity + " " + it.unit
+                }
+                (people + stock).joinToString("\n").ifEmpty { "لم أجد طرفًا أو صنفًا مطابقًا" }
+            }
+        }
+    }
+}

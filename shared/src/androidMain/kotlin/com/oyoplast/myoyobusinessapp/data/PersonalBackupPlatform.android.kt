@@ -87,7 +87,7 @@ actual suspend fun decryptPersonalBackup(payload: String, password: String): Str
         override fun save(encrypted:String,completed:(Boolean)->Unit) {
             if(pending!=null){completed(false);return}
             pending=encrypted to completed
-            try{saveLauncher.launch("OYO-Personal.oyobak")}catch(_:Exception){pending=null;completed(false)}
+            try{saveLauncher.launch("OYO-Encrypted.oyobak")}catch(_:Exception){pending=null;completed(false)}
         }
         override fun pick(completed:(String?)->Unit) {
             if(reader!=null){completed(null);return}

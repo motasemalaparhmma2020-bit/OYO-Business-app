@@ -40,7 +40,7 @@
       try {
         if(!payload.startsWith(VERSION+":")||payload.length>2*LIMIT+128) throw Error("Invalid encrypted backup");
         const url=URL.createObjectURL(new Blob([payload],{type:"application/octet-stream"}));
-        const a=document.createElement("a");a.href=url;a.download="OYO-Personal.oyobak";
+        const a=document.createElement("a");a.href=url;a.download="OYO-Encrypted.oyobak";
         document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
         callback(true); // Download requested, not proof of file persistence.
       } catch (_) { callback(false); }
