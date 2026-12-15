@@ -69,7 +69,7 @@ function bind(button,fn){
     try{await fn()}catch(e){msg(e.message||'تعذرت العملية')}finally{button.disabled=false}
   }
 }
-const on=(id,fn)=>bind($(id),fn)
+function on(id,fn){bind($(id),fn)}
 function button(parent,label,fn){const btn=add(parent,'button',label);bind(btn,fn);return btn}
 async function api(op,data={}){
   const response=await fetch('/connect/api',{method:'POST',headers:{'Content-Type':'application/json'},
