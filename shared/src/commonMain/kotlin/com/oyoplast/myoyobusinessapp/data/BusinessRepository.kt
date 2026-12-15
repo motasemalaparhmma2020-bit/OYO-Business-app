@@ -142,6 +142,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return try {
             val state = BusinessSnapshotCodec.decode(payload)
             staged.install(state)
+            validateBackupVouchers(state)
+            require(staged.auditBusiness().none { it.severity == AuditSeverity.ERROR })
             val encoded = BusinessSnapshotCodec.encode(state)
             if (!store.compareAndSet(persisted, encoded)) return false
             persisted = encoded
@@ -149,6 +151,29 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             true
         } catch (_: Exception) {
             false
+        }
+    }
+
+    // Reconcile imported documents before writing. Older on-device databases remain readable.
+    private fun validateBackupVouchers(state: BusinessSnapshot) {
+        val entries = state.journal.filter { it.id.startsWith("JE-VCH-") }.associateBy { it.id }
+        require(entries.size == state.vouchers.size)
+        val contacts = state.contacts.associateBy { it.id }
+        val funds = FundsAccount.entries.map { it.accountId }.toSet()
+        for (voucher in state.vouchers) {
+            require(voucher.id.isNotBlank() && voucher.amount > 0L)
+            val entry = entries.getValue("JE-VCH-" + voucher.id)
+            require(entry.timestamp == voucher.timestamp && entry.lines.size == 2)
+            val receipt = voucher.type == Voucher.VoucherType.RECEIPT
+            val party = contacts.getValue(requireNotNull(voucher.contactId))
+            require(party.type == if (receipt) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER)
+            val debit = entry.lines.single { it.debit == voucher.amount && it.credit == 0L }
+            val credit = entry.lines.single { it.credit == voucher.amount && it.debit == 0L }
+            if (receipt) {
+                require(debit.accountId in funds && credit.accountId == AccountingEngine.ACC_CUSTOMERS)
+            } else {
+                require(debit.accountId == AccountingEngine.ACC_SUPPLIERS && credit.accountId in funds)
+            }
         }
     }
 

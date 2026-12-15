@@ -45,10 +45,11 @@ private data class PersonalBalances(val totals: PersonalTotals, val wallets: Map
 fun personalDate(timestamp: Long): String = Instant.fromEpochMilliseconds(checkedAdd(timestamp, 10800000L))
     .toString().substringBefore('T')
 
-private fun validMonth(value: String): Boolean = value.length == 7 && value[4] == '-' &&
+private fun validMonth(value: String): Boolean = value.length == 7 &&
+    value.take(4).all { it in '0'..'9' } && value.takeLast(2).all { it in '0'..'9' } && value[4] == '-' &&
     (value.take(4).toIntOrNull() ?: 0) in 1900..9999 && (value.takeLast(2).toIntOrNull() ?: 0) in 1..12
 private fun validDate(value: String): Boolean {
-    if (value.length != 10 || value[7] != '-' || !validMonth(value.take(7))) return false
+    if (value.length != 10 || value.takeLast(2).any { it !in '0'..'9' } || value[7] != '-' || !validMonth(value.take(7))) return false
     val y = value.take(4).toInt()
     val m = value.substring(5,7).toInt()
     val days = when(m) { 2 -> if (y%4 == 0 && (y%100 != 0 || y%400 == 0)) 29 else 28
@@ -231,7 +232,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
             s.budgets.all{validMonth(it.month)&&it.category.isNotBlank()&&it.category.length<=80&&it.limit>0})
         require(s.goals.map{it.id}.distinct().size==s.goals.size && s.goals.map{it.walletId}.distinct().size==s.goals.size &&
             s.goals.all{validId(it.id)&&it.name.isNotBlank()&&it.name.length<=100&&it.target>0&&
-                it.walletId!="MAIN"&&s.wallets.any{w->w.id==it.walletId}})
+                it.walletId=="GOAL-"+it.id&&s.wallets.any{w->w.id==it.walletId}})
         require(s.profile.name.length<=120&&s.profile.phone.length<=40)
         val wallets=s.wallets.associate{it.id to 0L}.toMutableMap()
         val debts=(s.debts.map{it.id} + listOf("LEGACY-OWED","LEGACY-RECEIVABLE")).associateWith{0L}.toMutableMap()
