@@ -8,7 +8,58 @@ const money=n=>n.toLocaleString('en-US')+' ر.ي'
 const time=n=>new Date(n).toLocaleString('ar-YE')
 const digits=s=>s.replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
 const ref=id=>digits(val(id)).toUpperCase().replace(/\s/g,'')
-let user,peer,previous='',rows=[],tab=0,review,stream,key,flushing=false,scanResult,seq=0
+let user,peer,previous='',rows=[],review,stream,key,flushing=false,scanResult,seq=0,loaded=false
+const titles={home:'مركز التواصل المالي',lookup:'البحث عن مستخدم',incoming:'السندات الواردة',outgoing:'السندات الصادرة',pending:'العمليات المعلقة',account:'الحساب المشترك',backup:'النسخ الاحتياطي'}
+const route=()=>Object.hasOwn(titles,location.hash.slice(1))?location.hash.slice(1):'home'
+function go(page){
+  if(!Object.hasOwn(titles,page))return
+  if(route()===page){render();return}
+  location.hash=page
+}
+function showRoute(){
+  if(!user)return
+  const page=route(),lists=['incoming','outgoing','pending'].includes(page)
+  for(const el of document.querySelectorAll('[data-screen]'))el.hidden=el.dataset.screen!==page
+  $('screen-lists').hidden=!lists
+  $('queue').hidden=page!=='pending'
+  $('screen-title').textContent=titles[page]
+  for(const btn of document.querySelectorAll('#screen-nav [data-go]'))btn.setAttribute('aria-pressed',String(btn.dataset.go===page))
+}
+function showPeer(){
+  $('choose-peer').hidden=!peer
+  $('peer').textContent=peer?peer.name+' · '+({personal:'فرد',shop:'محل تجاري',supplier:'مورد'}[peer.kind]||'حساب أويو')+' · هاتف موثق':''
+}
+function selectPeer(d){
+  reset();peer={id:d.author===user.id?d.peer:d.author,name:d.name}
+  $('target').value=d.phone;showPeer();$('compose').open=true;go('lookup')
+}
+function renderAccounts(){
+  const list=$('account-list');list.replaceChildren()
+  const groups=new Map()
+  for(const d of rows){
+    const id=d.author===user.id?d.peer:d.author
+    if(!groups.has(id))groups.set(id,[])
+    groups.get(id).push(d)
+  }
+  const term=digits(val('account-search'))
+  for(const group of groups.values()){
+    const d=group[0]
+    if(![d.name,d.phone].join(' ').includes(term))continue
+    const card=add(list,'article','');card.className='account-card'
+    add(card,'h3',d.name);add(card,'small',d.phone)
+    add(card,'div','معتمدة: '+group.filter(x=>x.status==='accepted').length+' · غير معتمدة: '+group.filter(x=>x.status!=='accepted'&&x.status!=='cancelled').length)
+    button(card,'عرض كشف الحساب المشترك',()=>statement(card,d)).className='primary'
+    button(card,'السندات الواردة لهذا الطرف',()=>{$('search').value=d.phone;$('status-filter').value='';go('incoming')})
+    button(card,'السندات الصادرة لهذا الطرف',()=>{$('search').value=d.phone;$('status-filter').value='';go('outgoing')})
+    button(card,'إرسال سند أو فاتورة',()=>selectPeer(d))
+  }
+  if(!list.children.length)add(list,'p',loaded?'لا توجد أطراف مطابقة بعد':'جارٍ تحميل الحسابات')
+}
+document.querySelectorAll('[data-go]').forEach(btn=>bind(btn,()=>go(btn.dataset.go)))
+on('new-doc',()=>{reset();go('lookup');$('target').focus()})
+on('choose-peer',()=>{$('compose').open=true;$('compose').scrollIntoView({block:'start'})})
+window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)})
+
 function add(parent,tag,text){
   const e=document.createElement(tag);e.textContent=text;parent.append(e);return e
 }
@@ -138,16 +189,23 @@ async function history(el,d){
 function render(){
   const list=$('list');list.replaceChildren()
   const incoming=d=>d.peer===user.id
-  const filters=[incoming,d=>!incoming(d),d=>!['accepted','cancelled'].includes(d.status),d=>d.status==='accepted']
-  $('tabs').replaceChildren()
-  ;['الوارد','الصادر','المعلقة','المعتمدة'].forEach((s,i)=>{
-    const btn=button($('tabs'),s+' '+rows.filter(filters[i]).length,()=>{tab=i;render()})
-    btn.setAttribute('aria-pressed',String(i===tab))
-  })
-  for(const d of rows.filter(filters[tab])){
+  const pending=d=>!['accepted','cancelled'].includes(d.status)
+  showRoute()
+  $('count-in').textContent=loaded?rows.filter(d=>incoming(d)&&d.status==='pending').length:'—'
+  $('count-pending').textContent=loaded?rows.filter(pending).length:'—'
+  $('count-ok').textContent=loaded?rows.filter(d=>d.status==='accepted').length:'—'
+  const page=route()
+  if(page==='account'){renderAccounts();return}
+  if(!['incoming','outgoing','pending'].includes(page))return
+  const filter=page==='incoming'?incoming:page==='outgoing'?d=>!incoming(d):pending
+  const from=val('list-from'),to=val('list-to'),status=val('status-filter')
+  if(from&&to&&from>to){add(list,'p','تاريخ البداية بعد النهاية');return}
+  for(const d of rows.filter(filter)){
+    const day=new Date(d.created+10800000).toISOString().slice(0,10)
+    if(status&&d.status!==status||from&&day<from||to&&day>to)continue
     const b=d.body
     if(![d.name,d.phone,b.reference,b.amount,b.note,d.id].join(' ').includes(digits(val('search'))))continue
-    const a=add(list,'article','')
+    const a=add(list,'article','');a.dataset.status=d.status
     add(a,'h3',labels[incoming(d)?inverse[b.kind]:b.kind]+' · '+d.name+' · '+labels[d.status])
     add(a,'small',d.phone)
     describe(a,d)
@@ -172,10 +230,10 @@ function render(){
     }else if(!incoming(d)&&!['accepted','pending','cancelled'].includes(d.status)&&!rows.some(r=>r.body.previous===d.id)){
       button(a,'تصحيح وإعادة الإرسال',()=>{
         reset();previous=d.id;peer={id:d.peer,name:d.name};$('target').value=d.phone;$('target').disabled=true
-        $('peer').textContent=d.name;$('type').value=b.kind;$('amount').value=b.amount
+        showPeer();$('type').value=b.kind;$('amount').value=b.amount
         $('method').value=b.method==='credit'?'jaib':b.method;$('reference').value=b.reference;$('note').value=b.note
         $('items').value=b.items.map(i=>[i.name,i.qty,i.price].join('|')).join('\n')
-        mode();$('compose').open=true;$('compose').scrollIntoView();msg('أعد إرفاق الإثبات للنسخة المصححة')
+        mode();go('lookup');$('compose').open=true;msg('أعد إرفاق الإثبات للنسخة المصححة')
       })
     }
     if(d.status==='accepted')button(a,'ترحيل إلى دفتري',async()=>{
@@ -193,20 +251,20 @@ function render(){
     button(a,'كشف مشترك',()=>statement(a,d))
     button(a,'سجل المراجعات',()=>history(a,d))
   }
-  if(!list.children.length)add(list,'small','لا توجد عمليات مطابقة')
+  if(!list.children.length)add(list,'small',loaded?'لا توجد عمليات مطابقة':'جارٍ تحميل السندات')
 }
 async function refresh(){
   const n=++seq
   const data=await api('list')
   if(n!==seq)return
-  rows=data;render()
+  rows=data;loaded=true;render()
 }
 async function enter(){
   user=await api('me')
   key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(user.key),c=>c.charCodeAt(0)),'AES-GCM',false,['encrypt','decrypt'])
   delete user.key
   $('identity').textContent=user.name+' · '+user.phone
-  $('home').hidden=false;$('auth').hidden=true
+  $('home').hidden=false;$('auth').hidden=true;render()
   stream=new EventSource('/connect/events')
   stream.addEventListener('expired',()=>{stream.close();location.reload()})
   stream.onmessage=()=>refresh().catch(()=>msg('تعذر تحديث الوارد'))
@@ -220,10 +278,11 @@ on('verify',async()=>{
 })
 on('logout',async()=>{await api('logout');stream.close();location.reload()})
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
-$('target').oninput=()=>{peer=null;$('peer').textContent=''}
+$('target').oninput=()=>{peer=null;showPeer()}
 on('lookup',async()=>{
-  const phone=digits(val('target')),result=await api('lookup',{phone})
-  if(phone===digits(val('target'))){peer=result;$('peer').textContent=result.name+' · '+phone}
+  const phone=digits(val('target'));peer=null;showPeer()
+  const result=await api('lookup',{phone})
+  if(phone===digits(val('target'))){peer=result;showPeer()}
 })
 function mode(){
   const invoice=['sale','buy'].includes(val('type'))
@@ -231,10 +290,12 @@ function mode(){
 }
 $('type').onchange=$('method').onchange=mode
 $('search').oninput=render
+$('account-search').oninput=renderAccounts
+$('list-from').onchange=$('list-to').onchange=$('status-filter').onchange=render
 function reset(){
   previous='';peer=null;scanResult=null;$('target').disabled=false
   for(const id of ['amount','target','note','file','reference','items'])$(id).value=''
-  $('peer').textContent=$('suggest').textContent='';$('compose').open=false
+  showPeer();$('suggest').textContent='';$('compose').open=false
 }
 on('reset',reset)
 async function picture(crop=false){
@@ -282,7 +343,7 @@ on('send',async()=>{
   if(!confirm('إرسال '+labels[kind]+' إلى '+peer.name+' بقيمة '+money(amount)+'؟'))return
   const data={id:crypto.randomUUID(),peer:peer.id,kind,amount,method,reference,items,note:val('note'),previous}
   data.proof=invoice?'':await picture()
-  await enqueue(data);reset();tab=1;await flush();if(navigator.onLine)await refresh()
+  await enqueue(data);reset();go('pending');await flush();if(navigator.onLine)await refresh()
 })
 on('cancel',()=>$('review').close())
 on('approve',async()=>{

@@ -27,8 +27,12 @@ with tempfile.TemporaryDirectory() as root,sync_playwright() as pw:
             page.click('#verify');page.wait_for_selector('#identity')
             return page
         a=login(1);b=login(2)
-        a.click('#compose summary');a.fill('#target','+967700000002');a.click('#lookup')
+        a.locator('#screen-home [data-go="lookup"]').click()
+        expect(a.locator('#screen-title')).to_have_text('البحث عن مستخدم')
+        a.fill('#target','+967700000002');a.click('#lookup')
         expect(a.locator('#peer')).to_contain_text('عميل2')
+        a.click('#choose-peer')
+        b.locator('#screen-nav [data-go="incoming"]').click()
         ref='10000000000001'
         if len(sys.argv)>1:
             a.set_input_files('#file',sys.argv[1]);a.click('#scan')
@@ -42,6 +46,7 @@ with tempfile.TemporaryDirectory() as root,sync_playwright() as pw:
         b.wait_for_selector('#list article')
         b.get_by_text('مراجعة واعتماد').click()
         b.fill('#actual','6000');b.fill('#actualRef',ref);b.check('#confirm');b.click('#approve')
+        a.locator('#screen-nav [data-go="outgoing"]').click()
         expect(a.locator('#list')).to_contain_text('معتمد')
         if len(sys.argv)>1:
             b.get_by_text('عرض الإثبات').first.click()
@@ -51,8 +56,12 @@ with tempfile.TemporaryDirectory() as root,sync_playwright() as pw:
         assert len(token)==32
         record=b.evaluate('''async token => (await fetch('/connect/redeem',{method:'POST',headers:{'Content-Type':'text/plain'},body:token})).text()''',token)
         assert record.split('\t')[7:10]==['receive','6000','YER']
-        a.reload();a.get_by_text('المعتمدة',exact=False).first.click()
-        expect(a.locator('#list')).to_contain_text('6,000')
+        a.reload();a.locator('#screen-nav [data-go="account"]').click()
+        expect(a.locator('#screen-title')).to_have_text('الحساب المشترك')
+        a.get_by_text('عرض كشف الحساب المشترك').click()
+        expect(a.locator('#account-list')).to_contain_text('6,000')
+        a.locator('#screen-nav [data-go="home"]').click()
+        expect(a.locator('#count-ok')).to_have_text('1')
         print('PASS mobile contexts, offline queue, reconnect, notification, approval and reload')
         browser.close()
     finally:

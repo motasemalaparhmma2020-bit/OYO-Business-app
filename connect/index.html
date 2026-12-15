@@ -10,8 +10,16 @@ input,select,textarea{width:100%;margin:5px 0 9px;background:white;color:inherit
 button.primary,button[aria-pressed=true]{background:#126be2;color:white}button:disabled{opacity:.5}small{color:#54647a;display:block}
 strong{font-size:21px;color:#1168d7}img{width:100%;max-height:70vh;object-fit:contain}#msg{position:sticky;top:0;background:#fff3d5;z-index:1;padding:8px;border-radius:8px}#msg:empty,[hidden]{display:none!important}
 a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::backdrop{background:#10264785}
+
+:root{--blue:#1677ff;--ink:#1f2937;--line:#e2e8f0}body{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;padding:12px 14px 90px}
+.brand{color:var(--blue);font-weight:800;letter-spacing:-.5px}.hero{background:#1677ff;color:white;border:0;padding:20px}.hero h2{font-size:23px}.hero small{color:#fff}
+#metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}#metrics button{display:grid;gap:3px;text-align:center;padding:12px 5px;background:white;border:1px solid var(--line);color:var(--ink)}#metrics b{font-size:23px;color:var(--blue)}#metrics button:nth-child(2) b{color:#b45309}#metrics button:nth-child(3) b{color:#15803d}
+.menu{display:grid;gap:9px}.menu button{display:flex;align-items:center;text-align:right;gap:12px;width:100%;background:white;color:var(--ink);padding:14px;border:1px solid var(--line);border-radius:14px}.menu .icon{background:#e6f4ff;color:var(--blue);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;font-size:23px;flex:none}.menu .copy{flex:1}.menu .copy b{display:block}.menu .chevron{color:#64748b;font-size:25px}
+#screen-title{font-size:23px;margin:18px 0 4px}#screen-nav{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border:1px solid var(--line);padding:6px;gap:4px;border-radius:14px;z-index:2}#screen-nav button{font-size:13px;margin:0;padding:10px 2px}
+#status-filter{max-width:100%}.filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#list article{border-inline-start:4px solid #1677ff}#list article[data-status=pending],#list article[data-status=edit],#list article[data-status=waiting]{border-inline-start-color:#d97706}#list article[data-status=accepted]{border-inline-start-color:#15803d}#list article[data-status=rejected]{border-inline-start-color:#b91c1c}
+.account-card{display:grid;gap:5px}.wide{width:100%}.subtle{font-size:13px;color:#64748b}.empty{padding:18px;text-align:center;color:#64748b}#queue:empty{display:none}
 </style>
-<header><h1 dir="ltr">OYO Connect</h1><a href="/">عودة إلى أويو</a></header>
+<header><h1 class="brand" dir="ltr">OYO Connect</h1><a href="/">عودة إلى أويو</a></header>
 <div id="msg" role="status"></div>
 <section id="auth" hidden>
 <h2>الدخول برقم الهاتف</h2>
@@ -23,10 +31,27 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <button class="primary" id="verify">دخول أو إنشاء حساب</button></section>
 <main hidden id="home">
 <header><b id="identity"></b><button id="logout">خروج</button></header>
+<div id="screen-title" role="heading" aria-level="2"></div>
+<div id="screen-home" data-screen="home">
+<section class="hero"><h2>مركز التواصل المالي</h2><small>سنداتك وفواتيرك مع الأطراف المالية في مكان واحد</small></section>
+<div id="metrics" aria-label="ملخص السندات"><button data-go="incoming"><b id="count-in">—</b>وارد جديد</button><button data-go="pending"><b id="count-pending">—</b>معلق</button><button data-go="account"><b id="count-ok">—</b>معتمد</button></div>
+<div class="menu">
+<button data-go="lookup"><span class="icon">⌕</span><span class="copy"><b>البحث عن مستخدم</b><small>البحث برقم هاتف موثق</small></span><span class="chevron">‹</span></button>
+<button data-go="incoming"><span class="icon">↓</span><span class="copy"><b>السندات الواردة</b><small>مراجعة السندات واعتمادها</small></span><span class="chevron">‹</span></button>
+<button data-go="outgoing"><span class="icon">↑</span><span class="copy"><b>السندات الصادرة</b><small>متابعة السندات المرسلة</small></span><span class="chevron">‹</span></button>
+<button data-go="pending"><span class="icon">◷</span><span class="copy"><b>العمليات المعلقة</b><small>معالجة الرفض والتعديلات والمزامنة</small></span><span class="chevron">‹</span></button>
+<button data-go="account"><span class="icon">⇄</span><span class="copy"><b>الحساب المشترك</b><small>كشف العمليات المتبادلة بين الطرفين</small></span><span class="chevron">‹</span></button>
+<button data-go="incoming"><span class="icon">●</span><span class="copy"><b>الإشعارات المالية</b><small>السندات الواردة التي تحتاج مراجعة</small></span><span class="chevron">‹</span></button>
+</div>
+<button class="primary wide" id="new-doc">＋ إنشاء سند أو فاتورة</button>
 <small>يوثّق أويو الاتفاق بين الطرفين. لا يحوّل أموالًا. كشف التبادل مستقل عن دفاترك المحلية.</small>
+</div>
+<div id="screen-lookup" data-screen="lookup" hidden>
+<section><h3>البحث برقم هاتف موثق</h3><small>يظهر الاسم ونوع الحساب فقط قبل إرسال عملية. لا يُعرض رصيد الطرف الآخر.</small>
+<label>هاتف الطرف الآخر<input id="target" dir="ltr" type="tel" placeholder="+967…"></label><button class="primary wide" id="lookup">بحث بالرقم</button>
+<div id="peer" role="status"></div>
+<button id="choose-peer" hidden class="primary wide">إنشاء سند أو فاتورة لهذا الطرف</button></section>
 <details id="compose"><summary>＋ إرسال سند أو فاتورة</summary>
-<label>هاتف الطرف الآخر<input id="target" dir="ltr" type="tel"></label><button id="lookup">بحث بالرقم</button>
-<b id="peer"></b>
 <select id="type" aria-label="المستند"><option value="pay">سند صرف</option><option value="receive">سند قبض</option><option value="sale">فاتورة بيع آجل</option><option value="buy">فاتورة شراء آجل</option></select>
 <label>المبلغ بالريال اليمني<input id="amount" inputmode="numeric"></label>
 <div id="payment">
@@ -40,16 +65,23 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <label>البيان<input id="note" maxlength="300"></label>
 <button class="primary" id="send">حفظ وإرسال</button> <button id="reset">إلغاء</button>
 </details>
-<details><summary>نسخ مشفرة بين أجهزتي</summary>
+</div>
+<div id="screen-lists" hidden>
+<div class="filter-row"><label>من تاريخ<input id="list-from" type="date"></label><label>إلى تاريخ<input id="list-to" type="date"></label></div>
+<select id="status-filter" aria-label="تصفية الحالة"><option value="">كل الحالات</option><option value="pending">بانتظار الاعتماد</option><option value="accepted">معتمد</option><option value="rejected">مرفوض</option><option value="edit">طلب تعديل</option><option value="waiting">لم يصل المبلغ</option><option value="cancelled">ملغى</option></select>
+<small>العملة: الريال اليمني · تاريخ إنشاء المستند بتوقيت اليمن</small>
+<div id="queue" hidden></div>
+<input type="search" id="search" placeholder="بحث بالاسم أو الرقم أو المرجع أو المبلغ">
+<div id="list"></div>
+</div>
+<div id="screen-account" data-screen="account" hidden><section><h3>الأطراف المالية</h3><small>العمليات المعتمدة فقط تدخل كشف التبادل؛ لا يشمل رصيدًا محليًا أو افتتاحيًا خارج الشبكة.</small><input type="search" id="account-search" placeholder="بحث عن طرف بالاسم أو الرقم"></section><div id="account-list"></div></div>
+<div id="screen-backup" data-screen="backup" hidden><details open><summary>نسخ مشفرة بين أجهزتي</summary>
 <small>صدّر ملفًا مشفرًا من أويو واختر القسم الصحيح. نزّل النسخة السابقة قبل استبدالها. الاستعادة من داخل القسم في حساب فارغ.</small>
 <select id="scope" aria-label="قسم النسخة"><option value="business">التجاري</option><option value="personal">الشخصي</option></select>
 <input id="backup" type="file" accept=".oyobak">
 <button id="download">تنزيل آخر نسخة</button> <button id="upload">رفع الملف المشفر</button>
-</details>
-<div id="queue"></div>
-<nav id="tabs"></nav>
-<input type="search" id="search" placeholder="بحث بالاسم أو الرقم أو المرجع أو المبلغ">
-<div id="list"></div>
+</details></div>
+<nav id="screen-nav" aria-label="التنقل المالي"><button data-go="home">الرئيسية</button><button data-go="lookup">بحث</button><button data-go="incoming">الواردة</button><button data-go="outgoing">الصادرة</button><button data-go="pending">المعلقة</button><button data-go="account">الحسابات</button><button data-go="backup">النسخ الاحتياطي</button></nav>
 </main>
 <dialog id="review"><h2 id="title"></h2><div id="summary"></div>
 <label>أدخل المبلغ الذي تحققت منه<input id="actual" inputmode="numeric"></label>

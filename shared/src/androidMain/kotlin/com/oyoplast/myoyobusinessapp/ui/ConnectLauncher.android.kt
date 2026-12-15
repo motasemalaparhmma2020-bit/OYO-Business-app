@@ -23,7 +23,7 @@ private fun origin(): String? {
 internal actual fun connectLauncher(): (() -> Unit)? {
     val context = LocalContext.current
     val url = origin() ?: return null
-    return { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url + "/connect/"))) }
+    return { context.startActivity(Intent().setClassName(context.packageName, context.packageName + ".ConnectActivity")) }
 }
 
 @Composable
