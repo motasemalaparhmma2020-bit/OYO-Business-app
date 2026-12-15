@@ -38,12 +38,16 @@ try{
   assert.equal((await b('list')).length,1)
   assert.deepEqual(await c('list'),[])
   await c('proof',{id:doc.id},403)
+  await c('history',{id:doc.id},403)
+  assert.deepEqual((await a('history',{id:doc.id})).map(x=>x.action),['sent'])
   const decision={id:doc.id,digest:(await b('list'))[0].digest,action:'accepted',confirm:true,amount:25000,reference:doc.reference}
   await a('decide',decision,403);await c('decide',decision,403)
   await b('decide',{...decision,amount:24999},400)
   await b('decide',{...decision,reference:'12345'},400)
   assert.deepEqual(await a('statement',{peer}),[])
   await Promise.all([b('decide',decision),b('decide',decision)])
+  await b('decide',{...decision,amount:24999},400)
+  assert.deepEqual((await b('history',{id:doc.id})).map(x=>x.action),['sent','accepted'])
   await b('decide',{...decision,action:'edit',reason:'خطأ'},409)
   const first=await a('statement',{peer})
   assert.equal(first.length,1);assert.equal(first[0].kind,'pay')
@@ -62,7 +66,8 @@ try{
   const cancelId=randomUUID()
   await a('send',{...inv,id:cancelId})
   const cancel={id:cancelId,digest:(await a('list')).find(r=>r.id===cancelId).digest,reason:'إلغاء'}
-  await b('cancel',cancel,403);await a('cancel',cancel)
+  await b('cancel',cancel,403);await a('cancel',cancel);await a('cancel',cancel)
+  assert.deepEqual((await a('history',{id:cancelId})).map(x=>x.action),['sent','cancelled'])
   await b('decide',{...cancel,reason:'',action:'accepted',amount:300,reference:'',confirm:true},409)
   await a('cancel',{id:doc.id,digest:decision.digest,reason:'إلغاء'},409)
   const vault={scope:'business',revision:0,encrypted:'OYO-ENC-1:'+'a'.repeat(32)+':'+'0'.repeat(24)+':'+'b'.repeat(64)}

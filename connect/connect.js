@@ -1,4 +1,5 @@
 'use strict'
+import {statementReport, statementCsv} from './statement.mjs'
 const $=id=>document.getElementById(id),val=id=>$(id).value.trim()
 const msg=s=>$('msg').textContent=s
 const labels={cancelled:'ملغى',pay:'صرف',receive:'قبض',buy:'شراء آجل',sale:'بيع آجل',accepted:'معتمد',pending:'ينتظر المراجعة',rejected:'مرفوض',edit:'طلب تعديل',waiting:'لم يصل المبلغ',cash:'نقدًا',bank:'بنك',jaib:'جيب',credit:'آجل',remittance:'حوالة'}
@@ -84,14 +85,55 @@ function describe(el,d){
   if(b.previous)add(el,'small','تصحيح للمستند '+b.previous)
 }
 async function statement(el,d){
-  const data=await api('statement',{peer:d.author===user.id?d.peer:d.author})
   const panel=add(el,'section','الحركة المعتمدة مع '+d.name)
-  let net=0n
-  for(const v of data){
-    net+=(['sale','pay'].includes(v.kind)?1n:-1n)*BigInt(v.amount)
-    add(panel,'div',time(v.at)+' · '+labels[v.kind]+' · '+money(v.amount))
+  add(panel,'small','الفترة بتوقيت اليمن. الكشف مستقل عن الدفتر المحلي ولا يشمل رصيدًا افتتاحيًا سابقًا على شبكة أويو.')
+  const filters=add(panel,'div','')
+  const date=(title)=>{
+    const label=add(filters,'label',title),input=add(label,'input','');input.type='date';return input
   }
-  add(panel,'b','صافي الحركة من بداية التبادل دون رصيد افتتاحي '+money(net))
+  const from=date('من تاريخ'),to=date('إلى تاريخ')
+  let report=null
+  const controls=add(panel,'div',''),result=add(panel,'div','')
+  const format=n=>money(n)
+  const refreshStatement=async()=>{
+    report=null;download.disabled=true;result.replaceChildren()
+    const data=await api('statement',{peer:d.author===user.id?d.peer:d.author})
+    report=statementReport(data,from.value,to.value)
+    for(const [label,value] of [['رصيد التبادل قبل الفترة',report.opening],['حركة تزيد المستحق لك',report.debit],['حركة تخفض المستحق لك',report.credit],['صافي حركة الفترة',report.movement],['رصيد التبادل حتى نهاية الفترة',report.closing]])
+      add(result,'div',label+' : '+format(value))
+    for(const v of report.rows)add(result,'div',time(v.at)+' · '+labels[v.kind]+' · '+money(v.amount))
+    if(!report.rows.length)add(result,'small','لا توجد عمليات معتمدة في الفترة')
+    download.disabled=false
+  }
+  const apply=button(controls,'عرض وتحديث الكشف',refreshStatement)
+  const download=button(controls,'تصدير CSV',()=>{
+    if(!report)throw Error('حدّث الكشف أولًا')
+    const a=document.createElement('a')
+    a.download='OYO-statement.csv';a.href=URL.createObjectURL(new Blob([statementCsv(report)],{type:'text/csv;charset=utf-8'}))
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  })
+  // Use an explicit busy flag for date changes; a stale report must not be exported.
+  let generation=0
+  const load=async()=>{
+    const version=++generation
+    from.disabled=to.disabled=true;apply.disabled=true
+    try{await refreshStatement()}finally{
+      if(version===generation){from.disabled=to.disabled=false;apply.disabled=false}
+    }
+  }
+  bind(apply,load)
+  from.onchange=to.onchange=()=>{report=null;download.disabled=true;result.replaceChildren();add(result,'small','اضغط عرض وتحديث الكشف لتطبيق الفترة')}
+  await load()
+}
+async function history(el,d){
+  const data=await api('history',{id:d.id})
+  const panel=add(el,'section','سجل مراجعات هذه النسخة')
+  for(const event of data){
+    const actor=event.actor===user.id?'أنت':d.name
+    add(panel,'div',time(event.at)+' · '+actor+' · '+(event.action==='sent'?'تم الإرسال':labels[event.action]||event.action))
+    if(event.reason)add(panel,'small',event.reason)
+  }
+  if(!data.length)add(panel,'small','لا توجد مراجعات مسجلة')
 }
 function render(){
   const list=$('list');list.replaceChildren()
@@ -137,6 +179,7 @@ function render(){
       })
     }
     button(a,'كشف مشترك',()=>statement(a,d))
+    button(a,'سجل المراجعات',()=>history(a,d))
   }
   if(!list.children.length)add(list,'small','لا توجد عمليات مطابقة')
 }

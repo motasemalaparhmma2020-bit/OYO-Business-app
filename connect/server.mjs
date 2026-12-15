@@ -123,11 +123,11 @@ export function service({path,origin,deliver}){
     const {action,reason=''}=b
     check(['accepted','rejected','edit','waiting'].includes(action)&&b.digest===d.digest)
     check(action==='accepted'?reason==='':clean(reason,200),'أدخل السبب')
+    const doc=JSON.parse(d.body),now=Date.now()
+    if(action==='accepted')check(b.confirm===true&&b.amount===doc.amount&&b.reference===doc.reference,'المبلغ أو المرجع لا يطابق المستند')
     if(d.status===action&&d.reason===reason)return d.author
     check(d.status==='pending','تمت مراجعة هذه النسخة',409)
-    const doc=JSON.parse(d.body),now=Date.now()
     if(action==='accepted'){
-      check(b.confirm===true&&b.amount===doc.amount&&b.reference===doc.reference,'المبلغ أو المرجع لا يطابق المستند')
       const inverse={pay:'receive',receive:'pay',sale:'buy',buy:'sale'}
       const add=q('INSERT INTO journal VALUES(?,?,?,?,?,?)')
       add.run(d.id,d.author,u.id,doc.kind,doc.amount,now)
@@ -145,11 +145,11 @@ export function service({path,origin,deliver}){
     try{
       const route=req.url
       if(req.method==='GET'&&route==='/connect/ready'){res.setHeader('X-Oyo-Connect','1');return res.end('{}')}
-      if(req.method==='GET'&&['/connect/','/connect/connect.js'].includes(route)){
-        const js=route.endsWith('.js')
+      if(req.method==='GET'&&['/connect/','/connect/connect.js','/connect/statement.mjs'].includes(route)){
+        const js=route.endsWith('.js')||route.endsWith('.mjs')
         res.setHeader('Content-Type',js?'text/javascript':'text/html; charset=utf-8')
         res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
-        return res.end(readFileSync(new URL(js?'connect.js':'index.html',import.meta.url)))
+        return res.end(readFileSync(new URL(js?route.slice('/connect/'.length):'index.html',import.meta.url)))
       }
       const token=hash((req.headers.cookie||'').split('; ').find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
       const u=who(token)
@@ -222,8 +222,10 @@ export function service({path,origin,deliver}){
         const peer=tx(()=>{
           const d=q('SELECT * FROM docs WHERE id=? AND author=?').get(b.id,u.id)
           check(d,'غير مصرح',403)
-          check(d.digest===b.digest&&d.status==='pending','لم يعد السند قيد الانتظار',409)
+          check(d.digest===b.digest,'النسخة غير مطابقة',409)
           check(clean(b.reason,200),'أدخل سبب الإلغاء')
+          if(d.status==='cancelled'&&d.reason===b.reason)return d.peer
+          check(d.status==='pending','لم يعد السند قيد الانتظار',409)
           const now=Date.now()
           q("UPDATE docs SET status='cancelled',reason=?,changed=? WHERE id=?").run(b.reason,now,d.id)
           q("INSERT INTO events(doc,actor,action,at,digest,reason) VALUES(?,?,'cancelled',?,?,?)").run(d.id,u.id,now,d.digest,b.reason)
@@ -239,6 +241,11 @@ export function service({path,origin,deliver}){
       if(b.op==='proof'){
         const row=q('SELECT proof FROM docs WHERE id=? AND (peer=? OR author=?)').get(b.id,u.id,u.id)
         check(row,'غير مصرح',403);return ok(row)
+      }
+      if(b.op==='history'){
+        const row=q('SELECT id FROM docs WHERE id=? AND (peer=? OR author=?)').get(b.id,u.id,u.id)
+        check(row,'غير مصرح',403)
+        return ok(q('SELECT actor,action,at,digest,reason FROM events WHERE doc=? ORDER BY seq').all(row.id))
       }
       if(b.op==='statement')return ok(q('SELECT * FROM journal WHERE uid=? AND other=? ORDER BY at,doc').all(u.id,b.peer))
       if(['download','upload'].includes(b.op)){
