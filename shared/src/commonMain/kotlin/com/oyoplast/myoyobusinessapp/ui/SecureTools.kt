@@ -11,10 +11,13 @@ import androidx.compose.ui.unit.dp
 import com.oyoplast.myoyobusinessapp.data.*
 import kotlinx.coroutines.launch
 
+@Composable internal expect fun postingReader(): suspend (String) -> String
 @Composable internal expect fun connectLauncher(): (() -> Unit)?
 
 @Composable
 internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository?) {
+    var posting by remember { mutableStateOf(false) }
+    if (posting) PostingDialog(business, personal) { posting = false }
     val open = connectLauncher()
     var dialog by remember { mutableStateOf(false) }
     var individual by remember { mutableStateOf(true) }
@@ -26,6 +29,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             TextButton(onClick = { unavailable = open == null || runCatching { open.invoke() }.isFailure }) {
                 Text("OYO Connect")
             }
+            TextButton(onClick = { posting = true }) { Text("ترحيل") }
             TextButton(onClick = { dialog = true }) { Text("مساعد أويو المحلي") }
         }
         if (unavailable) Text("لم يُضبط رابط خدمة أويو الآمن لهذا الإصدار.", Modifier.padding(8.dp))
@@ -107,4 +111,105 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, close: () -> Unit
         Text(status)
         TextButton(onClick = close) { Text("رجوع") }
     }
+}
+
+@Composable
+private fun PostingDialog(business: BusinessRepository, personal: PersonalRepository?, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val read = postingReader()
+    var token by remember { mutableStateOf("") }
+    var posting by remember { mutableStateOf<ConnectPosting?>(null) }
+    var status by remember { mutableStateOf("") }
+    var debt by remember { mutableStateOf("") }
+    var wallet by remember { mutableStateOf("") }
+    var funds by remember { mutableStateOf<BusinessRepository.FundsAccount?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var done by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf(false) }
+    val doc = posting
+    val party = if (doc?.personal == false) doc.contact(business) else null
+    val authorized = doc?.personal == true || business.demoRole == DemoRole.OWNER
+    val valid = when {
+        doc == null || !authorized -> false
+        doc.personal -> personal != null && (doc.invoice || (wallet.isNotEmpty() && debt.isNotEmpty()))
+        else -> party != null && if (doc.invoice) doc.items(business) != null else funds != null
+    }
+    AlertDialog(
+        onDismissRequest = { if (!busy) close() },
+        title = { Text("ترحيل مستند معتمد") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (doc == null) {
+                    Text("من المعتمدة في Connect اختر «ترحيل إلى دفتري». ألصق الرمز الخاص خلال ٣ دقائق.")
+                    OutlinedTextField(token, { token = it.trim().take(64) }, enabled = !busy,
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("رمز الترحيل") })
+                } else if (!authorized) {
+                    Text("الترحيل التجاري مخصص للمالك.")
+                } else if (!done) {
+                    Text((if (doc.personal) "شخصي" else "تجاري") + " • " + doc.phone)
+                    Text(doc.label + " • " + doc.amount + " ر.ي • " + doc.peerName + " " + doc.peerPhone)
+                    Text("الاعتماد " + personalDate(doc.acceptedAt) + " • القيد بتاريخ الترحيل المحلي")
+                    Text(doc.note)
+                    doc.lines.forEach { Text(it.name + " × " + it.quantity + " • سعر الوحدة " + it.price + " ر.ي") }
+                    if (doc.personal) {
+                        if (personal == null) Text("الحساب الشخصي غير متاح")
+                        else if (doc.invoice) Text("تُسجّل مديونية آجلة دون حركة نقدية.")
+                        else {
+                            Text("اختر الدين المطابق")
+                            val choices = doc.debts(personal)
+                            if (choices.isEmpty()) Text("لا يوجد دين مطابق للرقم والاتجاه والرصيد.")
+                            choices.forEach { d ->
+                                FilterChip(selected = debt == d.id, onClick = { debt = d.id; checked = false },
+                                    label = { Text(d.name + " • " + d.id + " • " + personal.debtBalance(d.id) + " ر.ي") })
+                            }
+                            Text("اختر المحفظة")
+                            personal.wallets.forEach { w ->
+                                FilterChip(selected = wallet == w.id, onClick = { wallet = w.id; checked = false },
+                                    label = { Text(w.name) })
+                            }
+                        }
+                    } else if (party == null) Text("يلزم عميل أو مورد واحد مطابق للرقم ونوع الحركة.")
+                    else {
+                        Text("الطرف المحلي • " + party.name)
+                        if (doc.invoice) {
+                            if (doc.items(business) == null) Text("راجع أسماء الأصناف المفقودة أو المكررة.")
+                            else doc.items(business)?.forEach { row ->
+                                val p = business.products.single { it.id == row.productId }
+                                Text("المخزن الرئيسي • " + p.name + " • " + p.unit + " • " + p.barcode)
+                            }
+                        } else BusinessRepository.FundsAccount.entries.forEach { f ->
+                            FilterChip(selected = funds == f, onClick = { funds = f; checked = false },
+                                label = { Text(f.title) })
+                        }
+                    }
+                    if (valid) FilterChip(selected = checked, onClick = { checked = !checked },
+                        label = { Text("راجعت الحساب والتفاصيل ولم أسجلها يدويًا") })
+                }
+                if (busy) LinearProgressIndicator()
+                Text(status)
+            }
+        },
+        confirmButton = {
+            if (!done) Button(enabled = !busy && (if (doc == null) Regex("[0-9a-f]{32}").matches(token) else valid && checked),
+                onClick = {
+                    busy = true
+                    scope.launch {
+                        try {
+                            if (doc == null) {
+                                posting = ConnectPosting.parse(read(token))
+                                token = ""
+                                status = if (posting == null) "تعذر التحقق. اطلب رمزًا جديدًا وراجع الاتصال." else ""
+                            } else {
+                                done = if (doc.personal) personal?.perform { doc.postPersonal(this, debt, wallet) } == true
+                                    else doc.postBusiness(business, funds ?: BusinessRepository.FundsAccount.CASH, party!!.id)
+                                status = if (done) "تم الحفظ في الدفتر المحلي." else "لم يُرحّل. راجع التكرار والحساب والرصيد والمخزون وفترة القفل."
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { status = "تعذر إكمال العملية. تحقق من السجل قبل إعادة المحاولة." }
+                        finally { busy = false }
+                    }
+                }) { Text(if (doc == null) "تحقق" else "ترحيل") }
+        },
+        dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("إغلاق") } }
+    )
 }

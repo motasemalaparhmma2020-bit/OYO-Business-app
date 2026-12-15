@@ -15,6 +15,19 @@ import com.oyoplast.myoyobusinessapp.model.*
 @OptIn(kotlin.time.ExperimentalTime::class)
 class BusinessRepository(private val storage: BusinessStore? = null,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }) {
+    internal val hasDurableStore get() = storage != null
+
+    internal fun postConnectInvoice(doc: ConnectPosting, party: Contact): Boolean {
+        if (demoRole != DemoRole.OWNER || !hasDurableStore || !doc.invoice || doc.personal ||
+            doc.contact(this) != party || invoices.any { it.id == doc.id }) return false
+        val items = doc.items(this) ?: return false
+        return if (doc.kind == "sale") transact(BusinessAction.SALE) {
+            processSaleInternal(party.id, party.name, items, 0, 0, FundsAccount.CASH, doc.id)
+        } else transact(BusinessAction.PURCHASE) {
+            processPurchaseInternal(party.id, party.name, items, 0, FundsAccount.CASH, doc.id)
+        }
+    }
+
     private val ledgerState = androidx.compose.runtime.mutableStateOf(AccountingEngine())
     private var ledger: AccountingEngine
         get() = ledgerState.value
@@ -257,7 +270,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds) }
 
-    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount): Boolean {
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null): Boolean {
         val totalWithoutDiscount = validTotal(items) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val total = totalWithoutDiscount - discount
@@ -265,7 +278,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val customer = contactId?.let { id -> contacts.find { it.id == id && it.type == Contact.ContactType.CUSTOMER } }
         if ((contactId != null && customer == null) || (paidAmount < total && customer == null)) return false
         val newBalance = try { customer?.let { checkedAdd(it.balance, total - paidAmount) } } catch (_: ArithmeticException) { return false }
-        val invoiceId = "INV-${1000 + invoices.size + 1}"
+        val invoiceId = externalId ?: "INV-${1000 + invoices.size + 1}"
         val timestamp = nowMillis()
 
         for (item in items) {
@@ -336,7 +349,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
 
-    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount): Boolean {
+    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null): Boolean {
         val total = validTotal(items) ?: return false
         if (paidAmount < 0L || paidAmount > total) return false
         if (paidAmount > 0L && paidAmount > fundsBalance(funds)) return false
@@ -359,7 +372,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 inventoryValue = value
             )
         }
-        val invoiceId = "PUR-${1000 + invoices.size + 1}"
+        val invoiceId = externalId ?: "PUR-${1000 + invoices.size + 1}"
         val timestamp = nowMillis()
 
         val lines = mutableListOf<JournalLine>()

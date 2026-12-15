@@ -1,0 +1,96 @@
+package com.oyoplast.myoyobusinessapp.data
+
+import com.oyoplast.myoyobusinessapp.model.*
+
+internal data class ConnectLine(val name: String, val quantity: Long, val price: Long)
+
+/** Parsed only from a live single-use redemption response. Amounts on the wire are whole YER. */
+internal class ConnectPosting private constructor(
+    private val account: String, val document: String, val phone: String, val personal: Boolean,
+    val peerPhone: String, val peerName: String, val kind: String, val amount: Long,
+    val acceptedAt: Long, val method: String, val reference: String, val lines: List<ConnectLine>
+) {
+    private val prefix = "OC:$account:"
+    val id = prefix + document
+    val invoice get() = kind == "sale" || kind == "buy"
+    val label get() = when(kind) {
+        "pay" -> "صرف"
+        "receive" -> "قبض"
+        "sale" -> "بيع آجل"
+        else -> "شراء آجل"
+    }
+    val note get() = "OYO Connect • $document • $method $reference"
+    private val owed get() = kind == "pay" || kind == "buy"
+
+    companion object {
+        private val uuid = Regex("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}")
+        private val number = Regex("[+][1-9][0-9]{7,14}")
+        fun parse(text: String): ConnectPosting? = runCatching {
+            require(text.length in 1..40000)
+            val f = text.split('\t')
+            require(f[0]=="OYO1" && uuid.matches(f[1]) && uuid.matches(f[2]))
+            require(number.matches(f[3]) && number.matches(f[5]) && f[3]!=f[5])
+            require(f[4] in listOf("personal","shop","supplier") && f[6].isNotBlank() && f[6].length<=70)
+            require(f[7] in listOf("sale","buy","pay","receive") && f[9]=="YER")
+            val amount = f[8].toLong()
+            require(amount in 1L..1_000_000_000_000L && f[10].toLong()>0)
+            val count = f[13].toInt()
+            require(count in 0..100 && f.size==14+3*count)
+            require((count>0)==(f[7]=="sale" || f[7]=="buy"))
+            if (count>0) require(f[11]=="credit" && f[12].isEmpty())
+            else if (f[11]=="cash") require(f[12].isEmpty())
+            else require(f[11] in listOf("jaib","bank","remittance") && Regex("[A-Z0-9-]{5,60}").matches(f[12]))
+            var total = 0L
+            val lines = List(count) { i ->
+                val j = 14 + i*3
+                val qty = f[j+1].toLong()
+                val price = f[j+2].toLong()
+                require(f[j].isNotBlank() && f[j].length<=100 && qty>0 && price>0 && qty<=(amount-total)/price)
+                total += qty*price
+                ConnectLine(f[j].trim(),qty,price)
+            }
+            require(count==0 || total==amount)
+            ConnectPosting(f[1],f[2],f[3],f[4]=="personal",f[5],f[6],f[7],amount,f[10].toLong(),f[11],f[12],lines)
+        }.getOrNull()
+    }
+
+    private fun matches(value: String, target: String): Boolean {
+        val raw = value.filterNot { it in " ()-" }.map {
+            if (it in '٠'..'٩') '0'+(it-'٠') else it
+        }.joinToString("")
+        return raw==target || raw=="00"+target.drop(1) ||
+            (target.startsWith("+967") && raw.length==9 && raw==target.drop(4))
+    }
+    private fun compatible(ids: List<String>) = ids.none {
+        it==id || (it.startsWith("OC:") && !it.startsWith(prefix))
+    }
+    fun contact(repo: BusinessRepository): Contact? = repo.contacts.singleOrNull {
+        matches(it.phone,peerPhone) && it.type==(if (owed) Contact.ContactType.SUPPLIER else Contact.ContactType.CUSTOMER)
+    }
+    fun items(repo: BusinessRepository): List<InvoiceItem>? {
+        val products = repo.products.groupBy { it.name.trim() }
+        val matched = lines.map { line ->
+            val p = products[line.name]?.singleOrNull() ?: return null
+            InvoiceItem(p.id,p.name,line.quantity.toDouble(),line.price*100,line.price*line.quantity*100)
+        }
+        return matched.takeIf { it.distinctBy { row -> row.productId }.size==it.size }
+    }
+    fun postBusiness(repo: BusinessRepository, funds: BusinessRepository.FundsAccount, contactId: String): Boolean {
+        if (personal || !repo.hasDurableStore || repo.demoRole!=DemoRole.OWNER ||
+            !compatible(repo.invoices.map { it.id } + repo.vouchers.map { it.id })) return false
+        val party = contact(repo)?.takeIf { it.id==contactId } ?: return false
+        if (invoice) return repo.postConnectInvoice(this, party)
+        val type = if (owed) Voucher.VoucherType.PAYMENT else Voucher.VoucherType.RECEIPT
+        return repo.addVoucher(Voucher(id,type,party.id,party.name,amount*100,acceptedAt,note),funds)
+    }
+    fun debts(repo: PersonalRepository) = repo.debts.filter {
+        matches(it.phone,peerPhone) && it.owed==owed && repo.debtBalance(it.id)>=amount
+    }
+    fun postPersonal(repo: PersonalRepository, debt: String, wallet: String): Boolean {
+        if (!personal || !repo.durable || !compatible(repo.entries.map { it.id }) ||
+            (repo.profile.phone.isNotBlank() && !matches(repo.profile.phone,phone))) return false
+        if (invoice) return repo.addDebt(id,peerName,peerPhone,owed,amount,"",note,0,false)
+        if (debts(repo).none { it.id==debt } || repo.wallets.none { it.id==wallet }) return false
+        return repo.settleDebt(id,debt,amount,wallet,note)
+    }
+}

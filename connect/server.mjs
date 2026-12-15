@@ -137,6 +137,34 @@ export function service({path,origin,deliver}){
     q('INSERT INTO events(doc,actor,action,at,digest,reason) VALUES(?,?,?,?,?,?)').run(d.id,u.id,action,now,d.digest,reason)
     return d.author
   }
+  // A short-lived, single-use capability for a single side of an approved document.
+  // Never include it in URLs, logs, localStorage or the permanent journal.
+  const grants=new Map()
+  function issue(u,id,session){
+    check(typeof id==='string')
+    limit('grant'+u.id,30,60000)
+    check(q('SELECT doc FROM journal WHERE doc=? AND uid=?').get(id,u.id),'لا يوجد مستند معتمد لهذا الحساب',403)
+    const code=randomBytes(16).toString('hex'),now=Date.now()
+    for(const [k,v] of grants)if(v.until<=now||(v.id===id&&v.uid===u.id))grants.delete(k)
+    grants.set(hash(code),{id,uid:u.id,session,until:now+180000})
+    return {code}
+  }
+  function redeem(code,session){
+    check(typeof code==='string'&&/^[a-f0-9]{32}$/.test(code))
+    const key=hash(code),g=grants.get(key)
+    check(g&&g.until>Date.now()&&who(g.session)?.id===g.uid,'رمز منتهي أو غير صالح',403)
+    if(session)check(session.id===g.uid,'تغيّر الحساب',403)
+    grants.delete(key)
+    const r=q(`SELECT j.kind,j.amount,j.at,o.phone AS owner,o.kind AS scope,p.phone AS peer,p.name,d.body
+      FROM journal j JOIN docs d ON d.id=j.doc JOIN users o ON j.uid=o.id JOIN users p ON j.other=p.id
+      WHERE j.doc=? AND j.uid=? AND d.status='accepted'`).get(g.id,g.uid)
+    check(r,'غير معتمد',403)
+    const b=JSON.parse(r.body)
+    check(b.amount===r.amount&&b.currency==='YER')
+    const fields=['OYO1',g.uid,g.id,r.owner,r.scope,r.peer,r.name,r.kind,r.amount,b.currency,r.at,b.method,b.reference,b.items.length]
+    for(const item of b.items)fields.push(item.name,item.qty,item.price)
+    return fields.join('\t')
+  }
   const server=createServer(async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('X-Content-Type-Options','nosniff')
@@ -164,6 +192,15 @@ export function service({path,origin,deliver}){
         },15000)
         res.on('close',()=>{clearInterval(timer);streams.delete(res)})
         return
+      }
+      if(route==='/connect/redeem'&&req.method==='POST'){
+        check(req.headers['content-type']==='text/plain'&&(!req.headers.origin||req.headers.origin===origin),'غير مصرح',403)
+        let code=''
+        for await(const chunk of req){code+=chunk.toString();check(code.length<=32)}
+        if(req.headers.origin)check(u&&who(token),'سجّل الدخول',401)
+        const record=redeem(code,u)
+        res.setHeader('Content-Type','text/plain; charset=utf-8')
+        return res.end(record)
       }
       check(route==='/connect/api'&&req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json','طلب غير مصرح',403)
       const chunks=[];let size=0
@@ -216,6 +253,7 @@ export function service({path,origin,deliver}){
         const peer=q('SELECT id,name,kind FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
         check(peer,'لا يوجد حساب مطابق',404);return ok(peer)
       }
+      if(b.op==='issue')return ok(issue(u,b.id,token))
       if(b.op==='scan'){limit('ocr'+u.id,6,60000);const v=await scan(b.proof);if(b.crop)v.amount=(await scan(b.crop,true)).amount||v.amount;return ok(v)}
       if(b.op==='send'){limit('sendDoc'+u.id,50,60000);const v=tx(()=>submit(u,b));notify(u.id,b.peer);return ok(v)}
       if(b.op==='cancel'){

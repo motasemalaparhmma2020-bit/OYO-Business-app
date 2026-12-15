@@ -46,6 +46,11 @@ with tempfile.TemporaryDirectory() as root,sync_playwright() as pw:
         if len(sys.argv)>1:
             b.get_by_text('عرض الإثبات').first.click()
             b.wait_for_selector('article img[src]')
+        b.get_by_text('ترحيل إلى دفتري').click()
+        token=b.locator('article input[readonly]').input_value()
+        assert len(token)==32
+        record=b.evaluate('''async token => (await fetch('/connect/redeem',{method:'POST',headers:{'Content-Type':'text/plain'},body:token})).text()''',token)
+        assert record.split('\t')[7:10]==['receive','6000','YER']
         a.reload();a.get_by_text('المعتمدة',exact=False).first.click()
         expect(a.locator('#list')).to_contain_text('6,000')
         print('PASS mobile contexts, offline queue, reconnect, notification, approval and reload')

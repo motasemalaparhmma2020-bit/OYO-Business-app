@@ -8,3 +8,15 @@ globalThis.oyoOpenConnect = async () => {
   } catch {}
   alert('خدمة OYO Connect غير متاحة على هذا الموقع حاليًا. تحقق من ربط الخادم والاتصال بالإنترنت.')
 }
+
+globalThis.oyoRedeem = async (code,done) => {
+  let value = ''
+  try {
+    const result = await fetch('/connect/redeem', {
+      method:'POST', credentials:'same-origin', cache:'no-store', redirect:'error',
+      headers:{'Content-Type':'text/plain'}, body:code, signal:AbortSignal.timeout(12000)
+    })
+    if (result.ok && result.headers.get('Content-Type')?.startsWith('text/plain')) value = await result.text()
+  } catch {}
+  done(value)
+}

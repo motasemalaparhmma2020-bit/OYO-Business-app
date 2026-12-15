@@ -38,6 +38,8 @@ try{
   assert.equal((await b('list')).length,1)
   assert.deepEqual(await c('list'),[])
   await c('proof',{id:doc.id},403)
+  await a('issue',{id:doc.id},403)
+
   await c('history',{id:doc.id},403)
   assert.deepEqual((await a('history',{id:doc.id})).map(x=>x.action),['sent'])
   const decision={id:doc.id,digest:(await b('list'))[0].digest,action:'accepted',confirm:true,amount:25000,reference:doc.reference}
@@ -49,6 +51,17 @@ try{
   await b('decide',{...decision,amount:24999},400)
   assert.deepEqual((await b('history',{id:doc.id})).map(x=>x.action),['sent','accepted'])
   await b('decide',{...decision,action:'edit',reason:'خطأ'},409)
+  const redeem=async(code,status)=>{
+    const r=await fetch(origin+'/connect/redeem',{method:'POST',headers:{'content-type':'text/plain',connection:'close'},body:code})
+    assert.equal(r.status,status)
+    return (await r.text()).split('\t')
+  }
+  await c('issue',{id:doc.id},403)
+  const grant=await a('issue',{id:doc.id})
+  assert.deepEqual((await redeem(grant.code,200)).slice(7,10),['pay','25000','YER'])
+  await redeem(grant.code,403)
+  const other=await b('issue',{id:doc.id})
+  assert.equal((await redeem(other.code,200))[7],'receive')
   const first=await a('statement',{peer})
   assert.equal(first.length,1);assert.equal(first[0].kind,'pay')
   assert.equal((await b('statement',{peer:author}))[0].kind,'receive')
@@ -76,6 +89,7 @@ try{
   server.close();await once(server,'close');server=start()
   assert.equal((await a('download',vault)).encrypted,vault.encrypted)
   assert.equal((await a('statement',{peer})).length,2)
-  await a('logout');await a('me',{},401)
+  const stale=await a('issue',{id:doc.id})
+  await a('logout');await redeem(stale.code,403);await a('me',{},401)
   console.log('PASS sessions, isolation, replay, mismatch, approvals, invoices, revisions, restart and logout')
 }finally{server.close();rmSync(dir,{recursive:true,force:true})}

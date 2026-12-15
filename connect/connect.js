@@ -178,6 +178,18 @@ function render(){
         mode();$('compose').open=true;$('compose').scrollIntoView();msg('أعد إرفاق الإثبات للنسخة المصححة')
       })
     }
+    if(d.status==='accepted')button(a,'ترحيل إلى دفتري',async()=>{
+      const {code}=await api('issue',{id:d.id})
+      const box=add(a,'section','')
+      add(box,'small','رمز خاص صالح ٣ دقائق لا تشاركه. انسخه وافتح «ترحيل» في شاشة اختيار الحساب بأويو.')
+      const input=add(box,'input','');input.readOnly=true;input.dir='ltr';input.value=code
+      button(box,'نسخ الرمز',async()=>{
+        input.select()
+        await navigator.clipboard.writeText(code)
+        msg('تم النسخ. ارجع إلى أويو لإكمال الترحيل.')
+      })
+      setTimeout(()=>box.remove(),180000)
+    })
     button(a,'كشف مشترك',()=>statement(a,d))
     button(a,'سجل المراجعات',()=>history(a,d))
   }
