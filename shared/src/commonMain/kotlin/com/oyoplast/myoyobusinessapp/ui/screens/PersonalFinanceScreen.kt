@@ -88,11 +88,11 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
     OutlinedButton(onClick,modifier.heightIn(min=44.dp),shape=RoundedCornerShape(9.dp)){Text(label,color=Blue,fontWeight=FontWeight.Medium)}
 }
 @Composable
-fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit={}){
-    PersonalFinanceContent(repository,onChangeAccount)
+fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable () -> Unit)?=null,onChangeAccount:()->Unit={}){
+    PersonalFinanceContent(repository,services,onChangeAccount)
 }
 
-@Composable private fun PersonalFinanceContent(repository:PersonalRepository,onChangeAccount:()->Unit){
+@Composable private fun PersonalFinanceContent(repository:PersonalRepository,services:(@Composable () -> Unit)?,onChangeAccount:()->Unit){
     val scope = rememberCoroutineScope()
     var settingsError by remember { mutableStateOf(false) }
     var tab by remember{mutableStateOf(0)}
@@ -130,6 +130,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                 if(page!=null){
                     Row(verticalAlignment=Alignment.CenterVertically){Heading(page.orEmpty());Spacer(Modifier.weight(1f));TextButton({backPage()}){Text("رجوع")}}
                     when(page){
+                        "خدمات أويو"->{ services?.invoke() }
                         "الإشعارات"->Panel(Modifier.fillMaxWidth()){
                             if(alerts.isEmpty())Text("لا توجد تنبيهات حالياً.") else alerts.forEach{Text(it,color=Red);HorizontalDivider()}
                         }
@@ -216,7 +217,11 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                             Metric("ديوني عليّ",totals.owed,"hand",Red,Modifier.weight(1f)){debtPage(true)}
                             Metric("ديون الناس لي",totals.receivable,"hand",Green,Modifier.weight(1f)){debtPage(false)}
                         }
-                        Heading("إجراءات سريعة")
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                            Heading("إجراءات سريعة")
+                            Spacer(Modifier.weight(1f))
+                            if(services!=null)TextButton({showPage("خدمات أويو")}){ Text("خدمات أويو") }
+                        }
                         QuickActions(listOf(
                             OyoAction("إضافة دخل","plus","income"){openForm("income")},
                             OyoAction("إضافة مصروف","cart","expense"){openForm("expense")},
@@ -303,10 +308,9 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         Primary("＋ إضافة دين",{openForm("debt")},Modifier.fillMaxWidth())
                     }
                     3->{
-                        val connect = com.oyoplast.myoyobusinessapp.ui.connectLauncher()
+                        services?.invoke()
                         Panel(Modifier.fillMaxWidth()){
-                            if(connect!=null)MenuRow("مركز التواصل المالي","transfer",connect,"OYO Connect")
-                            MenuRow("تغيير الحساب وأدوات أويو","case",onChangeAccount,"المزامنة والترحيل والمساعد المحلي")
+                            MenuRow("تغيير الحساب","case",onChangeAccount,"العودة إلى اختيار الحساب")
                         }
                         Panel(Modifier.fillMaxWidth(),{showPage("البيانات الشخصية")}){MenuRow(repository.profile.name.ifBlank{"الحساب الشخصي"},"person",{showPage("البيانات الشخصية")},"الحساب الشخصي")}
                         Panel(Modifier.fillMaxWidth()){

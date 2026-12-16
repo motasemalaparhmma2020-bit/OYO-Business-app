@@ -22,7 +22,7 @@ import com.oyoplast.myoyobusinessapp.model.Voucher
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
-fun CustomersSuppliersScreen(repository: BusinessRepository) {
+fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0) {
     var showAddDialog by remember { mutableStateOf(false) }
     var showVoucherDialog by remember { mutableStateOf<Contact?>(null) }
 
@@ -41,7 +41,11 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
             .background(Color(0xFFF5F7FA))
             .padding(16.dp)
     ) {
-        var filter by remember { mutableStateOf(0) }
+        var filter by remember(initialFilter) { mutableStateOf(initialFilter) }
+        if(initialFilter!=0) {
+            Heading(if(initialFilter==1)"اختر العميل للتحصيل" else "اختر المورد للسداد")
+            Spacer(Modifier.height(10.dp))
+        }
         var query by remember { mutableStateOf("") }
         val visible=repository.contacts.filter { c ->
             (filter==0 || (filter==1)==(c.type==Contact.ContactType.CUSTOMER)) &&
@@ -53,7 +57,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
                 error=null;showAddDialog=true}){Text("إضافة")}
         }
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-            listOf("الكل","العملاء","الموردون").forEachIndexed{i,label->FilterChip(filter==i,{filter=i},label={Text(label)})}
+            if(initialFilter==0)listOf("الكل","العملاء","الموردون").forEachIndexed{i,label->FilterChip(filter==i,{filter=i},label={Text(label)})}
         }
         Spacer(Modifier.height(8.dp))
         Card(

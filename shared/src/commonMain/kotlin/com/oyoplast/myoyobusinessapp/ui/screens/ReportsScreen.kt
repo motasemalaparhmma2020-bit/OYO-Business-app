@@ -32,12 +32,14 @@ fun ReportsScreen(repository: BusinessRepository) {
     val ledger = repository.accountingEngine
     val report = runCatching { ledger.financialReport() }.getOrNull()
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("الأرصدة الحالية؛ نتيجة النشاط منذ آخر إقفال مالي", style = MaterialTheme.typography.bodySmall)
-        OutlinedButton(onClick = { showControls = true }, modifier = Modifier.fillMaxWidth()) { Text("الفواتير والمرتجعات وقفل الفترة") }
-        OutlinedButton(onClick = { showFinancialControl = true }, modifier = Modifier.fillMaxWidth()) { Text("الإقفال والرقابة المالية") }
         if (report == null) {
             Text("تعذر احتساب التقرير ضمن حدود القيم المالية.", color = MaterialTheme.colorScheme.error)
             return@Column
+        }
+        Panel(Modifier.fillMaxWidth()){
+            MenuRow("الفواتير والمرتجعات","receipt",{ showControls=true },"البحث في الفواتير وقفل الفترة")
+            HorizontalDivider()
+            MenuRow("الرقابة المالية","chart",{ showFinancialControl=true },"الإقفال ومراجعة الأرصدة")
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("الدخل", "المركز", "المراجعة", "اليومية").forEachIndexed { index, title ->
@@ -45,6 +47,7 @@ fun ReportsScreen(repository: BusinessRepository) {
             }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item { AmountBanner("نتيجة النشاط منذ آخر إقفال مالي",report.netProfit.rials(),"chart") }
             when (tab) {
                 0 -> item {
                     ReportCard("قائمة الدخل") {

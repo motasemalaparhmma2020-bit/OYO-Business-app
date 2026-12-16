@@ -12,14 +12,17 @@ import androidx.compose.ui.unit.sp
 
 @Composable
 fun ModeSelectionScreen(onSelectBusiness:()->Unit,onSelectPersonal:()->Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical=24.dp),horizontalAlignment=Alignment.CenterHorizontally,
-        verticalArrangement=Arrangement.spacedBy(12.dp)){
-        OyoMark(96)
-        Text("اختر حسابك",fontSize=24.sp,color=Ink,fontWeight=FontWeight.Bold)
-        Text("يمكنك التبديل بين الحسابين من «حسابي»",color=Muted,fontSize=14.sp)
-        Spacer(Modifier.height(6.dp))
-        AccountChoice("personal","أويو للأفراد","الدخل والمصروفات والديون والادخار","person",onSelectPersonal)
+    Column(Modifier.fillMaxWidth().padding(vertical=32.dp),horizontalAlignment=Alignment.CenterHorizontally,
+        verticalArrangement=Arrangement.spacedBy(14.dp)){
+        OyoMark(100)
+        Spacer(Modifier.height(8.dp))
+        Text("أهلًا بك في أويو",color=Ink,fontSize=26.sp,fontWeight=FontWeight.Bold)
+        Text("اختر الحساب الذي تريد فتحه",color=Muted,fontSize=16.sp)
+        Spacer(Modifier.height(10.dp))
         AccountChoice("business","أويو للأعمال","المبيعات والمخزون وحسابات المحل","store",onSelectBusiness)
+        AccountChoice("personal","أويو للأفراد","الدخل والمصروفات والادخار","person",onSelectPersonal)
+        Spacer(Modifier.height(8.dp))
+        Text("يمكنك التبديل لاحقًا من «حسابي»",color=Muted,fontSize=14.sp)
     }
 }
 

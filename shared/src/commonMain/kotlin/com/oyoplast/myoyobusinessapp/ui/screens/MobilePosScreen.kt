@@ -121,18 +121,21 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                             Text(if (repository.products.isEmpty()) "أضف أصنافاً من قسم المخزون." else "لا توجد نتائج.")
                         }
                     } else {
-                        LazyVerticalGrid(columns = GridCells.Adaptive(108.dp), modifier = Modifier.weight(1f),
+                        LazyVerticalGrid(columns = GridCells.Adaptive(152.dp), modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(visible, key = { it.id }) { product ->
                                 Card(colors = CardDefaults.cardColors(containerColor = Color.White),
-                                    shape = RoundedCornerShape(10.dp)) {
+                                    shape = Shape) {
                                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Text(product.name, fontWeight = FontWeight.Medium, maxLines = 2)
+                                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                            Tile("box",dim=32)
+                                            Text(product.name, fontWeight = FontWeight.Bold, maxLines = 2)
+                                        }
                                         Text(product.sellPrice.rials(), color = OyoPrimary, fontWeight = FontWeight.Bold)
                                         Text("المتاح: ${repository.warehouseQuantity(product.id, "MAIN")}", style = MaterialTheme.typography.bodySmall)
                                         Button(onClick = { changeQuantity(product, 1) },
                                             enabled = repository.warehouseQuantity(product.id, "MAIN") >= 1.0, modifier = Modifier.fillMaxWidth(),
-                                            contentPadding = PaddingValues(4.dp)) { Text("+ إضافة") }
+                                            contentPadding = PaddingValues(4.dp)) { Text("إضافة إلى السلة") }
                                     }
                                 }
                             }

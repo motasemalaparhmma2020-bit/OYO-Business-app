@@ -60,13 +60,8 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
             InventoryPage.HOME -> LazyColumn(Modifier.fillMaxSize().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    Surface(onClick = { stockList(0) },color = OyoPrimary, contentColor = Color.White, shape = Shape) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Text("قيمة المخزون بالتكلفة")
-                            Text(runCatching { products.fold(0L){ sum,p -> checkedAdd(sum,p.inventoryValue) }.rials() }.getOrNull() ?: "تعذّر الحساب",
-                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    val value=runCatching { products.fold(0L){ sum,p -> checkedAdd(sum,p.inventoryValue) }.rials() }.getOrNull()
+                    AmountBanner("قيمة المخزون بالتكلفة",value ?: "تعذّر الحساب","box",{stockList(0)})
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -75,13 +70,18 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                         InventoryMetric("نفد المخزون", empty.size.toString(), Modifier.weight(1f)){stockList(2)}
                     }
                 }
-                item { Text("إدارة المخزون", fontWeight = FontWeight.Bold) }
-                item { OutlinedButton(onClick = { navigate(InventoryPage.WAREHOUSES) }, Modifier.fillMaxWidth()) { Text("المخازن والتحويلات") } }
+                item { Heading("إدارة المخزون") }
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { filter = 0; query = ""; navigate(InventoryPage.LIST) }, Modifier.weight(1f)) { Text("الأصناف") }
-                        OutlinedButton(onClick = { navigate(InventoryPage.ADD) }, Modifier.weight(1f)) { Text("+ إضافة") }
-                        OutlinedButton(onClick = { barcode = ""; navigate(InventoryPage.BARCODE) }, Modifier.weight(1f)) { Text("الباركود") }
+                    QuickActions(listOf(
+                        OyoAction("الأصناف","box","list"){stockList(0)},
+                        OyoAction("إضافة صنف","plus","add"){navigate(InventoryPage.ADD)},
+                        OyoAction("الباركود","scan","barcode"){barcode="";navigate(InventoryPage.BARCODE)},
+                        OyoAction("المخازن","store","warehouses"){navigate(InventoryPage.WAREHOUSES)}
+                    ),"inventory")
+                }
+                item {
+                    Panel(Modifier.fillMaxWidth()){
+                        MenuRow("المخازن والتحويلات","transfer",{navigate(InventoryPage.WAREHOUSES)},"نقل البضاعة بين المخازن")
                     }
                 }
                 item {
@@ -92,7 +92,10 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 }
                 if (empty.isEmpty()) item { Text("لا توجد أصناف نافدة حالياً.") }
                 items(empty.take(5), key = { it.id }) { InventoryItemCard(it) { open(it) } }
-                item { Text("تُعرض البيانات من مستودع أويو المحلي.", style = MaterialTheme.typography.bodySmall) }
+                if(products.isNotEmpty()) {
+                    item { Heading("أصناف من المخزون") }
+                    items(products.take(4),key={"preview-"+it.id}){ InventoryItemCard(it){open(it)} }
+                }
             }
             InventoryPage.LIST -> Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,

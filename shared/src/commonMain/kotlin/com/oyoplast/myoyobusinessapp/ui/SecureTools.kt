@@ -22,27 +22,27 @@ internal class BookLink {
 
 @Composable
 internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository?,
-    personalLink: BookLink, businessLink: BookLink) {
+    link: BookLink, individual: Boolean) {
     var posting by remember { mutableStateOf(false) }
-    if (posting) PostingDialog(business, personal) { posting = false }
+    if (posting) PostingDialog(business, personal, individual) { posting = false }
     val open = connectLauncher()
     var dialog by remember { mutableStateOf(false) }
-    var individual by remember { mutableStateOf(true) }
+
     var query by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var unavailable by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Heading("خدمات أويو")
-        QuickActions(listOf(
-            OyoAction("OYO Connect","transfer","connect"){unavailable=open==null || runCatching { open.invoke() }.isFailure},
-            OyoAction("ترحيل مستند","receipt","post"){posting=true},
-            OyoAction("مساعد أويو","chart","assistant"){dialog=true}
-        ),"services")
-        if(unavailable) Text("لم يُضبط رابط الخدمة الآمن لهذا الإصدار.",color=Red)
+        Heading(if(individual)"خدمات الحساب الشخصي" else "خدمات النشاط التجاري")
         Panel(Modifier.fillMaxWidth()){
-            SyncPanel(true, personalLink)
+            MenuRow("OYO Connect","transfer",{ unavailable=open==null || runCatching{open.invoke()}.isFailure },"السندات والفواتير والكشف المشترك")
+            if(unavailable) Text("لم يُضبط رابط الخدمة الآمن لهذا الإصدار.",color=Red)
             HorizontalDivider()
-            SyncPanel(false, businessLink)
+            MenuRow("ترحيل مستند","receipt",{posting=true},"إدخال رمز مستند معتمد من أويو")
+            HorizontalDivider()
+            MenuRow("مساعد أويو","spark",{dialog=true},if(individual)"اسأل عن المصروفات والادخار" else "اسأل عن الأرباح والمبيعات")
+        }
+        Panel(Modifier.fillMaxWidth()){
+            SyncPanel(individual,link)
         }
     }
     if (dialog) {
@@ -51,13 +51,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             title = { Text("بحث وتحليل محلي") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("نموذج عربي محلي لفهم السؤال. تُحسب الإجابات من دفتر الجهاز.")
-                    Row {
-                        FilterChip(selected = individual, onClick = { individual = true; answer = ""; query = "" },
-                            label = { Text("الشخصي") })
-                        FilterChip(selected = !individual, onClick = { individual = false; answer = ""; query = "" },
-                            label = { Text("التجاري") })
-                    }
+                    Text(if(individual)"الإجابات من دفتر الأفراد على هذا الجهاز" else "الإجابات من دفتر النشاط على هذا الجهاز")
                     OutlinedTextField(query, { query = it.take(100); answer = "" },
                         label = { Text(if (individual) "مصروفاتي، الادخار، الديون" else "ربح اليوم، الصندوق، اسم أو رقم") })
                     Button(onClick = {
@@ -125,7 +119,7 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, close: () -> Unit
 }
 
 @Composable
-private fun PostingDialog(business: BusinessRepository, personal: PersonalRepository?, close: () -> Unit) {
+private fun PostingDialog(business: BusinessRepository, personal: PersonalRepository?, individual:Boolean, close: () -> Unit) {
     val scope = rememberCoroutineScope()
     val read = postingReader()
     var token by remember { mutableStateOf("") }
@@ -154,6 +148,8 @@ private fun PostingDialog(business: BusinessRepository, personal: PersonalReposi
                     Text("من المعتمدة في Connect اختر «ترحيل إلى دفتري». ألصق الرمز الخاص خلال ٣ دقائق.")
                     OutlinedTextField(token, { token = it.trim().take(64) }, enabled = !busy,
                         singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("رمز الترحيل") })
+                } else if (doc.personal != individual) {
+                    Text(if(doc.personal)"ارجع إلى الحساب الشخصي لترحيل هذا المستند." else "ارجع إلى حساب النشاط لترحيل هذا المستند.")
                 } else if (!authorized) {
                     Text("الترحيل التجاري مخصص للمالك.")
                 } else if (!done) {

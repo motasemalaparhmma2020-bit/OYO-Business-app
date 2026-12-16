@@ -62,6 +62,8 @@ internal val Shape=RoundedCornerShape(14.dp)
             if(filled&&close)drawPath(path,color) else drawPath(path,color,style=Stroke(w,cap=StrokeCap.Round))
         }
         when(kind){
+            "spark"->{poly(10f,2f,12.8f,9f,20f,12f,12.8f,14.5f,10f,22f,7.4f,14.5f,1f,12f,7.4f,9f,close=true);line(19f,1f,19f,7f);line(16f,4f,22f,4f)}
+            "scan"->{for(x in listOf(3f,5f,9f,12f,16f,18f,21f))line(x,4f,x,18f);line(4f,21f,20f,21f)}
             "store"->{poly(2f,10f,5f,3f,19f,3f,22f,10f,close=true);poly(4f,11f,4f,21f,20f,21f,20f,11f);rect(9f,14f,6f,7f,0f);line(10f,3f,9f,10f);line(14f,3f,15f,10f)}
             "box"->{poly(3f,7f,12f,2f,21f,7f,21f,17f,12f,22f,3f,17f,close=true);poly(3f,7f,12f,12f,21f,7f);line(12f,12f,12f,22f);line(7.5f,4.5f,16.5f,9.5f)}
             "home"->poly(2f,11f,12f,2f,22f,11f,22f,22f,15f,22f,15f,15f,9f,15f,9f,22f,2f,22f,close=true)
@@ -146,9 +148,9 @@ internal data class OyoAction(val label:String,val icon:String,val id:String,val
                 .border(1.dp,Border,Shape).testTag("$prefix-action-"+a.id).semantics{contentDescription=a.label}
                 .clickable(role=Role.Button,onClick=a.click).padding(horizontal=2.dp,vertical=10.dp),
                 horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                Glyph(a.icon,Blue,Modifier.size(26.dp))
+                Tile(a.icon,dim=36)
                 Spacer(Modifier.height(6.dp))
-                Text(a.label,fontSize=11.sp,lineHeight=16.sp,color=Ink,fontWeight=FontWeight.SemiBold,
+                Text(a.label,fontSize=12.sp,lineHeight=16.sp,color=Ink,fontWeight=FontWeight.SemiBold,
                     textAlign=androidx.compose.ui.text.style.TextAlign.Center)
             }
         }
@@ -170,6 +172,28 @@ internal data class OyoTab(val id:Int,val label:String,val icon:String)
                     Text(item.label,color=tint,fontSize=12.sp,lineHeight=18.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
                 }
             }
+        }
+    }
+}
+
+
+@Composable internal fun AmountBanner(title:String,value:String,icon:String,onClick:(()->Unit)?=null,
+    extras:(@Composable ColumnScope.()->Unit)?=null){
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Blue).padding(horizontal=16.dp,vertical=14.dp)){
+        Row(Modifier.fillMaxWidth().then(if(onClick!=null) Modifier.clickable(role=Role.Button,onClick=onClick) else Modifier),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            Box(Modifier.size(46.dp).clip(Shape).background(Color.White.copy(alpha=0.17f)),contentAlignment=Alignment.Center){
+                Glyph(icon,Color.White,Modifier.size(27.dp))
+            }
+            Column(Modifier.weight(1f)){
+                Text(title,fontSize=14.sp,lineHeight=20.sp,color=Color.White)
+                Text(value,fontSize=25.sp,lineHeight=34.sp,color=Color.White,fontWeight=FontWeight.Bold)
+            }
+            if(onClick!=null)Glyph("back",Color.White,Modifier.size(18.dp))
+        }
+        if(extras!=null){
+            HorizontalDivider(Modifier.padding(vertical=10.dp),color=Color.White.copy(alpha=0.32f))
+            extras()
         }
     }
 }

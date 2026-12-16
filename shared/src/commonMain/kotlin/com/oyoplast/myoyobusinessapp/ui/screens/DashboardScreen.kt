@@ -29,15 +29,10 @@ internal fun Long.rials():String {
     return value.replaceFirst(main,main.reversed().chunked(3).joinToString(",").reversed())
 }
 
-@Composable private fun SummaryCell(title:String,amount:Long?,icon:String,tint:Color,modifier:Modifier,open:()->Unit) {
-    Panel(modifier.heightIn(min=70.dp),open) {
-        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
-            Tile(icon,dim=34)
-            Column(Modifier.weight(1f)){
-                Text(title,fontSize=13.sp,lineHeight=19.sp,color=Ink,fontWeight=FontWeight.SemiBold)
-                Text(amount?.rials() ?: "تعذّر الحساب",fontSize=15.sp,lineHeight=21.sp,color=tint,fontWeight=FontWeight.Bold)
-            }
-        }
+@Composable private fun RowScope.Figure(label:String,amount:Long?,open:()->Unit) {
+    Column(Modifier.weight(1f).heightIn(min=48.dp).clickable(role=Role.Button,onClick=open)){
+        Text(label,fontSize=12.sp,lineHeight=19.sp,color=Color.White)
+        Text(amount?.rials() ?: "غير متاح",fontSize=16.sp,lineHeight=22.sp,color=Color.White,fontWeight=FontWeight.Bold)
     }
 }
 
@@ -57,21 +52,29 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit) {
     var details by remember { mutableStateOf<JournalEntry?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
         verticalArrangement=Arrangement.spacedBy(10.dp)){
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            SummaryCell("صافي المبيعات",sales,"chart",Green,Modifier.weight(1f)){open(11)}
-            SummaryCell("صافي المشتريات",buys,"cart",Red,Modifier.weight(1f)){open(12)}
-        }
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            SummaryCell("صافي الربح",profit,"coins",if((profit?:0L)<0)Red else Green,Modifier.weight(1f)){open(5)}
-            SummaryCell("قيمة المخزون",inventory,"box",Blue,Modifier.weight(1f)){open(2)}
+        AmountBanner("رصيد الصندوق الرئيسي",repository.cashBalance.rials(),"wallet",{open(7)}){
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+                Figure("صافي المبيعات",sales){open(11)}
+                Figure("صافي المشتريات",buys){open(12)}
+                Figure("صافي الربح",profit){open(5)}
+            }
         }
         Heading("إجراءات سريعة")
         QuickActions(listOf(
             OyoAction("فاتورة بيع","cart","sale"){open(1)},
             OyoAction("فاتورة شراء","receipt","purchase"){open(3)},
-            OyoAction("قبض وصرف","transfer","voucher"){open(4)},
-            OyoAction("الصناديق","wallet","funds"){open(7)}
+            OyoAction("سند قبض","hand","receive"){open(13)},
+            OyoAction("سند صرف","transfer","pay"){open(14)}
         ),"business")
+        QuickActions(listOf(
+            OyoAction("الأطراف","person","contacts"){open(4)},
+            OyoAction("الفواتير","receipt","documents"){open(8)},
+            OyoAction("الصناديق","wallet","funds"){open(7)},
+            OyoAction("خدمات أويو","spark","services"){open(15)}
+        ),"business")
+        Panel(Modifier.fillMaxWidth()) {
+            MenuRow("قيمة المخزون","box",{open(2)},inventory?.rials() ?: "تعذّر الحساب")
+        }
         Panel(Modifier.fillMaxWidth()){
             Row(verticalAlignment=Alignment.CenterVertically){
                 Heading("آخر الحركات");Spacer(Modifier.weight(1f))
@@ -82,11 +85,6 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit) {
                 if(i>0)HorizontalDivider()
                 EntryRow(e){details=e}
             }
-        }
-        Panel(Modifier.fillMaxWidth()){
-            MenuRow("النقدية في الصندوق الرئيسي","wallet",{open(7)},repository.cashBalance.rials())
-            HorizontalDivider()
-            MenuRow("العملاء والموردون","person",{open(4)},"إدارة الحسابات والسندات")
         }
         Spacer(Modifier.height(6.dp))
     }
