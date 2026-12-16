@@ -104,7 +104,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     // The staged repository cannot change visible data. Publish only after durable save.
-    // This initial snapshot store is intended for a single writer; no remote sync yet.
+    // Local posts and remote updates share the same durable compare-and-set boundary.
     private fun transact(permission: BusinessAction, action: BusinessRepository.() -> Boolean): Boolean {
         if (!canPerform(permission)) return false
         val store = storage
@@ -146,14 +146,32 @@ class BusinessRepository(private val storage: BusinessStore? = null,
      * A full replacement/merge workflow requires explicit confirmation and separate backups.
      */
     fun restoreBusinessBackupIntoEmpty(payload: String): Boolean {
+        if (!emptyForSync) return false
+        return applyIncoming(payload)
+    }
+
+    internal val emptyForSync get() = products.isEmpty() && contacts.isEmpty() && invoices.isEmpty() &&
+        vouchers.isEmpty() && ledger.getJournalEntries().isEmpty() && closedThrough < 0L &&
+        warehouseRows.isEmpty() && transferRows.isEmpty()
+
+    internal fun acceptSync(expected: String, payload: String, initial: Boolean): Boolean {
+        if (!canPerform(BusinessAction.BACKUP) || expected != exportBusinessBackup() ||
+            (initial && !emptyForSync)) return false
+        return applyIncoming(payload)
+    }
+
+    private fun applyIncoming(payload: String): Boolean {
         if (!canPerform(BusinessAction.BACKUP)) return false
         val store = storage ?: return false
-        if (products.isNotEmpty() || contacts.isNotEmpty() || invoices.isNotEmpty() ||
-            vouchers.isNotEmpty() || ledger.getJournalEntries().isNotEmpty() || closedThrough >= 0L ||
-            warehouseRows.isNotEmpty() || transferRows.isNotEmpty()) return false
         val staged = BusinessRepository(nowMillis = nowMillis)
         return try {
             val state = BusinessSnapshotCodec.decode(payload)
+            val old = snapshot()
+            if (state.closedThrough < old.closedThrough ||
+                state.journal.take(old.journal.size) != old.journal ||
+                state.vouchers.take(old.vouchers.size) != old.vouchers ||
+                state.invoices.take(old.invoices.size) != old.invoices ||
+                state.stockTransfers.take(old.stockTransfers.size) != old.stockTransfers) return false
             staged.install(state)
             validateBackupVouchers(state)
             require(staged.auditBusiness().none { it.severity == AuditSeverity.ERROR })

@@ -32,7 +32,9 @@ internal actual fun postingReader(): suspend (String) -> String {
     return { code ->
         withContext(Dispatchers.IO) {
             requireNotNull(base)
-            val c = URL("$base/connect/redeem").openConnection() as HttpsURLConnection
+            val sync = code.contains('|')
+            val target = if (sync) "sync" else "redeem"
+            val c = URL("$base/connect/$target").openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects = false
                 c.requestMethod = "POST"
@@ -42,6 +44,7 @@ internal actual fun postingReader(): suspend (String) -> String {
                 c.readTimeout = 12000
                 c.setRequestProperty("Content-Type", "text/plain")
                 c.outputStream.use { it.write(code.encodeToByteArray()) }
+                if (sync && c.responseCode == 401) return@withContext "expired"
                 require(c.responseCode == 200 && c.contentType?.startsWith("text/plain") == true)
                 c.inputStream.bufferedReader().use { input ->
                     val data = StringBuilder()
@@ -49,7 +52,7 @@ internal actual fun postingReader(): suspend (String) -> String {
                     while (true) {
                         val n = input.read(buffer)
                         if (n < 0) break
-                        require(data.length + n <= 40000)
+                        require(data.length + n <= (if(sync) 17000000 else 40000))
                         data.append(buffer, 0, n)
                     }
                     data.toString()

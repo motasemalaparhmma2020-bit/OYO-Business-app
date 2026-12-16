@@ -1,3 +1,4 @@
+import {deliverCode} from './sms.mjs'
 import {service} from './server.mjs'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
@@ -6,13 +7,16 @@ import {readFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {mkdtempSync,rmSync} from 'node:fs'
 const dir=mkdtempSync(tmpdir()+'/oyo-')
-const origin='http://127.0.0.1:18787',codes=new Map()
+const edge=process.argv.includes('--edge')
+const origin=edge?'https://test.invalid':'http://127.0.0.1:18787',codes=new Map()
+const worker=edge?await (await import('./worker-test.mjs')).createFixture(codes):null
+const send=worker?worker.dispatchFetch.bind(worker):fetch
 const start=()=>service({path:dir+'/test.sqlite',origin,deliver:async(n,c)=>codes.set(n,c)}).listen(18787,'127.0.0.1')
-let server=start()
+let server=edge?null:start()
 function client(){
   let cookie='',uid
   return async(op,data={},expected=200)=>{
-    const r=await fetch(origin+'/connect/api',{method:'POST',headers:{connection:'close',cookie,origin,'content-type':'application/json'},body:JSON.stringify({uid,op,...data})})
+    const r=await send(origin+'/connect/api',{method:'POST',headers:{connection:'close',cookie,origin,'content-type':'application/json'},body:JSON.stringify({uid,op,...data})})
     const v=await r.json()
     assert.equal(r.status,expected,op+' '+JSON.stringify(v))
     if(r.headers.has('set-cookie')&&op==='verify'){cookie=r.headers.get('set-cookie').split(';')[0];uid=v.id}
@@ -20,6 +24,14 @@ function client(){
   }
 }
 try{
+  await assert.rejects(deliverCode({},'+967700000001','123456'),{status:503})
+  await deliverCode({TWILIO_ACCOUNT_SID:'AC'+'a'.repeat(32),TWILIO_AUTH_TOKEN:'test',TWILIO_FROM:'OYO'},
+    '+967700000001','123456',async(url,req)=>{
+      assert.ok(url.startsWith('https://api.twilio.com/'))
+      assert.equal(new URLSearchParams(req.body).get('To'),'+967700000001')
+      assert.ok(new URLSearchParams(req.body).get('Body').includes('123456'))
+      return Response.json({sid:'mock',status:'queued'})
+    })
   const a=client(),b=client(),c=client()
   await a('list',{},401)
   for(const [i,call] of [a,b,c].entries()){
@@ -52,7 +64,7 @@ try{
   assert.deepEqual((await b('history',{id:doc.id})).map(x=>x.action),['sent','accepted'])
   await b('decide',{...decision,action:'edit',reason:'خطأ'},409)
   const redeem=async(code,status)=>{
-    const r=await fetch(origin+'/connect/redeem',{method:'POST',headers:{'content-type':'text/plain',connection:'close'},body:code})
+    const r=await send(origin+'/connect/redeem',{method:'POST',headers:{'content-type':'text/plain',connection:'close'},body:code})
     assert.equal(r.status,status)
     return (await r.text()).split('\t')
   }
@@ -86,10 +98,38 @@ try{
   const vault={scope:'business',revision:0,encrypted:'OYO-ENC-1:'+'a'.repeat(32)+':'+'0'.repeat(24)+':'+'b'.repeat(64)}
   await a('upload',vault);await a('upload',vault,409)
   assert.equal((await b('download',vault)).revision,0)
-  server.close();await once(server,'close');server=start()
+  if(server){server.close();await once(server,'close');server=start()}
   assert.equal((await a('download',vault)).encrypted,vault.encrypted)
   assert.equal((await a('statement',{peer})).length,2)
+  await b('assign',{phone:'+967700000002',role:'cashier'},403)
+  const delegated={...inv,id:randomUUID(),owner:author}
+  await c('teamSend',delegated,403)
+  const grantRole=role=>a('assign',{phone:'+967700000002',role})
+  await grantRole('observer')
+  assert.ok((await c('teamList',{owner:author})).length)
+  await c('teamSend',delegated,403)
+  await grantRole('cashier')
+  await c('teamSend',{...delegated,kind:'buy'},403)
+  await c('teamSend',delegated)
+  assert.equal((await a('history',{id:delegated.id}))[0].actor,(await c('me')).id)
+  await grantRole('remove')
+  await c('teamList',{owner:author},403)
+  await c('teamSend',{...delegated,id:randomUUID()},403)
+  const device1=await a('pair',{scope:'business'}),device2=await a('pair',{scope:'business'})
+  const sync=async(device,mode,revision,value='',expected=200,scope='business')=>{
+    const r=await send(origin+'/connect/sync',{method:'POST',headers:{'content-type':'text/plain',connection:'close'},
+      body:[device.key,scope,mode,revision,value].join('|')})
+    assert.equal(r.status,expected);return r.text()
+  }
+  assert.equal(await sync(device1,'get',0),'same|0')
+  const large=vault.encrypted+'a'.repeat(2100000)
+  assert.equal(await sync(device1,'put',0,large),'saved|1')
+  assert.equal(await sync(device2,'get',0),'data|1|'+large)
+  assert.equal(await sync(device2,'put',0,vault.encrypted),'conflict|1')
+  await sync(device2,'get',0,'',401,'personal')
+  await a('unpair')
+  await sync(device2,'get',0,'',401)
   const stale=await a('issue',{id:doc.id})
   await a('logout');await redeem(stale.code,403);await a('me',{},401)
   console.log('PASS sessions, isolation, replay, mismatch, approvals, invoices, revisions, restart and logout')
-}finally{server.close();rmSync(dir,{recursive:true,force:true})}
+}finally{server?.close();await worker?.dispose();rmSync(dir,{recursive:true,force:true})}

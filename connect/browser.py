@@ -14,19 +14,37 @@ with tempfile.TemporaryDirectory() as root,sync_playwright() as pw:
                 break
             except OSError:time.sleep(.1)
         browser=pw.chromium.launch(executable_path=os.environ.get('CHROMIUM_EXECUTABLE'))
+        errors=[]
         def login(i):
             page=browser.new_page(viewport={'width':390,'height':840},is_mobile=True)
             page.set_default_timeout(7000)
             page.on('dialog',lambda d:d.accept())
-            page.on('pageerror',lambda e:print('Browser error',e))
+            page.on('pageerror',lambda e:errors.append(str(e)))
             page.goto(url)
             page.fill('#phone','+96770000000'+str(i))
             page.click('#start')
             expect(page.locator('#msg')).to_contain_text('خمس')
+            if i==1:page.select_option('#kind','shop')
             page.fill('#name','عميل'+str(i));page.fill('#code',code.read_text())
             page.click('#verify');page.wait_for_selector('#identity')
             return page
         a=login(1);b=login(2)
+        a.get_by_text('فريق النشاط والصلاحيات',exact=True).click()
+        a.fill('#staff-phone','+967700000002')
+        a.click('#assign')
+        expect(a.locator('#staff-list')).to_contain_text('كاشير')
+        b.get_by_text('فريق النشاط والصلاحيات',exact=True).click()
+        b.click('#refresh-team')
+        expect(b.locator('#organizations')).to_contain_text('كاشير')
+        a.select_option('#staff-role','remove');a.click('#assign')
+        expect(a.locator('#staff-list')).to_be_empty()
+        b.click('#refresh-team')
+        expect(b.locator('#organizations')).to_be_empty()
+        b.get_by_text('المزامنة التلقائية للدفاتر',exact=True).click()
+        b.click('#device-pair')
+        assert len(b.locator('#device-code input').input_value())==64
+        b.click('#revoke-devices')
+        expect(b.locator('#device-code')).to_be_empty()
         a.locator('#screen-home [data-go="lookup"]').click()
         expect(a.locator('#screen-title')).to_have_text('البحث عن مستخدم')
         a.fill('#target','+967700000002');a.click('#lookup')
@@ -63,6 +81,7 @@ with tempfile.TemporaryDirectory() as root,sync_playwright() as pw:
         a.locator('#screen-nav [data-go="home"]').click()
         expect(a.locator('#count-ok')).to_have_text('1')
         print('PASS mobile contexts, offline queue, reconnect, notification, approval and reload')
+        assert not errors,errors
         browser.close()
     finally:
         proc.terminate();proc.wait()

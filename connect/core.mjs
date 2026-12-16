@@ -1,0 +1,382 @@
+import {Buffer} from 'node:buffer'
+import {randomBytes,randomInt,createHash,randomUUID} from 'node:crypto'
+const hash=x=>createHash('sha256').update(x).digest('hex')
+export function check(ok,message='بيانات غير صالحة',status=400){
+  if(!ok) throw Object.assign(new Error(message),{status})
+}
+const phone=x=>typeof x==='string' && /^\+[1-9]\d{7,14}$/.test(x)
+const clean=(s,max)=>typeof s==='string'&&s.trim()&&s.length<=max&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(s)
+const money=x=>Number.isSafeInteger(x)&&x>0&&x<=1e12
+export function image(data){
+  check(typeof data==='string'&&data.length<=2800000&&/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(data))
+  const b=Buffer.from(data.split(',')[1],'base64')
+  check(b.length>10&&b.readUInt16BE()===65496)
+  return b
+}
+export function handler({db,origin,deliver,scan,asset,edge=false}){
+  const dev=/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
+  check(dev||new URL(origin).protocol==='https:')
+
+  db.exec(`
+
+
+    CREATE TABLE IF NOT EXISTS parts(k TEXT,n INTEGER,v TEXT,PRIMARY KEY(k,n));
+    CREATE TABLE IF NOT EXISTS otp(k TEXT PRIMARY KEY,digest TEXT,untilms INTEGER,tries INTEGER);
+    CREATE TABLE IF NOT EXISTS throttle(k TEXT PRIMARY KEY,n INTEGER,untilms INTEGER);
+    CREATE TABLE IF NOT EXISTS grants(k TEXT PRIMARY KEY,doc TEXT,uid TEXT,session TEXT,untilms INTEGER);
+    CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,phone TEXT UNIQUE,name TEXT,kind TEXT);
+    CREATE TABLE IF NOT EXISTS members(owner TEXT REFERENCES users,staff TEXT REFERENCES users,role TEXT,PRIMARY KEY(owner,staff));
+    CREATE TABLE IF NOT EXISTS teamlog(seq INTEGER PRIMARY KEY,owner TEXT,actor TEXT,target TEXT,operation TEXT,at INTEGER);
+    CREATE TABLE IF NOT EXISTS devices(k TEXT PRIMARY KEY,uid TEXT,session TEXT,scope TEXT,expires INTEGER);
+    CREATE TABLE IF NOT EXISTS ledgers(uid TEXT,scope TEXT,rev INTEGER,PRIMARY KEY(uid,scope));
+    CREATE TABLE IF NOT EXISTS secrets(uid TEXT PRIMARY KEY REFERENCES users,k TEXT);
+    CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT REFERENCES users,expires INTEGER);
+    CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY,author TEXT REFERENCES users,peer TEXT REFERENCES users,
+      body TEXT,digest TEXT,proof TEXT,ref TEXT,status TEXT,reason TEXT,created INTEGER,changed INTEGER);
+    CREATE UNIQUE INDEX IF NOT EXISTS live_ref ON docs(ref) WHERE status IN ('pending','accepted');
+    CREATE UNIQUE INDEX IF NOT EXISTS live_proof ON docs(json_extract(body,'$.proofHash')) WHERE status IN ('pending','accepted');
+    CREATE INDEX IF NOT EXISTS by_author ON docs(author,changed);
+    CREATE INDEX IF NOT EXISTS by_peer ON docs(peer,changed);
+    CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,doc TEXT REFERENCES docs,actor TEXT REFERENCES users,
+      action TEXT,at INTEGER,digest TEXT,reason TEXT);
+    CREATE TABLE IF NOT EXISTS journal(doc TEXT REFERENCES docs,uid TEXT REFERENCES users,other TEXT REFERENCES users,
+      kind TEXT,amount INTEGER,at INTEGER,PRIMARY KEY(doc,uid));
+    CREATE TABLE IF NOT EXISTS vault(uid TEXT REFERENCES users,scope TEXT,revision INTEGER,encrypted TEXT,PRIMARY KEY(uid,scope));
+  `)
+  const q=sql=>db.prepare(sql)
+  const tx=fn=>db.atomic(fn)
+  // Split ASCII envelopes below the SQLite row limit of the edge runtime.
+  function put(k,value){
+    q('DELETE FROM parts WHERE k=?').run(k)
+    for(let i=0;i<value.length;i+=400000)q('INSERT INTO parts VALUES(?,?,?)').run(k,i,value.slice(i,i+400000))
+  }
+  const read=k=>q('SELECT v FROM parts WHERE k=? ORDER BY n').all(k).map(x=>x.v).join('')
+  const streams=new Map()
+  function limit(key,max,period){
+    const now=Date.now(),k=hash(key)
+    q('DELETE FROM throttle WHERE untilms<=?').run(now)
+    const {n}=q('INSERT INTO throttle VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 RETURNING n').get(k,now+period)
+    check(n<=max,'محاولات كثيرة، انتظر قليلًا',429)
+  }
+  function notify(...ids){
+    for(const [r,s] of streams)if(ids.includes(s.id)&&s.expires>Date.now())r.write('data: refresh\n\n')
+  }
+  const cookie=dev?'oyo':'__Host-oyo'
+  const who=(token)=>q('SELECT u.*,s.expires FROM sessions s JOIN users u ON u.id=s.uid WHERE token=? AND expires>?').get(token,Date.now())
+  function submit(u,b){
+    const {id,peer,kind,amount,method,reference='',note='',items=[],proof='',previous=''}=b
+    check(typeof id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)&&typeof peer==='string'&&peer!==u.id&&q('SELECT id FROM users WHERE id=?').get(peer))
+    check(['pay','receive','sale','buy'].includes(kind)&&money(amount)&&Array.isArray(items))
+    check(note===''||clean(note,300))
+    const invoice=['sale','buy'].includes(kind)
+    if(invoice){
+      check(method==='credit'&&items.length>0&&items.length<=100&&reference===''&&!proof)
+      let total=0
+      for(const row of items){
+        check(row&&Object.keys(row).length===3&&clean(row.name,100)&&money(row.qty)&&money(row.price)&&money(row.qty*row.price))
+        total+=row.qty*row.price
+      }
+      check(total===amount,'إجمالي الأصناف لا يطابق الفاتورة')
+    }else{
+      check(!items.length&&['cash','jaib','bank','remittance'].includes(method))
+      check(typeof reference==='string'&&(method==='cash'?reference==='':/^[A-Z0-9-]{5,60}$/.test(reference)),'راجع رقم الحوالة')
+    }
+    check(typeof proof==='string')
+    const proofHash=proof?hash(image(proof)):null
+    check(typeof previous==='string')
+    const body=JSON.stringify({kind,amount,method,reference,note,items,proofHash,previous,currency:'YER'})
+    check(body.length<=30000)
+    const digest=hash(JSON.stringify([id,u.id,peer,body]))
+    const existing=q('SELECT * FROM docs WHERE id=?').get(id)
+    if(existing){check(existing.digest===digest,'تعارض مع عملية سابقة',409);return {id,status:existing.status}}
+    if(previous){
+      check(q("SELECT id FROM docs WHERE id=? AND author=? AND peer=? AND status IN ('edit','rejected','waiting')").get(previous,u.id,peer),'لا يمكن استبدال السند')
+      check(!q("SELECT id FROM docs WHERE json_extract(body,'$.previous')=?").get(previous),'سبق إرسال التصحيح',409)
+    }
+    const ref=reference?method+':'+reference.replaceAll('-',''):null
+    check(!ref||ref.length>method.length+5)
+    if(ref)check(!q("SELECT id FROM docs WHERE ref=? AND status IN ('pending','accepted')").get(ref),'مرجع مستخدم',409)
+    if(proofHash)check(!q("SELECT id FROM docs WHERE json_extract(body,'$.proofHash')=? AND status IN ('pending','accepted')").get(proofHash),'سبق استخدام هذا الإثبات',409)
+    const now=Date.now()
+    q("INSERT INTO docs VALUES(?,?,?,?,?,?,?,'pending','',?,?)").run(id,u.id,peer,body,digest,'',ref,now,now)
+    if(proof)put('proof:'+id,proof)
+    q("INSERT INTO events(doc,actor,action,at,digest,reason) VALUES(?,?,'sent',?,?,'')").run(id,u.actor||u.id,now,digest)
+    return {id,status:'pending'}
+  }
+  function decide(u,b){
+    const d=q('SELECT * FROM docs WHERE id=? AND peer=?').get(b.id,u.id)
+    check(d,'غير مصرح',403)
+    const {action,reason=''}=b
+    check(['accepted','rejected','edit','waiting'].includes(action)&&b.digest===d.digest)
+    check(action==='accepted'?reason==='':clean(reason,200),'أدخل السبب')
+    const doc=JSON.parse(d.body),now=Date.now()
+    if(action==='accepted')check(b.confirm===true&&b.amount===doc.amount&&b.reference===doc.reference,'المبلغ أو المرجع لا يطابق المستند')
+    if(d.status===action&&d.reason===reason)return d.author
+    check(d.status==='pending','تمت مراجعة هذه النسخة',409)
+    if(action==='accepted'){
+      const inverse={pay:'receive',receive:'pay',sale:'buy',buy:'sale'}
+      const add=q('INSERT INTO journal VALUES(?,?,?,?,?,?)')
+      add.run(d.id,d.author,u.id,doc.kind,doc.amount,now)
+      add.run(d.id,u.id,d.author,inverse[doc.kind],doc.amount,now)
+    }
+    q('UPDATE docs SET status=?,reason=?,changed=? WHERE id=?').run(action,reason,now,d.id)
+    q('INSERT INTO events(doc,actor,action,at,digest,reason) VALUES(?,?,?,?,?,?)').run(d.id,u.id,action,now,d.digest,reason)
+    return d.author
+  }
+  // A short-lived, single-use capability for a single side of an approved document.
+  // Never include it in URLs, logs, localStorage or the permanent journal.
+
+  function issue(u,id,session){
+    check(typeof id==='string')
+    limit('grant'+u.id,30,60000)
+    check(q('SELECT doc FROM journal WHERE doc=? AND uid=?').get(id,u.id),'لا يوجد مستند معتمد لهذا الحساب',403)
+    const code=randomBytes(16).toString('hex'),now=Date.now()
+    q('DELETE FROM grants WHERE untilms<=? OR (doc=? AND uid=?)').run(now,id,u.id)
+    q('INSERT INTO grants VALUES(?,?,?,?,?)').run(hash(code),id,u.id,session,now+180000)
+    return {code}
+  }
+  function redeem(code,session){
+    check(typeof code==='string'&&/^[a-f0-9]{32}$/.test(code))
+    const key=hash(code),g=q('SELECT doc AS id,uid,session,untilms FROM grants WHERE k=?').get(key)
+    check(g&&g.untilms>Date.now()&&who(g.session)?.id===g.uid,'رمز منتهي أو غير صالح',403)
+    if(session)check(session.id===g.uid,'تغيّر الحساب',403)
+    q('DELETE FROM grants WHERE k=?').run(key)
+    const r=q(`SELECT j.kind,j.amount,j.at,o.phone AS owner,o.kind AS scope,p.phone AS peer,p.name,d.body
+      FROM journal j JOIN docs d ON d.id=j.doc JOIN users o ON j.uid=o.id JOIN users p ON j.other=p.id
+      WHERE j.doc=? AND j.uid=? AND d.status='accepted'`).get(g.id,g.uid)
+    check(r,'غير معتمد',403)
+    const b=JSON.parse(r.body)
+    check(b.amount===r.amount&&b.currency==='YER')
+    const fields=['OYO1',g.uid,g.id,r.owner,r.scope,r.peer,r.name,r.kind,r.amount,b.currency,r.at,b.method,b.reference,b.items.length]
+    for(const item of b.items)fields.push(item.name,item.qty,item.price)
+    return fields.join('\t')
+  }
+  function sync(text,caller){
+    const [key,scope,mode,version,envelope,...extra]=text.split('|')
+    check(/^[0-9a-f]{64}$/.test(key)&&['personal','business'].includes(scope)&&!extra.length)
+    const device=q('SELECT * FROM devices WHERE k=? AND scope=? AND expires>?').get(hash(key),scope,Date.now())
+    check(device&&who(device.session)?.id===device.uid&&(!caller||caller.id===device.uid),'انتهى الربط',401)
+    const uid=device.uid, prefix='sync:'+uid+':'+scope+':'
+    const rev=q('SELECT rev FROM ledgers WHERE uid=? AND scope=?').get(uid,scope)?.rev||0
+    check(/^([0-9]{1,14})$/.test(version))
+    if(mode==='get'){
+      if(rev===Number(version))return 'same|'+rev
+      return 'data|'+rev+'|'+read(prefix+rev)
+    }
+    check(mode==='put'&&typeof envelope==='string'&&envelope.length<=16800000&&
+      /^OYO-ENC-1:[0-9a-f]{32}:[0-9a-f]{24}:[0-9a-f]{32,}$/.test(envelope))
+    if(rev!==Number(version))return 'conflict|'+rev
+    put(prefix+(rev+1),envelope)
+    if(rev>1)q('DELETE FROM parts WHERE k=?').run(prefix+(rev-1))
+    q('INSERT OR REPLACE INTO ledgers VALUES(?,?,?)').run(uid,scope,rev+1)
+    return 'saved|'+(rev+1)
+  }
+  return async(req,res)=>{
+    res.setHeader('Cache-Control','no-store')
+    res.setHeader('X-Content-Type-Options','nosniff')
+    res.setHeader('X-Frame-Options','DENY')
+    res.setHeader('Content-Type','application/json; charset=utf-8')
+    try{
+      const route=req.url
+      if(req.method==='GET'&&route==='/connect/ready'){res.setHeader('X-Oyo-Connect','1');return res.end('{}')}
+      if(req.method==='GET'&&['/connect/','/connect/connect.js','/connect/statement.mjs'].includes(route)){
+        const js=route.endsWith('.js')||route.endsWith('.mjs')
+        res.setHeader('Content-Type',js?'text/javascript':'text/html; charset=utf-8')
+        res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        return res.end(asset(js?route.slice('/connect/'.length):'index.html'))
+      }
+      const token=hash((req.headers.cookie||'').split('; ').find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
+      const u=who(token)
+      if(route==='/connect/events'&&req.method==='GET'){
+        check(u,'سجّل الدخول',401)
+        check([...streams.values()].filter(s=>s.id===u.id).length<10,'اتصالات كثيرة',429)
+        res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'})
+        streams.set(res,{...u,token});res.write('data: refresh\n\n')
+        const timer=setInterval(()=>{
+          if(who(token))res.write(': ping\n\n')
+          else res.end('event: expired\ndata: logout\n\n')
+        },15000)
+        res.on('close',()=>{clearInterval(timer);streams.delete(res)})
+        return
+      }
+      if(route==='/connect/sync'&&req.method==='POST'){
+        check(req.headers['content-type']==='text/plain'&&(!req.headers.origin||req.headers.origin===origin),'غير مصرح',403)
+        let text=''
+        for await(const chunk of req){text+=chunk.toString();check(text.length<=17000000)}
+        if(req.headers.origin)check(u&&who(token),'سجّل الدخول',401)
+        const reply=tx(()=>sync(text,u))
+        res.setHeader('Content-Type','text/plain; charset=utf-8')
+        return res.end(reply)
+      }
+      if(route==='/connect/redeem'&&req.method==='POST'){
+        check(req.headers['content-type']==='text/plain'&&(!req.headers.origin||req.headers.origin===origin),'غير مصرح',403)
+        let code=''
+        for await(const chunk of req){code+=chunk.toString();check(code.length<=32)}
+        if(req.headers.origin)check(u&&who(token),'سجّل الدخول',401)
+        const record=redeem(code,u)
+        res.setHeader('Content-Type','text/plain; charset=utf-8')
+        return res.end(record)
+      }
+      check(route==='/connect/api'&&req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json','طلب غير مصرح',403)
+      const chunks=[];let size=0
+      for await(const c of req){size+=c.length;check(size<=(u?17000000:2048));chunks.push(c)}
+      let b
+      try{b=JSON.parse(Buffer.concat(chunks).toString())}catch{check(false)}
+      check(b&&typeof b.op==='string')
+      const ok=v=>res.end(JSON.stringify(v))
+      if(b.op==='start'||b.op==='verify'){
+        check(phone(b.phone),'أدخل الرقم بمفتاح الدولة')
+        const n=b.phone,now=Date.now()
+        limit('auth',100,60000)
+        if(b.op==='start'){
+          limit('daily-total',100,86400000)
+          if(edge)limit('sender:'+req.headers['cf-connecting-ip'],10,3600000)
+          limit('send'+n,1,60000);limit('day'+n,6,86400000)
+          q('DELETE FROM otp WHERE untilms<=?').run(now)
+          const code=String(randomInt(100000,1000000))
+          await deliver(n,code)
+          q('INSERT OR REPLACE INTO otp VALUES(?,?,?,0)').run(hash(n),hash(n+':'+code),Date.now()+300000)
+          return ok({sent:true})
+        }
+        const x=q('UPDATE otp SET tries=tries+1 WHERE k=? RETURNING *').get(hash(n))
+        check(x&&x.untilms>now&&x.tries<=5&&typeof b.code==='string'&&x.digest===hash(n+':'+b.code),'رمز غير صحيح أو منتهي',401)
+        q('DELETE FROM otp WHERE k=?').run(hash(n))
+        let user=q('SELECT id FROM users WHERE phone=?').get(n)
+        if(!user){
+          check(clean(b.name,70)&&['personal','shop','supplier'].includes(b.kind))
+          user={id:randomUUID()}
+          q('INSERT INTO users VALUES(?,?,?,?)').run(user.id,n,b.name.trim(),b.kind)
+        }
+        const key=randomBytes(32).toString('hex')
+        q('DELETE FROM sessions WHERE expires<=? OR token=?').run(now,token)
+        q('INSERT INTO sessions VALUES(?,?,?)').run(hash(key),user.id,now+43200000)
+        res.setHeader('Set-Cookie',cookie+'='+key+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(dev?'':'; Secure'))
+        return ok({id:user.id})
+      }
+      check(u&&who(token),'سجّل الدخول',401)
+      if(b.op==='logout'){
+        q('DELETE FROM sessions WHERE token=?').run(token)
+        for(const [client,session] of streams)if(session.token===token)client.end('event: expired\ndata: logout\n\n')
+        res.setHeader('Set-Cookie',cookie+'=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0'+(dev?'':'; Secure'))
+        return ok({})
+      }
+      check(b.uid===u.id||b.op==='me','تغير الحساب، أعد فتح الصفحة',403)
+      if(b.op==='me'){
+        q('INSERT OR IGNORE INTO secrets VALUES(?,?)').run(u.id,randomBytes(32).toString('base64'))
+        return ok({...u,edge,key:q('SELECT k FROM secrets WHERE uid=?').get(u.id).k})
+      }
+      if(b.op==='pair'){
+        check(['business','personal'].includes(b.scope))
+        limit('pair'+u.id,12,60000)
+        const key=randomBytes(32).toString('hex')
+        q('DELETE FROM devices WHERE expires<=?').run(Date.now())
+        q('INSERT INTO devices VALUES(?,?,?,?,?)').run(hash(key),u.id,token,b.scope,u.expires)
+        return ok({key,expires:u.expires})
+      }
+      if(b.op==='unpair'){
+        q('DELETE FROM devices WHERE uid=?').run(u.id)
+        return ok({})
+      }
+      if(b.op==='team'){
+        const members=q('SELECT u.name,u.phone,m.role FROM members m JOIN users u ON m.staff=u.id WHERE owner=?').all(u.id)
+        const owners=q('SELECT u.id,u.name,u.phone,m.role FROM members m JOIN users u ON m.owner=u.id WHERE staff=?').all(u.id)
+        return ok({members,owners})
+      }
+      if(b.op==='assign'){
+        check(u.kind!=='personal','الحساب التجاري مطلوب',403)
+        check(phone(b.phone)&&['cashier','purchaser','observer','remove'].includes(b.role))
+        limit('assign'+u.id,20,60000)
+        const staff=q('SELECT id FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
+        check(staff,'اختر حساب موظف موثقًا')
+        tx(()=>{
+          if(b.role==='remove')q('DELETE FROM members WHERE owner=? AND staff=?').run(u.id,staff.id)
+          else q('INSERT OR REPLACE INTO members VALUES(?,?,?)').run(u.id,staff.id,b.role)
+          q('INSERT INTO teamlog(owner,actor,target,operation,at) VALUES(?,?,?,?,?)').run(u.id,u.id,staff.id,b.role,Date.now())
+        })
+        notify(staff.id,u.id);return ok({})
+      }
+      if(b.op==='teamLog'){
+        check(u.kind!=='personal','غير مصرح',403)
+        return ok(q('SELECT l.*,u.name FROM teamlog l JOIN users u ON u.id=l.actor WHERE owner=? ORDER BY seq DESC LIMIT 100').all(u.id))
+      }
+      if(b.op==='teamList'||b.op==='teamSend'){
+        check(typeof b.owner==='string')
+        const member=q('SELECT role FROM members WHERE owner=? AND staff=?').get(b.owner,u.id)
+        check(member,'لا توجد صلاحية لهذا النشاط',403)
+        const rights={cashier:['sale','receive'],purchaser:['buy'],observer:[]}
+        if(b.op==='teamList'){
+          return ok(q(`SELECT d.id,d.status,d.created,json_extract(d.body,'$.kind') AS kind,
+            json_extract(d.body,'$.amount') AS amount FROM docs d WHERE d.author=? ORDER BY d.created DESC LIMIT 100`).all(b.owner)
+            .filter(v=>member.role==='observer'||rights[member.role].includes(v.kind)))
+        }
+        check(rights[member.role].includes(b.kind)&&b.peer!==u.id&&!b.previous,'لا تملك صلاحية هذه العملية',403)
+        limit('staffsend'+u.id,30,60000)
+        const v=tx(()=>{
+          const retry=q('SELECT actor FROM events WHERE doc=? AND action=?').get(b.id,'sent')
+          check(!retry||retry.actor===u.id,'عملية مستخدمة',409)
+          const result=submit({id:b.owner,actor:u.id},b)
+          if(!retry)q('INSERT INTO teamlog(owner,actor,target,operation,at) VALUES(?,?,?,?,?)').run(b.owner,u.id,b.id,b.kind,Date.now())
+          return result
+        })
+        notify(u.id,b.owner,b.peer);return ok(v)
+      }
+      if(b.op==='lookup'){
+        limit('find'+u.id,20,60000);check(phone(b.phone))
+        const peer=q('SELECT id,name,kind FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
+        check(peer,'لا يوجد حساب مطابق',404);return ok(peer)
+      }
+      if(b.op==='issue')return ok(issue(u,b.id,token))
+      if(b.op==='scan'){limit('ocr'+u.id,6,60000);const v=await scan(b.proof);if(b.crop)v.amount=(await scan(b.crop,true)).amount||v.amount;return ok(v)}
+      if(b.op==='send'){limit('sendDoc'+u.id,50,60000);const v=tx(()=>submit(u,b));notify(u.id,b.peer);return ok(v)}
+      if(b.op==='cancel'){
+        const peer=tx(()=>{
+          const d=q('SELECT * FROM docs WHERE id=? AND author=?').get(b.id,u.id)
+          check(d,'غير مصرح',403)
+          check(d.digest===b.digest,'النسخة غير مطابقة',409)
+          check(clean(b.reason,200),'أدخل سبب الإلغاء')
+          if(d.status==='cancelled'&&d.reason===b.reason)return d.peer
+          check(d.status==='pending','لم يعد السند قيد الانتظار',409)
+          const now=Date.now()
+          q("UPDATE docs SET status='cancelled',reason=?,changed=? WHERE id=?").run(b.reason,now,d.id)
+          q("INSERT INTO events(doc,actor,action,at,digest,reason) VALUES(?,?,'cancelled',?,?,?)").run(d.id,u.id,now,d.digest,b.reason)
+          return d.peer
+        })
+        notify(u.id,peer);return ok({})
+      }
+      if(b.op==='decide'){const author=tx(()=>decide(u,b));notify(author,u.id);return ok({})}
+      if(b.op==='list'){
+        const rows=q('SELECT d.id,author,peer,body,digest,status,reason,created,changed,u.name,u.phone FROM docs d JOIN users u ON u.id=CASE WHEN author=? THEN peer ELSE author END WHERE author=? OR peer=? ORDER BY changed DESC,d.id').all(u.id,u.id,u.id)
+        return ok(rows.map(r=>({...r,body:JSON.parse(r.body)})))
+      }
+      if(b.op==='proof'){
+        const row=q('SELECT proof FROM docs WHERE id=? AND (peer=? OR author=?)').get(b.id,u.id,u.id)
+        check(row,'غير مصرح',403);return ok({proof:row.proof||read('proof:'+b.id)})
+      }
+      if(b.op==='history'){
+        const row=q('SELECT id FROM docs WHERE id=? AND (peer=? OR author=?)').get(b.id,u.id,u.id)
+        check(row,'غير مصرح',403)
+        return ok(q('SELECT actor,action,at,digest,reason FROM events WHERE doc=? ORDER BY seq').all(row.id))
+      }
+      if(b.op==='statement')return ok(q('SELECT * FROM journal WHERE uid=? AND other=? ORDER BY at,doc').all(u.id,b.peer))
+      if(['download','upload'].includes(b.op)){
+        check(['personal','business'].includes(b.scope))
+        const get=()=>q('SELECT revision,encrypted FROM vault WHERE uid=? AND scope=?').get(u.id,b.scope)||{revision:0}
+        if(b.op==='download'){
+          const current=get()
+          if(current.revision&&!current.encrypted)current.encrypted=read('vault:'+u.id+':'+b.scope)
+          return ok(current)
+        }
+        check(typeof b.encrypted==='string'&&/^OYO-ENC-1:[a-f0-9]{32}:[a-f0-9]{24}:[a-f0-9]{32,}$/.test(b.encrypted))
+        const revision=tx(()=>{
+          const current=get()
+          check(current.revision===b.revision,'توجد نسخة أحدث، نزّلها أولاً',409)
+          q('INSERT OR REPLACE INTO vault VALUES(?,?,?,?)').run(u.id,b.scope,b.revision+1,'')
+          put('vault:'+u.id+':'+b.scope,b.encrypted)
+          return b.revision+1
+        })
+        return ok({revision})
+      }
+      check(false)
+    }catch(e){res.statusCode=e.status||500;res.end(JSON.stringify({error:e.status?e.message:'تعذر إكمال الطلب'}))}
+  }
+}

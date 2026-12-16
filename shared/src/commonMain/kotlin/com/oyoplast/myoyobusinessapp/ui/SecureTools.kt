@@ -15,7 +15,8 @@ import kotlinx.coroutines.launch
 @Composable internal expect fun connectLauncher(): (() -> Unit)?
 
 @Composable
-internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository?) {
+internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository?,
+    session: MutableState<LedgerSync?>, status: MutableState<String>) {
     var posting by remember { mutableStateOf(false) }
     if (posting) PostingDialog(business, personal) { posting = false }
     val open = connectLauncher()
@@ -32,6 +33,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             TextButton(onClick = { posting = true }) { Text("ترحيل") }
             TextButton(onClick = { dialog = true }) { Text("مساعد أويو المحلي") }
         }
+        SyncPanel(session, status)
         if (unavailable) Text("لم يُضبط رابط خدمة أويو الآمن لهذا الإصدار.", Modifier.padding(8.dp))
     }
     if (dialog) {
@@ -40,7 +42,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             title = { Text("بحث وتحليل محلي") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text("إجابات محسوبة من بيانات الجهاز وفق قواعد محددة.")
+                    Text("نموذج عربي محلي لفهم السؤال. تُحسب الإجابات من دفتر الجهاز.")
                     Row {
                         FilterChip(selected = individual, onClick = { individual = true; answer = ""; query = "" },
                             label = { Text("الشخصي") })
@@ -212,4 +214,62 @@ private fun PostingDialog(business: BusinessRepository, personal: PersonalReposi
         },
         dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("إغلاق") } }
     )
+}
+
+@Composable
+internal fun SyncRunner(business: BusinessRepository, personal: PersonalRepository?,
+    session: MutableState<LedgerSync?>, status: MutableState<String>) {
+    val current = session.value
+    LaunchedEffect(current) {
+        if (current == null) return@LaunchedEffect
+        while (!current.stopped) {
+            val message = try {
+                current.tick(business, personal)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+              catch (_: Exception) { "المزامنة متوقفة مؤقتًا. إعادة المحاولة بعد ٢٠ ثانية" }
+            if (session.value !== current) break
+            status.value = message
+            if (current.stopped) { session.value = null; break }
+            kotlinx.coroutines.delay(20000)
+        }
+    }
+}
+
+@Composable
+private fun SyncPanel(session: MutableState<LedgerSync?>, status: MutableState<String>) {
+    var show by remember { mutableStateOf(false) }
+    val call = postingReader()
+    TextButton(onClick = { show = true }) {
+        Text("مزامنة • " + status.value.ifEmpty { "ربط هذا الجهاز" })
+    }
+    if (!show) return
+    var individual by remember { mutableStateOf(true) }
+    var code by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    var again by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = { show = false }, title = { Text("مزامنة الدفتر المشفر") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            if (session.value != null) Text(status.value)
+            else {
+                Text("أنشئ رمزًا من Connect لنفس الحساب والدفتر. استخدم كلمة تشفير واحدة على الجهازين. يبدأ الربط الثاني بدفتر فارغ أو مطابق. يعمل أثناء فتح التطبيق حتى إنهاء الجلسة.")
+                Row {
+                    FilterChip(selected = individual, onClick = { individual = true }, label = { Text("شخصي") })
+                    FilterChip(selected = !individual, onClick = { individual = false }, label = { Text("تجاري") })
+                }
+                OutlinedTextField(code,{ code = it.trim().take(64) },label = { Text("رمز الجهاز") },
+                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(pass,{ pass = it.take(128) },label = { Text("كلمة تشفير الدفتر") },
+                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
+                OutlinedTextField(again,{ again = it.take(128) },label = { Text("تأكيد الكلمة") },
+                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
+            }
+        } },
+        confirmButton = {
+            if (session.value != null) TextButton(onClick = { session.value=null; status.value="توقفت"; show=false }) { Text("إيقاف") }
+            else Button(enabled = Regex("[a-f0-9]{64}").matches(code) && pass.length>=12 && pass==again, onClick = {
+                session.value = LedgerSync(if (individual) "personal" else "business",code,pass,call,
+                    { data,pwd -> encryptPersonalBackup(data,pwd) }, { data,pwd -> decryptPersonalBackup(data,pwd) })
+                status.value="تجري المطابقة";show=false
+            }) { Text("ربط ومزامنة") }
+        },dismissButton = { TextButton(onClick = { show=false }) { Text("إغلاق") } })
 }

@@ -34,6 +34,19 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <div id="screen-title" role="heading" aria-level="2"></div>
 <div id="screen-home" data-screen="home">
 <section class="hero"><h2>مركز التواصل المالي</h2><small>سنداتك وفواتيرك مع الأطراف المالية في مكان واحد</small></section>
+<details><summary>فريق النشاط والصلاحيات</summary>
+<div id="management" hidden>
+<label>رقم موظف مسجل<input id="staff-phone" type="tel" dir="ltr"></label>
+<select id="staff-role" aria-label="الدور"><option value="cashier">كاشير • بيع وقبض</option><option value="purchaser">مشتريات • شراء آجل</option><option value="observer">مراجع • ملخص الصادر</option><option value="remove">إلغاء الصلاحيات</option></select>
+<button id="assign">تطبيق الصلاحية</button><div id="staff-list"></div>
+<button id="audit-team">سجل الفريق</button><div id="team-log"></div></div>
+<button id="refresh-team">تحديث صلاحياتي</button><div id="organizations"></div>
+</details>
+<details><summary>المزامنة التلقائية للدفاتر</summary>
+<small>رمز خاص يمنح وصولًا إلى نسخة مشفّرة حتى انتهاء الجلسة. لا تشاركه. انسخه إلى «مزامنة» في شاشة اختيار الحساب على جهازك.</small>
+<select id="device-scope" aria-label="دفتر المزامنة"><option value="personal">الشخصي</option><option value="business">التجاري</option></select>
+<button id="device-pair">إنشاء رمز جهاز</button><button id="revoke-devices">فصل كل الأجهزة</button>
+<div id="device-code"></div></details>
 <div id="metrics" aria-label="ملخص السندات"><button data-go="incoming"><b id="count-in">—</b>وارد جديد</button><button data-go="pending"><b id="count-pending">—</b>معلق</button><button data-go="account"><b id="count-ok">—</b>معتمد</button></div>
 <div class="menu">
 <button data-go="lookup"><span class="icon">⌕</span><span class="copy"><b>البحث عن مستخدم</b><small>البحث برقم هاتف موثق</small></span><span class="chevron">‹</span></button>
@@ -52,6 +65,7 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <div id="peer" role="status"></div>
 <button id="choose-peer" hidden class="primary wide">إنشاء سند أو فاتورة لهذا الطرف</button></section>
 <details id="compose"><summary>＋ إرسال سند أو فاتورة</summary>
+<label>الإرسال باسم<select id="send-owner"><option value="">حسابي</option></select></label>
 <select id="type" aria-label="المستند"><option value="pay">سند صرف</option><option value="receive">سند قبض</option><option value="sale">فاتورة بيع آجل</option><option value="buy">فاتورة شراء آجل</option></select>
 <label>المبلغ بالريال اليمني<input id="amount" inputmode="numeric"></label>
 <div id="payment">

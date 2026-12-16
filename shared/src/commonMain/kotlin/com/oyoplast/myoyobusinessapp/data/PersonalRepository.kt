@@ -216,6 +216,15 @@ class PersonalRepository(private val store: BusinessStore? = null,
     fun saveProfile(name:String,phone:String,notifications:Boolean):Boolean =
         commit(state.value.copy(profile=PersonalProfile(name.trim(),phone.trim(),notifications)))
     fun exportBackup():String = encode(state.value)
+    internal val emptyForSync get() = state.value == PersonalState()
+    internal fun acceptSync(expected:String, payload:String, initial:Boolean):Boolean {
+        if (store == null || exportBackup()!=expected || (initial && !emptyForSync)) return false
+        return try {
+            val next=decode(payload)
+            if(next.entries.take(state.value.entries.size)!=state.value.entries) return false
+            commit(next)
+        } catch (_:Exception) { false }
+    }
     fun restoreEmpty(payload:String):Boolean {
         if (store == null || state.value != PersonalState()) return false
         return try { commit(decode(payload)) } catch (_:Exception) { false }

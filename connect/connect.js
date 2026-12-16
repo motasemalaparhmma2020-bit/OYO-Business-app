@@ -111,7 +111,7 @@ async function flush(){
       try{
         const raw=await crypto.subtle.decrypt({name:'AES-GCM',iv:item.iv},key,item.cipher)
         const data=JSON.parse(new TextDecoder().decode(raw))
-        await api('send',data)
+        await api(data.owner?'teamSend':'send',data)
         await store('delete',item.id)
         msg('تم الإرسال، بانتظار مراجعة الطرف الآخر')
       }catch(e){
@@ -265,11 +265,20 @@ async function enter(){
   delete user.key
   $('identity').textContent=user.name+' · '+user.phone
   $('home').hidden=false;$('auth').hidden=true;render()
+  if(user.edge){
+    $('scan').hidden=true
+    $('suggest').textContent='أدخل المبلغ والمرجع يدويًا. الإرفاق متاح.'
+
+    const timer=setInterval(()=>{if(!document.hidden)refresh().catch(()=>msg('تعذر تحديث الوارد'))},15000)
+    stream={close:()=>clearInterval(timer)}
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})})
+  }else{
   stream=new EventSource('/connect/events')
   stream.addEventListener('expired',()=>{stream.close();location.reload()})
   stream.onmessage=()=>refresh().catch(()=>msg('تعذر تحديث الوارد'))
   stream.onerror=()=>msg('انقطع الاتصال، سيعاد الاتصال تلقائيًا')
-  await flush();await refresh()
+  }
+  await flush();await refresh();await loadTeam()
 }
 on('start',async()=>{await api('start',{phone:digits(val('phone'))});msg('أدخل الرمز خلال خمس دقائق')})
 on('verify',async()=>{
@@ -293,7 +302,7 @@ $('search').oninput=render
 $('account-search').oninput=renderAccounts
 $('list-from').onchange=$('list-to').onchange=$('status-filter').onchange=render
 function reset(){
-  previous='';peer=null;scanResult=null;$('target').disabled=false
+  $('send-owner').value='';previous='';peer=null;scanResult=null;$('target').disabled=false
   for(const id of ['amount','target','note','file','reference','items'])$(id).value=''
   showPeer();$('suggest').textContent='';$('compose').open=false
 }
@@ -340,8 +349,10 @@ on('send',async()=>{
   if(!Number.isSafeInteger(amount)||amount<=0||invoice&&items.reduce((a,i)=>a+i.qty*i.price,0)!==amount)throw Error('راجع المبلغ والأصناف')
   if(!invoice&&method!=='cash'&&!/^[A-Z0-9-]{5,60}$/.test(reference))throw Error('أدخل رقم المرجع')
   if(!invoice&&scanResult&&(scanResult.amount&&scanResult.amount!==amount||scanResult.reference&&scanResult.reference!==reference))throw Error('المبلغ أو المرجع لا يطابق القراءة، راجع الإثبات')
-  if(!confirm('إرسال '+labels[kind]+' إلى '+peer.name+' بقيمة '+money(amount)+'؟'))return
-  const data={id:crypto.randomUUID(),peer:peer.id,kind,amount,method,reference,items,note:val('note'),previous}
+  const owner=val('send-owner')
+  if(owner&&(previous||!['sale','receive','buy'].includes(kind)))throw Error('راجع صلاحية الإرسال باسم النشاط')
+  if(!confirm($('send-owner').selectedOptions[0].textContent+' • إرسال '+labels[kind]+' إلى '+peer.name+' بقيمة '+money(amount)+'؟'))return
+  const data={owner,id:crypto.randomUUID(),peer:peer.id,kind,amount,method,reference,items,note:val('note'),previous}
   data.proof=invoice?'':await picture()
   await enqueue(data);reset();go('pending');await flush();if(navigator.onLine)await refresh()
 })
@@ -370,3 +381,48 @@ on('upload',async()=>{
 })
 window.addEventListener('online',()=>flush().then(refresh).catch(()=>msg('تعذر التحديث')))
 enter().catch(e=>{if(!user)$('auth').hidden=false;if(e.status!==401)msg('خدمة الاتصال غير متاحة')})
+
+const roles={cashier:'كاشير',purchaser:'مشتريات',observer:'مراجع',remove:'إلغاء'}
+async function loadTeam(){
+  const team=await api('team')
+  $('management').hidden=user.kind==='personal'
+  const select=$('send-owner')
+  select.replaceChildren(new Option('حسابي',''))
+  $('staff-list').replaceChildren()
+  for(const m of team.members)add($('staff-list'),'div',m.name+' '+m.phone+' • '+roles[m.role])
+  $('organizations').replaceChildren()
+  for(const o of team.owners){
+    const name=o.name+' '+o.phone+' • '+roles[o.role]
+    if(o.role!=='observer')select.add(new Option(name,o.id))
+    const panel=add($('organizations'),'article',name)
+    button(panel,'ملخص الصادر المسموح',async()=>{
+      const records=await api('teamList',{owner:o.id})
+      panel.replaceChildren()
+      add(panel,'b',name)
+      for(const r of records)add(panel,'div',time(r.created)+' • '+labels[r.kind]+' • '+money(r.amount)+' • '+labels[r.status])
+    })
+  }
+}
+on('refresh-team',loadTeam)
+on('assign',async()=>{
+  const phone=digits(val('staff-phone')),role=val('staff-role')
+  const employee=await api('lookup',{phone})
+  if(!confirm(roles[role]+' • '+employee.name+' '+phone+'؟'))return
+  await api('assign',{phone,role});await loadTeam()
+})
+on('audit-team',async()=>{
+  const log=await api('teamLog')
+  $('team-log').replaceChildren()
+  for(const r of log)add($('team-log'),'small',time(r.at)+' • '+r.name+' • '+(roles[r.operation]||labels[r.operation])+' • '+r.target)
+})
+on('device-pair',async()=>{
+  const {key}=await api('pair',{scope:val('device-scope')})
+  const box=$('device-code');box.replaceChildren()
+  const field=add(box,'input','');field.readOnly=true;field.value=key;field.dir='ltr'
+  const copy=button(box,'نسخ الرمز',async()=>{field.select();await navigator.clipboard.writeText(key);msg('تم النسخ')})
+  setTimeout(()=>{field.remove();copy.remove()},60000)
+})
+on('revoke-devices',async()=>{
+  if(!confirm('إيقاف مزامنة جميع أجهزتك؟'))return
+  await api('unpair');$('device-code').replaceChildren();msg('تم فصل الأجهزة')
+})

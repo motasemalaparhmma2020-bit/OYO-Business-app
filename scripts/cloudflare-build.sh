@@ -52,5 +52,7 @@ node "$root/scripts/generate-offline-shell.cjs" "$dist" "$sha" "$root/scripts/of
 mkdir -p "$root/webApp/build/dist/wasmJs"
 rm -rf -- "$root/$dist"
 cp -R "$dist" "$root/$dist"
+mkdir -p "$root/$dist/connect"
+cp "$root/connect/"{index.html,connect.js,statement.mjs} "$root/$dist/connect/"
 echo "OYO Kotlin/Wasm ready: $sha"
 du -sh "$root/$dist"
