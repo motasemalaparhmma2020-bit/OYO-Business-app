@@ -126,7 +126,7 @@ internal data class VoucherAccount(val id:String,val code:String,val name:String
     val current=repository.contacts.firstOrNull{it.id==party.id}?:party
     val accounts=BusinessRepository.FundsAccount.entries.map{VoucherAccount(it.name,"YER",it.title,repository.fundsBalance(it))}+
         defaultCashCodes.filter{it!="YER"}.map{VoucherAccount(it,it,"نقدية "+repository.currencyCatalog.currencies.first{c->c.code==it}.name,repository.currencyCash.balance(it).amount)}
-    VoucherEditor(party.name,receipt,"YER",current.balance,repository.currencyCatalog,accounts,
+    VoucherEditor(party.name,receipt,"YER",repository.baseContactBalance(current.id),repository.currencyCatalog,accounts,
         repository.hasDurableStore&&repository.canPerform(if(receipt)BusinessAction.RECEIPT else BusinessAction.PAYMENT),onClose){account,amount,rate,note->
         val id=if(account.code=="YER")(10000+repository.vouchers.size).toString() else repository.currencyCash.nextId()
         val ok=if(account.code=="YER")repository.addVoucher(com.oyoplast.myoyobusinessapp.model.Voucher(id,
@@ -146,3 +146,4 @@ internal data class VoucherAccount(val id:String,val code:String,val name:String
         if(movement.note.isNotBlank())Text(movement.note,fontSize=13.sp)
     }
 }
+

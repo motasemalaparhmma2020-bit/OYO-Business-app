@@ -55,6 +55,49 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     private var fx by androidx.compose.runtime.mutableStateOf(CurrencyCatalog())
     private var cashFx by androidx.compose.runtime.mutableStateOf(CurrencyCashBook())
+    private var invoiceFxRows by androidx.compose.runtime.mutableStateOf<List<InvoiceFx>>(emptyList())
+    internal fun invoiceCurrency(id:String)=invoiceFxRows.firstOrNull{it.id==id}
+    internal fun invoiceDebt(id:String):NativeDebt? {
+        val t=invoiceCurrency(id)?:return null
+        val d=invoices.find{it.id==id}?:return null
+        return nativeDebt(d,t,cashFx.movements)
+    }
+    internal fun nativeDebts(party:String)=invoices.filter{it.contactId==party}.mapNotNull{invoiceDebt(it.id)}.filter{it.native>0}
+    internal fun baseContactBalance(id:String):Long {
+        val amount=contacts.find{it.id==id}?.balance?:0L
+        return amount-nativeDebts(id).fold(0L){n,d->checkedAdd(n,d.carrying)}
+    }
+    internal fun settleNativeInvoice(id:String,invoiceId:String,amount:Long,rate:Long,note:String):Boolean {
+        if(!hasDurableStore)return false
+        val d=invoiceDebt(invoiceId)?:return false
+        val receipt=d.invoice.type==Invoice.InvoiceType.SALE
+        return transact(if(receipt)BusinessAction.RECEIPT else BusinessAction.PAYMENT) {
+            val debt=invoiceDebt(invoiceId)?:return@transact false
+            val applied=debt.release(amount)?:return@transact false
+            val party=contacts.find{it.id==debt.invoice.contactId}?:return@transact false
+            val target=fx.rate("YER")!!
+            val settlement=CurrencySettlement(party.id,applied,target.revision,target.scaled,invoiceId)
+            val next=cashFx.append(fx,"YER",id,debt.terms.code,if(receipt)CurrencyCashKind.RECEIPT else CurrencyCashKind.PAYMENT,amount,nowMillis(),note,true,settlement,rate)?:return@transact false
+            if(party.balance<applied || !ledger.postEntry(next.movements.last().businessJournal()))return@transact false
+            contactRows[contacts.indexOf(party)]=party.copy(balance=party.balance-applied);cashFx=next;true
+        }
+    }
+    internal fun processCurrencyInvoice(sale:Boolean,partyId:String?,items:List<InvoiceItem>,paid:Long,discount:Long,code:String,rate:Long,funds:FundsAccount=FundsAccount.CASH):Boolean {
+        if(!hasDurableStore)return false
+        if(code=="YER"){
+            if(rate!=FX_RATE_SCALE)return false
+            val party=contacts.find{it.id==partyId}
+            return if(sale)processSale(partyId,party?.name,items,paid,discount,funds)
+                else if(party==null||discount!=0L)false else processPurchase(party.id,party.name,items,paid,funds)
+        }
+        return transact(if(sale)BusinessAction.SALE else BusinessAction.PURCHASE) {
+            val id=(if(sale)"INV-" else "PUR-")+(1000+invoices.size+1)
+            val plan=invoicePlan(id,fx,code,rate,items,discount,paid)?:return@transact false
+            val party=contacts.find{it.id==partyId}
+            if(sale)processSaleInternal(partyId,party?.name,plan.items,plan.paid,plan.discount,funds,id,plan)
+            else if(party==null||discount!=0L)false else processPurchaseInternal(party.id,party.name,plan.items,plan.paid,funds,id,plan)
+        }
+    }
     internal val currencyCash get() = cashFx
     internal val currencyCatalog get() = fx
     internal fun currencyLinks()=FundsAccount.entries.map {
@@ -77,7 +120,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val next=cashFx.settle(fx,"YER",id,code,receipt,amount,rate,partyId,nowMillis(),note,true)?:return@transact false
             val move=next.movements.last()
             val applied=move.settlement!!.baseAmount
-            if(applied>party.balance || !ledger.postEntry(move.businessJournal()))return@transact false
+            if(applied>baseContactBalance(party.id) || !ledger.postEntry(move.businessJournal()))return@transact false
             contactRows[contacts.indexOf(party)]=party.copy(balance=party.balance-applied)
             cashFx=next
             true
@@ -109,7 +152,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
-        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),fx,cashFx)
+        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),fx,cashFx,invoiceFxRows)
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -153,6 +196,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             transferRows.clear(); transferRows.addAll(state.stockTransfers)
             fx = state.fx
             cashFx = state.currencyCash
+            invoiceFxRows=state.fxInvoices
         }
     }
 
@@ -167,7 +211,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             staged.install(before)
             if (!staged.action()) return false
             val state = staged.snapshot()
-            if (!state.currencyCash.extends(before.currencyCash) || !state.fx.extends(before.fx) || state.closedThrough < before.closedThrough ||
+            if (state.fxInvoices.take(before.fxInvoices.size)!=before.fxInvoices || !state.currencyCash.extends(before.currencyCash) || !state.fx.extends(before.fx) || state.closedThrough < before.closedThrough ||
                 state.journal.take(before.journal.size) != before.journal ||
                 state.invoices.take(before.invoices.size) != before.invoices ||
                 state.vouchers.take(before.vouchers.size) != before.vouchers ||
@@ -220,7 +264,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return try {
             val state = BusinessSnapshotCodec.decode(payload)
             val old = snapshot()
-            if (!state.currencyCash.extends(old.currencyCash) || !state.fx.extends(old.fx) || state.closedThrough < old.closedThrough ||
+            if (state.fxInvoices.take(old.fxInvoices.size)!=old.fxInvoices || !state.currencyCash.extends(old.currencyCash) || !state.fx.extends(old.fx) || state.closedThrough < old.closedThrough ||
                 state.journal.take(old.journal.size) != old.journal ||
                 state.vouchers.take(old.vouchers.size) != old.vouchers ||
                 state.invoices.take(old.invoices.size) != old.invoices ||
@@ -342,8 +386,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds) }
 
-    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null): Boolean {
-        val totalWithoutDiscount = validTotal(items,externalId!=null) ?: return false
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null): Boolean {
+        val totalWithoutDiscount = fxPlan?.let{checkedAdd(it.total,it.discount)} ?: validTotal(items,externalId!=null) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val total = totalWithoutDiscount - discount
         if (paidAmount < 0L || paidAmount > total) return false
@@ -388,32 +432,19 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             JournalLine(AccountingEngine.ACC_INVENTORY, "المخزون والبضائع", 0L, totalCost)
         )
 
-        val entry = JournalEntry(
-            id = "JE-$invoiceId",
-            timestamp = timestamp,
-            description = "فاتورة مبيعات رقم $invoiceId",
-            lines = lines
-        )
-
-        val batch = if (totalCost > 0L) listOf(entry, JournalEntry("JE-COGS-$invoiceId", timestamp, "إثبات تكلفة مبيعات $invoiceId", cogsLines)) else listOf(entry)
-        val success = ledger.postEntries(batch)
-        if (success) {
-            if (customer != null && newBalance != null) contactRows[contacts.indexOf(customer)] = customer.copy(balance = newBalance)
-            for ((index, product) in changedProducts) productRows[index] = product
-            invoiceRows.add(
-                Invoice(
-                    id = invoiceId,
-                    type = Invoice.InvoiceType.SALE,
-                    contactId = contactId,
-                    contactName = contactName ?: "عميل نقدي",
-                    items = items.map { it.copy(postedCost = historicalCosts.getValue(it.productId)) },
-                    totalAmount = total,
-                    paidAmount = paidAmount,
-                    discount = discount,
-                    timestamp = timestamp,
-                    status = Invoice.InvoiceStatus.COMPLETED
-                )
-            )
+        val doc=Invoice(invoiceId,Invoice.InvoiceType.SALE,contactId,contactName?:"عميل نقدي",
+            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED)
+        val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.SALE_INVOICE,
+            fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
+        val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مبيعات رقم $invoiceId",lines)
+            else invoiceFxJournal(doc,fxPlan.terms,if(paidAmount>0)nextCash.movements.last()else null)
+        val batch=if(totalCost>0L)listOf(entry,JournalEntry("JE-COGS-$invoiceId",timestamp,"إثبات تكلفة مبيعات $invoiceId",cogsLines))else listOf(entry)
+        val success=ledger.postEntries(batch)
+        if(success){
+            if(customer!=null&&newBalance!=null)contactRows[contacts.indexOf(customer)]=customer.copy(balance=newBalance)
+            for((index,product) in changedProducts)productRows[index]=product
+            invoiceRows.add(doc)
+            if(fxPlan!=null){invoiceFxRows=invoiceFxRows+fxPlan.terms;cashFx=nextCash}
             return true
         }
         return false
@@ -421,10 +452,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
 
-    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null): Boolean {
-        val total = validTotal(items,externalId!=null) ?: return false
+    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null): Boolean {
+        val total = fxPlan?.total ?: validTotal(items,externalId!=null) ?: return false
         if (paidAmount < 0L || paidAmount > total) return false
-        if (paidAmount > 0L && paidAmount > fundsBalance(funds)) return false
+        if (fxPlan==null && paidAmount > 0L && paidAmount > fundsBalance(funds)) return false
         val supplier = contacts.find { it.id == supplierId && it.type == Contact.ContactType.SUPPLIER } ?: return false
         val newBalance = try { checkedAdd(supplier.balance, total - paidAmount) } catch (_: ArithmeticException) { return false }
         val changedProducts = mutableMapOf<Int, Product>()
@@ -458,31 +489,18 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", 0L, remaining))
         }
 
-        val entry = JournalEntry(
-            id = "JE-$invoiceId",
-            timestamp = timestamp,
-            description = "فاتورة مشريات رقم $invoiceId",
-            lines = lines
-        )
-
-        val success = ledger.postEntry(entry)
-        if (success) {
-            contactRows[contacts.indexOf(supplier)] = supplier.copy(balance = newBalance)
-            for ((index, product) in changedProducts) productRows[index] = product
-            invoiceRows.add(
-                Invoice(
-                    id = invoiceId,
-                    type = Invoice.InvoiceType.PURCHASE,
-                    contactId = supplierId,
-                    contactName = supplierName,
-                    items = items.map { it.copy(postedCost = it.total) },
-                    totalAmount = total,
-                    paidAmount = paidAmount,
-                    discount = 0L,
-                    timestamp = timestamp,
-                    status = Invoice.InvoiceStatus.COMPLETED
-                )
-            )
+        val doc=Invoice(invoiceId,Invoice.InvoiceType.PURCHASE,supplierId,supplierName,
+            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED)
+        val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.PURCHASE_INVOICE,
+            fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
+        val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مشريات رقم $invoiceId",lines)
+            else invoiceFxJournal(doc,fxPlan.terms,if(paidAmount>0)nextCash.movements.last()else null)
+        val success=ledger.postEntry(entry)
+        if(success){
+            contactRows[contacts.indexOf(supplier)]=supplier.copy(balance=newBalance)
+            for((index,product) in changedProducts)productRows[index]=product
+            invoiceRows.add(doc)
+            if(fxPlan!=null){invoiceFxRows=invoiceFxRows+fxPlan.terms;cashFx=nextCash}
             return true
         }
         return false
@@ -566,6 +584,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     private fun returnInvoiceInternal(invoiceId: String, quantities: Map<String, Double>, id: String): Boolean {
         val original = invoices.find { it.id == invoiceId } ?: return false
+        if(invoiceCurrency(invoiceId)!=null)return false
         if (original.type != Invoice.InvoiceType.SALE && original.type != Invoice.InvoiceType.PURCHASE) return false
         if (original.status != Invoice.InvoiceStatus.COMPLETED || isFullyReturned(invoiceId) ||
             invoices.any { it.id == id } || quantities.isEmpty() || original.timestamp <= closedThrough) return false
@@ -873,7 +892,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (voucher.id.isBlank() || vouchers.any { it.id == voucher.id } || voucher.amount <= 0L) return false
         val expectedType = if (voucher.type == Voucher.VoucherType.RECEIPT) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER
         val contact = contacts.find { it.id == voucher.contactId && it.type == expectedType } ?: return false
-        if (voucher.amount > contact.balance) return false
+        if (voucher.amount > baseContactBalance(contact.id)) return false
         if (voucher.type == Voucher.VoucherType.PAYMENT && voucher.amount > fundsBalance(funds)) return false
         val timestamp = nowMillis()
         val entryId = "VCH-${voucher.id}"
@@ -907,4 +926,5 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 }
+
 

@@ -15,7 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Voucher
@@ -23,6 +23,8 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
 fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0) {
+    var nativeParty by remember{mutableStateOf<Contact?>(null)}
+    var nativeVoucher by remember{mutableStateOf<String?>(null)}
     var showAddDialog by remember { mutableStateOf(false) }
     var showVoucherDialog by remember { mutableStateOf<Contact?>(null) }
 
@@ -90,7 +92,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
                             }
                             Column(Modifier.weight(1f),horizontalAlignment = Alignment.End) {
                                 Text(
-                                    "الرصيد: ${contact.balance.rials()}",
+                                    "القيمة الدفترية: ${contact.balance.rials()}",
                                     fontWeight = FontWeight.Bold,
                                     color = if (contact.balance >= 0) OyoPrimary else Color(0xFFFF4D4F),
                                     fontSize = 14.sp
@@ -98,12 +100,14 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Button(
                                     onClick = { error=null;showVoucherDialog = contact },
+                                    enabled=repository.baseContactBalance(contact.id)>0,
                                     colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
                                     modifier = Modifier.heightIn(min=44.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(if (contact.type == Contact.ContactType.CUSTOMER) "سند قبض (تحصيل)" else "سند صرف (سداد)", fontSize = 11.sp, color = Color.White)
                                 }
+                                if(repository.nativeDebts(contact.id).isNotEmpty())TextButton({nativeParty=contact}){Text("ديون العملات",fontSize=11.sp)}
                                 TextButton({historyParty=contact}){Text("السندات",fontSize=11.sp)}
                             }
                         }
@@ -163,6 +167,18 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
         )
     }
 
+    nativeParty?.let{party->
+        AlertDialog(onDismissRequest={nativeParty=null},title={Text("ديون العملات — "+party.name)},text={
+            Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState())){
+                repository.nativeDebts(party.id).forEach{d->
+                    Text(d.invoice.id+" • "+repository.currencyCatalog.nativeMoney(d.terms.code,d.native),fontWeight=FontWeight.Bold)
+                    TextButton({nativeParty=null;nativeVoucher=d.invoice.id}){Text("تسوية الفاتورة")}
+                    HorizontalDivider()
+                }
+            }
+        },confirmButton={TextButton({nativeParty=null}){Text("إغلاق")}})
+    }
+    nativeVoucher?.let{NativeDebtVoucherEditor(repository,it){nativeVoucher=null}}
     showVoucherDialog?.let { contact ->
         BusinessVoucherEditor(repository,contact){showVoucherDialog=null}
     }
@@ -183,3 +199,4 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
         },confirmButton={TextButton({historyParty=null}){Text("إغلاق")}})
     }
 }
+

@@ -20,30 +20,38 @@ internal fun CurrencyCashMovement.businessJournal():JournalEntry {
         CurrencyCashKind.EXPENSE->AccountingEngine.ACC_EXPENSES
         CurrencyCashKind.RECEIPT->AccountingEngine.ACC_CUSTOMERS
         CurrencyCashKind.PAYMENT->AccountingEngine.ACC_SUPPLIERS
+        else->error("Invoice payment belongs to the invoice journal")
     }
     val lines=mutableListOf<JournalLine>()
     fun debit(id:String,n:Long){if(n>0)lines.add(JournalLine(id,accountNames.getValue(id),n,0))}
     fun credit(id:String,n:Long){if(n>0)lines.add(JournalLine(id,accountNames.getValue(id),0,n))}
-    if(kind.incoming){debit(cash,yerValue);credit(counterpart,yerValue)}
-    else {
-        debit(counterpart,yerValue)
+    val value=settlement?.baseAmount?:yerValue
+    if(kind.incoming){
+        debit(cash,yerValue);credit(counterpart,value)
+        if(yerValue>value)credit(AccountingEngine.ACC_FX_GAIN,yerValue-value)
+        else if(value>yerValue)debit(AccountingEngine.ACC_FX_LOSS,value-yerValue)
+    }else {
+        debit(counterpart,value)
         credit(cash,carrying)
-        if(yerValue>carrying)credit(AccountingEngine.ACC_FX_GAIN,yerValue-carrying)
-        else if(carrying>yerValue)debit(AccountingEngine.ACC_FX_LOSS,carrying-yerValue)
+        if(value>carrying)credit(AccountingEngine.ACC_FX_GAIN,value-carrying)
+        else if(carrying>value)debit(AccountingEngine.ACC_FX_LOSS,carrying-value)
     }
     return JournalEntry("FXCASH-"+id,at,kind.title+" "+code+" — "+note,lines)
 }
 internal fun validateCurrencyJournal(state:BusinessSnapshot) {
     val parties=state.contacts.associateBy{it.id}
     state.currencyCash.movements.forEach { m -> m.settlement?.let { v ->
-        require(v.baseAmount==m.yerValue)
+        if(v.invoiceRef==null) require(v.baseAmount==m.yerValue)
         val party=parties.getValue(v.partyId)
         require(party.type==if(m.kind==CurrencyCashKind.RECEIPT)com.oyoplast.myoyobusinessapp.model.Contact.ContactType.CUSTOMER else com.oyoplast.myoyobusinessapp.model.Contact.ContactType.SUPPLIER)
     } }
-    val expected=state.currencyCash.movements.map{it.businessJournal()}
-    val actual=state.journal.filter{e->e.id.startsWith("FXCASH-") || e.lines.any{it.accountId in cashAccounts}}
+    validateFxInvoices(state)
+    val invoiceEntries=state.fxInvoices.map{"JE-"+it.id}.toSet()
+    val expected=state.currencyCash.movements.filter{it.invoiceId==null}.map{it.businessJournal()}
+    val actual=state.journal.filter{e->e.id !in invoiceEntries && (e.id.startsWith("FXCASH-") || e.lines.any{it.accountId in cashAccounts})}
     require(actual==expected) {"Foreign cash journal mismatch"}
-    require(state.journal.filterNot{it.id.startsWith("FXCASH-")||it.id.startsWith("CLOSE-")}
+    require(state.journal.filterNot{it.id.startsWith("FXCASH-")||it.id.startsWith("CLOSE-")||it.id in invoiceEntries}
         .none{e->e.lines.any{it.accountId in differenceAccounts}}) {"Unexpected currency difference journal"}
 }
+
 

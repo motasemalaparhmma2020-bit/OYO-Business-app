@@ -10,7 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.*
+import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.model.Invoice
 import kotlin.time.Instant
 
@@ -21,6 +22,7 @@ internal enum class InvoiceGroup(val label:String) {
 @OptIn(kotlin.time.ExperimentalTime::class)
 @Composable
 internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:InvoiceGroup = InvoiceGroup.ALL, onBack: () -> Unit) {
+    var nativeVoucher by remember{mutableStateOf<String?>(null)}
     var group by remember(initialGroup) { mutableStateOf(initialGroup) }
     var search by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Invoice?>(null) }
@@ -72,12 +74,20 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                         }
                         Text(kind + " — " + invoice.id, fontWeight = FontWeight.Bold)
                         Text(invoice.contactName.orEmpty())
-                        Text(invoice.totalAmount.rials())
+                        val debt=repository.invoiceDebt(invoice.id)
+                        if(debt==null)Text(invoice.totalAmount.rials())else{
+                            val catalog=repository.currencyCatalog
+                            Text(catalog.nativeMoney(debt.terms.code,debt.terms.total),fontWeight=FontWeight.Bold,color=Blue)
+                            Text("مدفوع: "+catalog.nativeMoney(debt.terms.code,debt.terms.total-debt.native)+" • متبقي: "+catalog.nativeMoney(debt.terms.code,debt.native))
+                            Text("سعر الفاتورة: "+formatFx(debt.terms.rate,4)+" ر.ي",fontSize=12.sp)
+                            if(debt.native>0)TextButton({nativeVoucher=invoice.id}){Text("تسوية الفاتورة")}
+                            Text("مرتجع العملة الأجنبية غير متاح بعد",fontSize=12.sp,color=Muted)
+                        }
                         if (invoice.type == Invoice.InvoiceType.SALE || invoice.type == Invoice.InvoiceType.PURCHASE) {
                             val returned = repository.isFullyReturned(invoice.id)
                             if (returned) Text("مرتجعة بالكامل")
                             else if (invoice.timestamp <= repository.closedThrough) Text("الفترة مقفلة")
-                            else if (invoice.status == Invoice.InvoiceStatus.COMPLETED) {
+                            else if (invoice.status == Invoice.InvoiceStatus.COMPLETED && debt==null) {
                                 Row {
                                     TextButton(onClick = { pending = invoice; message = "" }) { Text("إرجاع المتبقي") }
                                     TextButton(onClick = { partial = invoice; message = ""; partialError = false }) { Text("مرتجع جزئي") }
@@ -89,6 +99,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
             }
         }
     }
+    nativeVoucher?.let{NativeDebtVoucherEditor(repository,it){nativeVoucher=null}}
     pending?.let { invoice ->
         AlertDialog(onDismissRequest = { pending = null }, title = { Text("تأكيد المرتجع الكامل") },
             text = { Text("إرجاع جميع الكميات المتبقية من الفاتورة " + invoice.id + "، مع تسوية المبالغ بحسب الدفع الأصلي. يبقى أصل الفاتورة محفوظاً.") },
@@ -146,3 +157,4 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
             dismissButton = { TextButton(onClick = { lockCutoff = null }) { Text("إلغاء") } })
     }
 }
+

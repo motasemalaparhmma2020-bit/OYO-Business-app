@@ -25,8 +25,15 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
 fun PosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth < 600.dp) MobilePosScreen(repository,onCart) else WidePosScreen(repository,onCart)
+    var multi by remember{mutableStateOf(false)}
+    var quickCart by remember{mutableStateOf(false)}
+    if(multi)MultiCurrencyInvoiceScreen(repository,true,{multi=false},onCart)
+    else Column(Modifier.fillMaxSize()){
+        if(!quickCart)Button({multi=true},Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){Text("فاتورة مبيعات متعددة العملات")}
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
+            val cartState:(Boolean)->Unit={quickCart=it;onCart(it)}
+            if(maxWidth<600.dp)MobilePosScreen(repository,cartState)else WidePosScreen(repository,cartState)
+        }
     }
 }
 
@@ -294,3 +301,4 @@ fun ProductPosCard(product: Product, onClick: () -> Unit) {
         }
     }
 }
+

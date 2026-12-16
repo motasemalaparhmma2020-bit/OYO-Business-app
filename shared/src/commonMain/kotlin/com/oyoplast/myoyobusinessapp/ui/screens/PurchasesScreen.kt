@@ -23,6 +23,8 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
 fun PurchasesScreen(repository: BusinessRepository, contacts:(()->Unit)?=null, inventory:(()->Unit)?=null) {
+    var multi by remember{mutableStateOf(false)}
+    if(multi){MultiCurrencyInvoiceScreen(repository,false,{multi=false});return}
     var selectedSupplierId by remember { mutableStateOf<String?>(null) }
     var selectedProductId by remember { mutableStateOf<String?>(null) }
     val quantityText = remember { mutableStateOf("") }
@@ -40,6 +42,7 @@ fun PurchasesScreen(repository: BusinessRepository, contacts:(()->Unit)?=null, i
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
+        Button({multi=true},Modifier.fillMaxWidth()){Text("فاتورة مشتريات متعددة العملات")}
         if(suppliers.isEmpty() && contacts!=null) MenuRow("إضافة مورد","person",contacts)
         if(repository.products.isEmpty() && inventory!=null) MenuRow("إضافة صنف للمخزون","box",inventory)
         Card(
@@ -159,3 +162,4 @@ fun PurchasesScreen(repository: BusinessRepository, contacts:(()->Unit)?=null, i
         }
     }
 }
+
