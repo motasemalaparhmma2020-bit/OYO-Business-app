@@ -160,7 +160,7 @@ private fun PostingDialog(business: BusinessRepository, personal: PersonalReposi
                     Text(doc.label + " • " + doc.amount + " ر.ي • " + doc.peerName + " " + doc.peerPhone)
                     Text("الاعتماد " + personalDate(doc.acceptedAt) + " • القيد بتاريخ الترحيل المحلي")
                     Text(doc.note)
-                    doc.lines.forEach { Text(it.name + " × " + it.quantity + " • سعر الوحدة " + it.price + " ر.ي") }
+                    doc.lines.forEach { Text(it.name + " × " + it.quantity + " • سعر الوحدة " + it.price + " ر.ي • مجاني " + it.free + " • خصم " + it.discount) }
                     if (doc.personal) {
                         if (personal == null) Text("الحساب الشخصي غير متاح")
                         else if (doc.invoice) Text("تُسجّل مديونية آجلة دون حركة نقدية.")
@@ -226,7 +226,18 @@ private fun PostingDialog(business: BusinessRepository, personal: PersonalReposi
 
 @Composable
 internal fun SyncRunner(business: BusinessRepository, personal: PersonalRepository?,
-    session: MutableState<LedgerSync?>, status: MutableState<String>) {
+    session: MutableState<LedgerSync?>, status: MutableState<String>, book:String) {
+    val call=postingReader()
+    LaunchedEffect(book){
+        val data=runCatching { call("device|read|$book") }.getOrNull() ?: return@LaunchedEffect
+        val parts=data.split('|',limit=3)
+        if(parts.size==3 && session.value==null) {
+            val owner=call("device|read|owner")
+            if(owner!="error") session.value=runCatching { LedgerSync(book,parts[0],parts[2],call,
+                { text,p -> encryptPersonalBackup(text,p) }, { text,p -> decryptPersonalBackup(text,p) },
+                parts[1]=="1",if(book=="business")owner.takeIf { it!="none" } else null) }.getOrNull()
+        }
+    }
     val current = session.value
     LaunchedEffect(current) {
         if (current == null) return@LaunchedEffect
@@ -237,7 +248,7 @@ internal fun SyncRunner(business: BusinessRepository, personal: PersonalReposito
               catch (_: Exception) { "المزامنة متوقفة مؤقتًا. إعادة المحاولة بعد ٢٠ ثانية" }
             if (session.value !== current) break
             status.value = message
-            if (current.stopped) { session.value = null; break }
+            if (current.stopped) { call("device|forget|$book");session.value = null; break }
             kotlinx.coroutines.delay(20000)
         }
     }
@@ -245,6 +256,8 @@ internal fun SyncRunner(business: BusinessRepository, personal: PersonalReposito
 
 @Composable
 private fun SyncPanel(individual: Boolean, link: BookLink) {
+    val scope=rememberCoroutineScope()
+    val book=if(individual)"personal" else "business"
     val session = link.session
     val status = link.message
     val title = if (individual) "الشخصي" else "التجاري"
@@ -260,12 +273,16 @@ private fun SyncPanel(individual: Boolean, link: BookLink) {
     if (!show) return
     var code by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
+    var persist by remember { mutableStateOf(false) }
+    var automatic by remember { mutableStateOf(false) }
     var again by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = { show = false }, title = { Text("مزامنة الدفتر $title") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             if (status.value.isNotEmpty()) Text(status.value)
             if (session.value == null) {
                 Text("أنشئ رمزًا من Connect لنفس الحساب والدفتر. استخدم كلمة تشفير واحدة على الجهازين. يبدأ الربط الثاني بدفتر فارغ أو مطابق. يعمل أثناء فتح التطبيق حتى إنهاء الجلسة.")
+                Row { Checkbox(persist,{persist=it});Text("تذكّر الربط على جهازي الخاص حتى انتهاء الجلسة") }
+                Row { Checkbox(automatic,{automatic=it});Text(if(individual)"ترحيل المعتمد عند وجود دين ومحفظة وحيدين، والفواتير كدين" else "ترحيل المعتمد تلقائيًا للصندوق أو البنك أو محفظة جيب والفواتير للمخزن الرئيسي") }
                 OutlinedTextField(code,{ code = it.trim().take(64) },label = { Text("رمز الجهاز") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 OutlinedTextField(pass,{ pass = it.take(128) },label = { Text("كلمة تشفير الدفتر") },
@@ -275,11 +292,19 @@ private fun SyncPanel(individual: Boolean, link: BookLink) {
             }
         } },
         confirmButton = {
-            if (session.value != null) TextButton(onClick = { session.value=null; status.value="توقفت"; show=false }) { Text("إيقاف") }
+            if (session.value != null) TextButton(onClick = { session.value=null; status.value="توقفت"; show=false
+                scope.launch { if(call("device|forget|$book")!="ok") status.value="تعذر حذف الربط. افصل الأجهزة من Connect" } }) { Text("إيقاف") }
             else Button(enabled = Regex("[a-f0-9]{64}").matches(code) && pass.length>=12 && pass==again, onClick = {
-                session.value = LedgerSync(if (individual) "personal" else "business",code,pass,call,
-                    { data,pwd -> encryptPersonalBackup(data,pwd) }, { data,pwd -> decryptPersonalBackup(data,pwd) })
+                scope.launch {
+                val owner=call("device|read|owner")
+                if(owner=="error"){status.value="تعذر التحقق من الجهاز";return@launch}
+                val result=if(persist)call("device|save|$book|$code|${if(automatic)1 else 0}|$pass") else call("device|forget|$book")
+                if(result!="ok"){status.value="تعذر تحديث الربط المحفوظ";return@launch}
+                session.value = LedgerSync(book,code,pass,call,
+                    { data,pwd -> encryptPersonalBackup(data,pwd) }, { data,pwd -> decryptPersonalBackup(data,pwd) },automatic,
+                    if(!individual)owner.takeIf { it!="none" } else null)
                 status.value="تجري المطابقة";show=false
+                }
             }) { Text("ربط ومزامنة") }
         },dismissButton = { TextButton(onClick = { show=false }) { Text("إغلاق") } })
 }

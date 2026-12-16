@@ -75,7 +75,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
     // Replay once per immutable snapshot, not once for every visible wallet or debt.
     private val balances = derivedStateOf { calculate(state.value) }
     private val debtOpenings = derivedStateOf {
-        state.value.entries.filter { it.debtId.isNotEmpty() &&
+        state.value.entries.filter { !it.id.startsWith("RV:") && it.debtId.isNotEmpty() &&
             it.kind in setOf(PersonalKind.BORROW, PersonalKind.LEND, PersonalKind.OPEN_OWED, PersonalKind.OPEN_RECEIVABLE) }
             .associate { it.debtId to it.amount }
     }
@@ -200,6 +200,17 @@ class PersonalRepository(private val store: BusinessStore? = null,
         return commit(state.value.copy(entries=entries+newEntry(id,if(debt.owed) PersonalKind.REPAY else PersonalKind.RECEIVE,
             amount,note,walletId,debtId=debtId)))
     }
+    internal fun reverseConnect(original:String,reversal:String,amount:Long):Boolean {
+        val old=entries.singleOrNull { it.id==original } ?: return false
+        if(!original.startsWith("OC:") || old.amount!=amount || old.debtId.isBlank())return false
+        val kind=when(old.kind){
+            PersonalKind.REPAY->PersonalKind.BORROW
+            PersonalKind.RECEIVE->PersonalKind.LEND
+            else->return false
+        }
+        val entry=newEntry("RV:"+original.drop(3),kind,amount,"عكس $original • $reversal",old.walletId,debtId=old.debtId)
+        return commit(state.value.copy(entries=entries+entry))
+    }
     fun setBudget(month:String,category:String,limit:Long):Boolean {
         val name=category.trim()
         return commit(state.value.copy(budgets=budgets.filterNot { it.month==month && it.category==name }+
@@ -217,6 +228,23 @@ class PersonalRepository(private val store: BusinessStore? = null,
         commit(state.value.copy(profile=PersonalProfile(name.trim(),phone.trim(),notifications)))
     fun exportBackup():String = encode(state.value)
     internal val emptyForSync get() = state.value == PersonalState()
+    // Merge independent new entries only. Preserve conflicts over IDs, settings or balances.
+    internal fun mergeEntries(expected:String, ancestor:String, incoming:String):Boolean {
+        if(exportBackup()!=expected)return false
+        return try {
+            val root=decode(ancestor)
+            val mine=state.value
+            val theirs=decode(incoming)
+            if(listOf(mine,theirs).any { it.copy(entries=root.entries)!=root ||
+                    it.entries.take(root.entries.size)!=root.entries }) return false
+            val merged=theirs.entries.associateBy { it.id }.toMutableMap()
+            for(e in mine.entries.drop(root.entries.size)){
+                if(e.id in merged && merged[e.id]!=e)return false
+                merged[e.id]=e
+            }
+            commit(theirs.copy(entries=merged.values.toList()))
+        } catch(_:Exception){false}
+    }
     internal fun acceptSync(expected:String, payload:String, initial:Boolean):Boolean {
         if (store == null || exportBackup()!=expected || (initial && !emptyForSync)) return false
         return try {
@@ -227,7 +255,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
     }
     fun restoreEmpty(payload:String):Boolean {
         if (store == null || state.value != PersonalState()) return false
-        return try { commit(decode(payload)) } catch (_:Exception) { false }
+        return try { commit(decode(unboxArchive(payload,"personal"))) } catch (_:Exception) { false }
     }
 
     private fun calculate(s:PersonalState):PersonalBalances {
@@ -247,6 +275,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
         val debts=(s.debts.map{it.id} + listOf("LEGACY-OWED","LEGACY-RECEIVABLE")).associateWith{0L}.toMutableMap()
         val definitions=s.debts.associateBy{it.id}
         val seen=mutableSetOf<String>()
+        val originals=s.entries.filter { it.id.startsWith("OC:") }.associateBy { it.id }
         val opened=mutableSetOf<String>()
         var income=0L;var expense=0L
         fun cash(id:String,amount:Long){val next=checkedAdd(wallets.getValue(id),amount);require(next>=0);wallets[id]=next}
@@ -265,7 +294,12 @@ class PersonalRepository(private val store: BusinessStore? = null,
                     val id=e.debtId.ifBlank{if(owed)"LEGACY-OWED" else "LEGACY-RECEIVABLE"}
                     if(e.debtId.isNotEmpty()){
                         require(definitions.getValue(id).owed==owed)
-                        if(opening)require(opened.add(id)) else require(id in opened)
+                        if(e.id.startsWith("RV:")){
+                            val old=originals.getValue("OC:"+e.id.drop(3))
+                            require(old.id in seen && old.amount==e.amount && old.debtId==id && old.walletId==e.walletId)
+                            require((e.kind==PersonalKind.BORROW&&old.kind==PersonalKind.REPAY) ||
+                                (e.kind==PersonalKind.LEND&&old.kind==PersonalKind.RECEIVE))
+                        }else if(opening)require(opened.add(id)) else require(id in opened)
                     } else require(e.kind!=PersonalKind.OPEN_OWED&&e.kind!=PersonalKind.OPEN_RECEIVABLE)
                     val next=checkedAdd(debts.getValue(id),if(opening)a else -a);require(next>=0);debts[id]=next
                     when(e.kind){

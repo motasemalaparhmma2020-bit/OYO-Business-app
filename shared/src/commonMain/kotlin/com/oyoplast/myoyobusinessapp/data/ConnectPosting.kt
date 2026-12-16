@@ -2,7 +2,7 @@ package com.oyoplast.myoyobusinessapp.data
 
 import com.oyoplast.myoyobusinessapp.model.*
 
-internal data class ConnectLine(val name: String, val quantity: Long, val price: Long)
+internal data class ConnectLine(val name: String, val quantity: Long, val price: Long, val free:Long=0, val discount:Long=0)
 
 /** Parsed only from a live single-use redemption response. Amounts on the wire are whole YER. */
 internal class ConnectPosting private constructor(
@@ -28,26 +28,30 @@ internal class ConnectPosting private constructor(
         fun parse(text: String): ConnectPosting? = runCatching {
             require(text.length in 1..40000)
             val f = text.split('\t')
-            require(f[0]=="OYO1" && uuid.matches(f[1]) && uuid.matches(f[2]))
+            val width=if(f[0]=="OYO2")5 else 3
+            require(f[0] in listOf("OYO1","OYO2") && uuid.matches(f[1]) && uuid.matches(f[2]))
             require(number.matches(f[3]) && number.matches(f[5]) && f[3]!=f[5])
             require(f[4] in listOf("personal","shop","supplier") && f[6].isNotBlank() && f[6].length<=70)
             require(f[7] in listOf("sale","buy","pay","receive") && f[9]=="YER")
             val amount = f[8].toLong()
             require(amount in 1L..1_000_000_000_000L && f[10].toLong()>0)
             val count = f[13].toInt()
-            require(count in 0..100 && f.size==14+3*count)
+            require(count in 0..100 && f.size==14+width*count)
             require((count>0)==(f[7]=="sale" || f[7]=="buy"))
             if (count>0) require(f[11]=="credit" && f[12].isEmpty())
             else if (f[11]=="cash") require(f[12].isEmpty())
             else require(f[11] in listOf("jaib","bank","remittance") && Regex("[A-Z0-9-]{5,60}").matches(f[12]))
             var total = 0L
             val lines = List(count) { i ->
-                val j = 14 + i*3
+                val j = 14 + i*width
                 val qty = f[j+1].toLong()
                 val price = f[j+2].toLong()
-                require(f[j].isNotBlank() && f[j].length<=100 && qty>0 && price>0 && qty<=(amount-total)/price)
-                total += qty*price
-                ConnectLine(f[j].trim(),qty,price)
+                val free=if(width==5)f[j+3].toLong() else 0L
+                val discount=if(width==5)f[j+4].toLong() else 0L
+                require(f[j].isNotBlank() && f[j].length<=100 && qty>0 && price>0 && qty<=1_000_000_000_000L/price)
+                require(free in 0..1_000_000_000L && discount in 0 until qty*price)
+                total += qty*price-discount
+                ConnectLine(f[j].trim(),qty,price,free,discount)
             }
             require(count==0 || total==amount)
             ConnectPosting(f[1],f[2],f[3],f[4]=="personal",f[5],f[6],f[7],amount,f[10].toLong(),f[11],f[12],lines)
@@ -71,7 +75,9 @@ internal class ConnectPosting private constructor(
         val products = repo.products.groupBy { it.name.trim() }
         val matched = lines.map { line ->
             val p = products[line.name]?.singleOrNull() ?: return null
-            InvoiceItem(p.id,p.name,line.quantity.toDouble(),line.price*100,line.price*line.quantity*100)
+            val units=line.quantity+line.free
+            val net=(line.price*line.quantity-line.discount)*100
+            InvoiceItem(p.id,p.name,units.toDouble(),net/units,net)
         }
         return matched.takeIf { it.distinctBy { row -> row.productId }.size==it.size }
     }

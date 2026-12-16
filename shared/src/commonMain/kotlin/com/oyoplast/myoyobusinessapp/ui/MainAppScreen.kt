@@ -1,6 +1,9 @@
 package com.oyoplast.myoyobusinessapp.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,14 +43,101 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         check(!personalStorageFailed) { "Personal storage unavailable" }
         if (personalSession != null) PersonalRepository.openAsync(personalSession) else PersonalRepository(personalStorage)
     } }
+    val call=postingReader()
+    val launch=connectLauncher()
+    var binding by remember { mutableStateOf("") }
+    var ticket by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf("") }
+    var warning by remember { mutableStateOf("") }
+    var enroll by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope=rememberCoroutineScope()
+    LaunchedEffect(Unit) {
+        binding=runCatching { call("device|read|owner") }.getOrDefault("error")
+        if(binding!="none") repository.applyVerifiedRole(DemoRole.OBSERVER)
+    }
+    fun lock() {
+        ticket=""
+        repository.applyVerifiedRole(DemoRole.OBSERVER)
+        appMode=AppMode.NONE
+    }
+    LaunchedEffect(ticket) {
+        while(ticket.isNotEmpty()){
+            kotlinx.coroutines.delay(15000)
+            val active=ticket
+            val reply=try { call(active.substringAfterLast('|')+"|access|status") }
+                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){null}
+            if(ticket==active && reply!=active){lock();warning="انتهت الصلاحية أو تعذر التحقق منها";break}
+        }
+    }
+    if(binding.isEmpty()){Text("فحص إعدادات الجهاز…");return}
+    if((binding!="none" && ticket.isEmpty()) || enroll){
+        OyoTheme {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
+                    Text(if(enroll)"ربط هذا الجهاز بالمالك" else "الدخول إلى جهاز النشاط")
+                    Text(if(enroll)"احفظ نسخة احتياطية أولًا. سيرتبط الدفتر الحالي بهذا المالك. ستحتاج إلى اتصال ورمز من حسابه أو حساب موظف مفوض عند فتح الجهاز. لا تستخدم حسابًا مشتركًا."
+                        else "استخرج رمزًا على هاتفك الخاص من فريق النشاط في Connect بعد تسجيل جديد. لا تترك حساب المالك مفتوحًا على جهاز الموظفين.")
+                    if(launch!=null && enroll) TextButton(onClick=launch){ Text("OYO Connect") }
+                    OutlinedTextField(input,{input=it.trim().take(64)},singleLine=true,
+                        visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        label={Text("رمز دخول جهاز المحل")})
+                    Text(if(binding=="error")"تعذر فتح إعدادات الجهاز" else warning)
+                    Button(enabled=!busy && binding!="error" && Regex("[a-f0-9]{64}").matches(input),onClick={
+                        busy=true
+                        scope.launch {
+                            try{
+                                val response=call("$input|access|claim")
+                                val fields=response.split('|')
+                                require(fields.size==3 && Regex("[a-f0-9-]{36}").matches(fields[1]))
+                                val role=when(fields[0]){
+                                    "owner"-> DemoRole.OWNER
+                                    "cashier"-> DemoRole.CASHIER
+                                    "purchaser"-> DemoRole.PURCHASER
+                                    "observer"-> DemoRole.OBSERVER
+                                    else -> error("role")
+                                }
+                                if(enroll){
+                                    require(role==DemoRole.OWNER)
+                                    require(call("device|save|owner|"+fields[1])=="ok")
+                                    binding=fields[1]
+                                }
+                                require(fields[1]==binding)
+                                repository.applyVerifiedRole(role)
+                                ticket=response
+                                enroll=false
+                                warning=""
+                                appMode=AppMode.BUSINESS
+                            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                            catch(_:Exception){warning="تعذر التحقق. راجع المالك والرمز والاتصال."}
+                            finally{input="";busy=false}
+                        }
+                    }) { Text(if(enroll)"تأكيد ربط الجهاز" else "دخول") }
+                    if(enroll) TextButton(enabled=!busy,onClick={enroll=false;input=""}){Text("إلغاء")}
+                }
+            }
+        }
+        return
+    }
     val personalLink = remember { BookLink() }
     val businessLink = remember { BookLink() }
-    SyncRunner(repository, personalResult.getOrNull(), personalLink.session, personalLink.message)
-    SyncRunner(repository, personalResult.getOrNull(), businessLink.session, businessLink.message)
+    if (repository.demoRole==DemoRole.OWNER) {
+        SyncRunner(repository, personalResult.getOrNull(), personalLink.session, personalLink.message, "personal")
+        SyncRunner(repository, personalResult.getOrNull(), businessLink.session, businessLink.message, "business")
+    }
     var selectedTab by remember { mutableStateOf(0) }
     var showCash by remember { mutableStateOf(false) }
     var showRole by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
+    val staff=binding!="none" && repository.demoRole!=DemoRole.OWNER
+    val allowed=when(repository.demoRole){
+        DemoRole.CASHIER -> listOf(1)
+        DemoRole.PURCHASER -> listOf(3)
+        DemoRole.OBSERVER -> listOf(5)
+        else -> (0..5).toList()
+    }
+    val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
     val businessTabs = listOf("الرئيسية", "نقاط البيع", "المخزون", "المشتريات", "العملاء والموردين", "التقارير")
 
     OyoTheme {
@@ -94,7 +184,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         }
                                         Column {
                                             TextButton(onClick = { showRole = true }) { Text(repository.demoRole.title, fontSize = 11.sp) }
-                                            TextButton(onClick = { appMode = AppMode.NONE }) { Text("تغيير الحساب") }
+                                            TextButton(onClick = { if(staff)lock() else appMode=AppMode.NONE }) { Text(if(staff)"قفل" else "تغيير الحساب") }
                                         }
                                     }
                                 }
@@ -105,8 +195,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     tonalElevation = 8.dp
                                 ) {
                                     businessTabs.forEachIndexed { index, title ->
-                                        NavigationBarItem(
-                                            selected = selectedTab == index,
+                                        if(index in allowed) NavigationBarItem(
+                                            selected = tab == index,
                                             onClick = { selectedTab = index; showCash = false; showBackup = false },
                                             icon = {},
                                             label = { Text(title, fontSize = 10.sp) },
@@ -128,7 +218,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             ) {
                                 if (showBackup && repository.canPerform(BusinessAction.BACKUP)) {
                                     EncryptedBusinessBackup(repository) { showBackup = false }
-                                } else when (selectedTab) {
+                                } else when (tab) {
                                     0 -> if (showCash) CashStatementScreen(repository) { showCash = false }
                                         else DashboardScreen(repository) { showCash = true }
                                     1 -> PosScreen(repository)
@@ -141,14 +231,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         }
                         if (showRole) {
                             AlertDialog(onDismissRequest = { showRole = false },
-                                title = { Text("وضع الصلاحيات التجريبي") },
+                                title = { Text("صلاحيات الجهاز") },
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("اختيار الدور مفتوح دون تسجيل دخول. هذه قيود للعمليات التجريبية وليست حماية من مستخدم الجهاز.")
-                                        DemoRole.entries.forEach { role ->
-                                            FilterChip(selected = repository.demoRole == role,
-                                                onClick = { repository.selectDemoRole(role); showRole = false; showCash = false; showBackup = false; selectedTab = 0 },
-                                                label = { Text(role.title) })
+                                        if(binding=="none"){
+                                            Text("دفتر محلي غير مقفل. اربطه قبل تسليم الجهاز لموظف.")
+                                            TextButton(onClick={enroll=true;showRole=false}){ Text("ربط جهاز المحل بالمالك") }
+                                        }else {
+                                            Text(repository.demoRole.title)
+                                            TextButton(onClick={showRole=false;lock()}) { Text("قفل الجهاز") }
                                         }
                                         if (repository.canPerform(BusinessAction.BACKUP)) {
                                             OutlinedButton(onClick = { showRole = false; showBackup = true }) { Text("النسخ الاحتياطي والاستعادة") }

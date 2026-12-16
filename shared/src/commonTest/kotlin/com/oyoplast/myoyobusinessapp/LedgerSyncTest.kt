@@ -112,4 +112,67 @@ class LedgerSyncTest {
         assertNull(LocalIntent.predict("محمد"))
         assertNull(LocalIntent.predict("٧٧٠١"))
     }
+
+    @Test fun concurrentEntriesConvergeOrStopOnIdCollision()=runTest{
+        for(collision in listOf(false,true)){
+            val org=BusinessRepository()
+            val first=PersonalRepository(Store())
+            val second=PersonalRepository(Store())
+            val net=Network()
+            val a=net.device("personal");val b=net.device("personal")
+            assertTrue(first.post("1",PersonalKind.INCOME,10000,"أجر"))
+            a.tick(org,first);b.tick(org,second)
+            assertTrue(first.post("2",PersonalKind.EXPENSE,200,"نقل"))
+            assertTrue(second.post(if(collision)"2" else "3",PersonalKind.EXPENSE,400,"طعام"))
+            a.tick(org,first);b.tick(org,second)
+            assertEquals(collision,b.stopped)
+            if(!collision){
+                b.tick(org,second);a.tick(org,first)
+                assertEquals(9400L,first.totals.cash)
+                assertEquals(first.exportBackup(),second.exportBackup())
+            }else assertEquals(9600L,second.totals.cash)
+        }
+    }
+    @Test fun automaticArchiveIsScopedAndEmptyOnly(){
+        val original=PersonalRepository(Store())
+        assertTrue(original.post("1",PersonalKind.INCOME,6000,"أجر"))
+        val file="OYO-SYNC-1|personal|3|"+original.exportBackup()
+        val fresh=PersonalRepository(Store())
+        assertFalse(fresh.restoreEmpty(file.replace("personal","business")))
+        assertTrue(fresh.restoreEmpty(file))
+        assertEquals(6000L,fresh.totals.cash)
+        assertFalse(fresh.restoreEmpty(file))
+    }
+    @Test fun approvalFeedAppliesOnceAndReturnsToOriginalDebt()=runTest {
+        val data=Store()
+        val p=PersonalRepository(data)
+        val org=BusinessRepository()
+        val user="00000000-0000-4000-8000-000000000001"
+        val id="00000000-0000-4000-8000-000000000002"
+        val rv="00000000-0000-4000-8000-000000000003"
+        assertTrue(p.post("income",PersonalKind.INCOME,60000,"دخل"))
+        assertTrue(p.addDebt("debt","أحمد","700000002",true,100000,"","",0,false))
+        var revision=0
+        var record=""
+        val row=listOf("OYO1",user,id,"+967700000001","personal","+967700000002","أحمد","pay",25000,"YER",1700000000000L,"cash","",0).joinToString("\t")
+        var feed="feed\n1\n$row"
+        val sync=LedgerSync("personal","a".repeat(64),"demo-password",{request->
+            val params=request.split('|',limit=5)
+            when(params[2]){
+                "get"->"same|$revision"
+                "put"->{record=params[4];revision++;"saved|$revision"}
+                "feed"->feed
+                else -> error("unexpected")
+            }
+        },{plain,_->plain},{cipher,_->cipher},automatic=true)
+        repeat(3){sync.tick(org,p)}
+        assertEquals(75000L,p.debtBalance("debt"))
+        assertEquals(35000L,p.totals.cash)
+        feed="feed\n2\nRV1\t$user\t$id\t$rv\t25000"
+        repeat(2){sync.tick(org,p)}
+        assertEquals(100000L,p.debtBalance("debt"))
+        assertEquals(60000L,p.totals.cash)
+        assertEquals(4,p.entries.size)
+        assertEquals(p.exportBackup(),unboxArchive(record,"personal"))
+    }
 }

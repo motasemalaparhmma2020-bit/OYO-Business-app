@@ -2,7 +2,8 @@
 import {statementReport, statementCsv} from './statement.mjs'
 const $=id=>document.getElementById(id),val=id=>$(id).value.trim()
 const msg=s=>$('msg').textContent=s
-const labels={cancelled:'ملغى',pay:'صرف',receive:'قبض',buy:'شراء آجل',sale:'بيع آجل',accepted:'معتمد',pending:'ينتظر المراجعة',rejected:'مرفوض',edit:'طلب تعديل',waiting:'لم يصل المبلغ',cash:'نقدًا',bank:'بنك',jaib:'جيب',credit:'آجل',remittance:'حوالة'}
+const yemeni=id=>{const raw=digits(val(id)).replace(/[ ()-]/g,'');return /^7[0-9]{8}$/.test(raw)?'+967'+raw:raw}
+const labels={reversal:'قيد عكسي',reversal_requested:'طلب عكس',reversed:'اعتماد العكس',cancelled:'ملغى',pay:'صرف',receive:'قبض',buy:'شراء آجل',sale:'بيع آجل',accepted:'معتمد',pending:'ينتظر المراجعة',rejected:'مرفوض',edit:'طلب تعديل',waiting:'لم يصل المبلغ',cash:'نقدًا',bank:'بنك',jaib:'جيب',credit:'آجل',remittance:'حوالة'}
 const inverse={pay:'receive',receive:'pay',sale:'buy',buy:'sale'}
 const money=n=>n.toLocaleString('en-US')+' ر.ي'
 const time=n=>new Date(n).toLocaleString('ar-YE')
@@ -128,11 +129,13 @@ function describe(el,d){
   const b=d.body
   add(el,'strong',money(b.amount))
   add(el,'div',[labels[b.method],b.reference,b.note].filter(Boolean).join(' · '))
-  for(const i of b.items)add(el,'div',i.name+' × '+i.qty+' — '+money(i.price))
+  for(const i of b.items)add(el,'div',i.name+' × '+i.qty+' — '+money(i.price)+' • مجاني '+(i.free||0)+' • خصم '+money(i.discount||0))
   if(b.proofHash)button(el,'عرض الإثبات',async()=>{
     const img=add(el,'img','');img.src=(await api('proof',{id:d.id})).proof
   })
   add(el,'small',time(d.created)+' · '+d.id)
+  if(b.reversal)add(el,'strong','عكس سند '+b.reversal+' • لا يمثل تحويلاً جديدًا')
+  if(b.beneficiary)add(el,'small','المستفيد '+b.beneficiary)
   if(b.previous)add(el,'small','تصحيح للمستند '+b.previous)
 }
 async function statement(el,d){
@@ -214,6 +217,7 @@ function render(){
       button(a,'مراجعة واعتماد',()=>{
         review=d;$('title').textContent=d.name+' · '+labels[inverse[b.kind]]
         $('summary').replaceChildren();describe($('summary'),d)
+        $('verified-box').hidden=!b.beneficiary;$('verified').value=''
         $('actual').value=$('actualRef').value='';$('confirm').checked=false
         $('actualBox').hidden=!b.reference;$('review').showModal()
       }).className='primary'
@@ -227,16 +231,24 @@ function render(){
         const reason=prompt('سبب إلغاء المستند')
         if(reason){await api('cancel',{id:d.id,digest:d.digest,reason});await refresh()}
       })
-    }else if(!incoming(d)&&!['accepted','pending','cancelled'].includes(d.status)&&!rows.some(r=>r.body.previous===d.id)){
+    }else if(!incoming(d)&&!b.reversal&&!['accepted','pending','cancelled'].includes(d.status)&&!rows.some(r=>r.body.previous===d.id)){
       button(a,'تصحيح وإعادة الإرسال',()=>{
         reset();previous=d.id;peer={id:d.peer,name:d.name};$('target').value=d.phone;$('target').disabled=true
         showPeer();$('type').value=b.kind;$('amount').value=b.amount
         $('method').value=b.method==='credit'?'jaib':b.method;$('reference').value=b.reference;$('note').value=b.note
-        $('items').value=b.items.map(i=>[i.name,i.qty,i.price].join('|')).join('\n')
+        $('items').value=b.items.map(i=>[i.name,i.qty,i.price,i.free||0,i.discount||0].join('|')).join('\n')
         mode();go('lookup');$('compose').open=true;msg('أعد إرفاق الإثبات للنسخة المصححة')
       })
     }
-    if(d.status==='accepted')button(a,'ترحيل إلى دفتري',async()=>{
+    const reversed=rows.find(r=>r.body.reversal===d.id&&['pending','accepted'].includes(r.status))
+    if(reversed)add(a,'strong','عكس مرتبط • '+labels[reversed.status])
+    if(!incoming(d)&&d.status==='accepted'&&!b.reversal&&!reversed&&['pay','receive'].includes(b.kind)){
+      button(a,'طلب قيد عكسي',async()=>{
+        const reason=prompt('سبب عكس كامل المبلغ في كشف Connect. راجع قيد العكس في الدفتر بعد المزامنة أو صححه يدويًا إذا كان الترحيل التلقائي معطلاً.')
+        if(reason){await api('reverse',{id:d.id,digest:d.digest,reason});await refresh()}
+      })
+    }
+    if(d.status==='accepted'&&!b.reversal&&reversed?.status!=='accepted')button(a,'ترحيل إلى دفتري',async()=>{
       const {code}=await api('issue',{id:d.id})
       const box=add(a,'section','')
       add(box,'small','رمز خاص صالح ٣ دقائق لا تشاركه. انسخه وافتح «ترحيل» في شاشة اختيار الحساب بأويو.')
@@ -257,6 +269,14 @@ async function refresh(){
   const n=++seq
   const data=await api('list')
   if(n!==seq)return
+  if(loaded){
+    const old=new Map(rows.map(r=>[r.id,r.status]))
+    const events=data.filter(r=>r.status!==old.get(r.id)&&(r.peer===user.id||old.has(r.id)))
+    if(events.length){
+      $('live').textContent=events.length+' تحديث مالي • '+labels[events[0].status]
+      if(navigator.vibrate)navigator.vibrate(70)
+    }
+  }
   rows=data;loaded=true;render()
 }
 async function enter(){
@@ -265,12 +285,22 @@ async function enter(){
   delete user.key
   $('identity').textContent=user.name+' · '+user.phone
   $('home').hidden=false;$('auth').hidden=true;render()
+  $('generate').disabled=!user.edge
+  $('drive').disabled=!user.driveClient
+  if(!user.driveClient)$('drive-state').textContent='لم يُضبط معرّف Google على الخادم بعد'
   if(user.edge){
-    $('scan').hidden=true
-    $('suggest').textContent='أدخل المبلغ والمرجع يدويًا. الإرفاق متاح.'
+    $('scan').textContent='قراءة جيب على هذا الجهاز'
+    $('suggest').textContent='تعرّف محلي على الإشعار الداكن. راجع الناتج مع الأصل.'
 
     const timer=setInterval(()=>{if(!document.hidden)refresh().catch(()=>msg('تعذر تحديث الوارد'))},15000)
-    stream={close:()=>clearInterval(timer)}
+    let socket,retry,done=false
+    function subscribe(){
+      socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/connect/live')
+      socket.onmessage=()=>refresh().catch(()=>{})
+      socket.onclose=()=>{if(!done)retry=setTimeout(subscribe,10000)}
+    }
+    stream={close:()=>{done=true;clearInterval(timer);clearTimeout(retry);socket?.close()}}
+    subscribe()
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})})
   }else{
   stream=new EventSource('/connect/events')
@@ -295,6 +325,7 @@ on('lookup',async()=>{
 })
 function mode(){
   const invoice=['sale','buy'].includes(val('type'))
+  $('beneficiary-box').hidden=invoice||val('method')!=='jaib'
   $('payment').hidden=invoice;$('lines').hidden=!invoice;$('refbox').hidden=val('method')==='cash'
 }
 $('type').onchange=$('method').onchange=mode
@@ -303,7 +334,7 @@ $('account-search').oninput=renderAccounts
 $('list-from').onchange=$('list-to').onchange=$('status-filter').onchange=render
 function reset(){
   $('send-owner').value='';previous='';peer=null;scanResult=null;$('target').disabled=false
-  for(const id of ['amount','target','note','file','reference','items'])$(id).value=''
+  for(const id of ['amount','target','note','file','reference','items','beneficiary'])$(id).value=''
   showPeer();$('suggest').textContent='';$('compose').open=false
 }
 on('reset',reset)
@@ -328,38 +359,80 @@ async function picture(crop=false){
   }
   return c.toDataURL('image/jpeg',.9)
 }
-$('file').onchange=()=>{scanResult=null;$('suggest').textContent=''}
+async function readJaib(){
+  const root=location.origin+'/connect/runtime/'
+  const {default:T}=await import('/connect/runtime/tesseract.esm.min.js')
+  const w=await T.createWorker('eng',1,{langPath:root.slice(0,-1),workerPath:root+'worker.min.js',
+    corePath:root+'tesseract-core-lstm.wasm.js',workerBlobURL:false})
+  try{
+    const bitmap=await createImageBitmap($('file').files[0])
+    const field=async(x,y,width,height,red=false)=>{
+      const c=document.createElement('canvas')
+      c.width=Math.round(width*2250);c.height=Math.round(height*4600)
+      const ctx=c.getContext('2d',{willReadFrequently:true})
+      ctx.drawImage(bitmap,x*bitmap.width,y*bitmap.height,width*bitmap.width,height*bitmap.height,0,0,c.width,c.height)
+      const data=ctx.getImageData(0,0,c.width,c.height),p=data.data
+      for(let i=0;i<p.length;i+=4){
+        const v=(red?p[i]-p[i+1]>52:p[i]>148)?0:255
+        p[i]=p[i+1]=p[i+2]=v
+      }
+      ctx.putImageData(data,0,0)
+      await w.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:red?'0123456789,':'0123456789'})
+      const result=(await w.recognize(c)).data
+      return result.text.trim().replaceAll(',','')
+    }
+    const a=await field(.49,.34,.19,.035,true)
+    const r=await field(.085,.402,.31,.034)
+    const n=await field(.084,.588,.22,.032)
+    bitmap.close()
+    return {amount:/^[1-9]\d{0,11}$/.test(a)?Number(a):undefined,reference:/^\d{11,24}$/.test(r)?r:undefined,
+      beneficiary:/^7\d{8}$/.test(n)?'+967'+n:undefined}
+  }finally{await w.terminate()}
+}
+
+$('file').onchange=()=>{
+  scanResult=null;$('suggest').textContent=''
+  if(user?.edge&&val('method')==='jaib'&&$('file').files[0])$('scan').click()
+}
 on('scan',async()=>{
   const file=$('file').files[0]
   if(!file)throw Error('أرفق الإشعار أولًا')
-  const result=await api('scan',{proof:await picture(),crop:val('method')==='jaib'?await picture(true):undefined})
+  if(file.size>8000000)throw Error('حجم الصورة كبير')
+  if(user.edge&&val('method')!=='jaib')throw Error('القراءة المحلية لإشعارات جيب')
+  const result=user.edge?await readJaib():await api('scan',{proof:await picture(),crop:val('method')==='jaib'?await picture(true):undefined})
   if(file!==$('file').files[0])return
   scanResult=result
+  if(result.beneficiary&&!val('beneficiary'))$('beneficiary').value=result.beneficiary
   if(result.amount&&!val('amount'))$('amount').value=result.amount
   if(result.reference&&!val('reference'))$('reference').value=result.reference
-  $('suggest').textContent='قراءة تقريبية، راجع الأصل · '+(result.reference||'لم يتضح المرجع')+' · '+(result.amount||'لم يتضح المبلغ')
+  $('suggest').textContent='قراءة تقريبية، راجع الأصل · '+(result.reference||'لم يتضح المرجع')+' · '+(result.amount||'لم يتضح المبلغ')+' · '+(result.beneficiary||'طابق المستفيد يدويًا')
 })
 on('send',async()=>{
+  if($('scan').disabled)throw Error('انتظر اكتمال القراءة')
   if(!peer)throw Error('ابحث عن الطرف أولًا')
   const kind=val('type'),invoice=['sale','buy'].includes(kind),amount=Number(digits(val('amount')))
   const method=invoice?'credit':val('method'),reference=invoice||method==='cash'?'':ref('reference')
   const items=invoice?val('items').split('\n').map(line=>{
-    const [name,qty,price]=digits(line).split('|').map(x=>x.trim());return {name,qty:Number(qty),price:Number(price)}
+    const [name,qty,price,free=0,discount=0,...extra]=digits(line).split('|').map(x=>x.trim())
+    if(extra.length||!name||![qty,price,free,discount].every(x=>Number.isSafeInteger(Number(x))&&Number(x)>=0)||!Number(qty)||Number(qty)*Number(price)<=Number(discount))throw Error('راجع كمية وسعر وخصم كل صنف')
+    return {name,qty:Number(qty),price:Number(price),free:Number(free),discount:Number(discount)}
   }):[]
-  if(!Number.isSafeInteger(amount)||amount<=0||invoice&&items.reduce((a,i)=>a+i.qty*i.price,0)!==amount)throw Error('راجع المبلغ والأصناف')
+  if(!Number.isSafeInteger(amount)||amount<=0||invoice&&items.reduce((a,i)=>a+i.qty*i.price-i.discount,0)!==amount)throw Error('راجع المبلغ والأصناف')
   if(!invoice&&method!=='cash'&&!/^[A-Z0-9-]{5,60}$/.test(reference))throw Error('أدخل رقم المرجع')
   if(!invoice&&scanResult&&(scanResult.amount&&scanResult.amount!==amount||scanResult.reference&&scanResult.reference!==reference))throw Error('المبلغ أو المرجع لا يطابق القراءة، راجع الإثبات')
+  const beneficiary=method==='jaib'?yemeni('beneficiary'):undefined
+  if(method==='jaib'&&(!beneficiary||scanResult?.beneficiary&&beneficiary!==scanResult.beneficiary))throw Error('تحقق من رقم المستفيد في الإشعار')
   const owner=val('send-owner')
   if(owner&&(previous||!['sale','receive','buy'].includes(kind)))throw Error('راجع صلاحية الإرسال باسم النشاط')
   if(!confirm($('send-owner').selectedOptions[0].textContent+' • إرسال '+labels[kind]+' إلى '+peer.name+' بقيمة '+money(amount)+'؟'))return
-  const data={owner,id:crypto.randomUUID(),peer:peer.id,kind,amount,method,reference,items,note:val('note'),previous}
+  const data={owner,beneficiary,reading:method==='jaib'?scanResult:undefined,id:crypto.randomUUID(),peer:peer.id,kind,amount,method,reference,items,note:val('note'),previous}
   data.proof=invoice?'':await picture()
   await enqueue(data);reset();go('pending');await flush();if(navigator.onLine)await refresh()
 })
 on('cancel',()=>$('review').close())
 on('approve',async()=>{
   try{
-    await api('decide',{id:review.id,digest:review.digest,action:'accepted',amount:Number(digits(val('actual'))),reference:ref('actualRef'),confirm:$('confirm').checked})
+    await api('decide',{id:review.id,digest:review.digest,action:'accepted',beneficiary:yemeni('verified'),amount:Number(digits(val('actual'))),reference:ref('actualRef'),confirm:$('confirm').checked})
   }catch(e){alert(e.message);return}
   $('review').close();await refresh()
 })
@@ -385,6 +458,18 @@ enter().catch(e=>{if(!user)$('auth').hidden=false;if(e.status!==401)msg('خدم�
 const roles={cashier:'كاشير',purchaser:'مشتريات',observer:'مراجع',remove:'إلغاء'}
 async function loadTeam(){
   const team=await api('team')
+  const access=$('access-panel')
+  access.replaceChildren()
+  function offer(owner,label){
+    button(access,label,async()=>{
+      const {code}=await api('access',{owner})
+      access.querySelector('input')?.remove()
+      const field=add(access,'input','');field.readOnly=true;field.value=code;field.dir='ltr';field.select()
+      setTimeout(()=>field.remove(),180000)
+    })
+  }
+  if(user.kind!=='personal')offer(user.id,'رمز المالك')
+  for(const o of team.owners)offer(o.id,'دخول موظف • '+o.name+' • '+roles[o.role])
   $('management').hidden=user.kind==='personal'
   const select=$('send-owner')
   select.replaceChildren(new Option('حسابي',''))
@@ -425,4 +510,102 @@ on('device-pair',async()=>{
 on('revoke-devices',async()=>{
   if(!confirm('إيقاف مزامنة جميع أجهزتك؟'))return
   await api('unpair');$('device-code').replaceChildren();msg('تم فصل الأجهزة')
+})
+
+async function archive(previous){
+  const scope=val('scope')
+  const {encrypted,revision}=await api('archive',{scope,previous})
+  if(!encrypted)return msg('لا توجد نسخة لهذا الإصدار')
+  const link=document.createElement('a')
+  link.download='OYO-'+scope+'-'+revision+'.oyobak'
+  link.href=URL.createObjectURL(new Blob([encrypted]))
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+on('latest',()=>archive(false))
+on('prior',()=>archive(true))
+
+// The Drive bearer never enters the ledger, storage, logs or the Connect API.
+let driveSession,driveWindow,driveNonce,driveTimer
+function stopDrive(){
+  driveSession=driveNonce=null;clearInterval(driveTimer)
+  driveWindow?.close();driveWindow=null
+  $('drive-state').textContent='توقف النسخ لهذا المتصفح'
+}
+on('stop-drive',stopDrive)
+window.addEventListener('pagehide',stopDrive)
+on('drive',()=>{
+  if(!user.driveClient)throw Error('اضبط GOOGLE_CLIENT_ID في الخادم')
+  stopDrive()
+  driveNonce=crypto.randomUUID()
+  const params=new URLSearchParams({client_id:user.driveClient,redirect_uri:location.origin+'/connect/drive-callback',
+    response_type:'token',scope:'https://www.googleapis.com/auth/drive.file',state:driveNonce,prompt:'select_account'})
+  driveWindow=window.open('https://accounts.google.com/o/oauth2/v2/auth?'+params,'_blank','popup,width=540,height=690')
+  if(!driveWindow)throw Error('اسمح بفتح نافذة تفويض Google في المتصفح')
+  $('drive-state').textContent='بانتظار تفويض Google'
+})
+window.addEventListener('message',event=>{
+  if(!driveNonce||event.origin!==location.origin||event.source!==driveWindow||event.data?.state!==driveNonce)return
+  const token=event.data.access_token,seconds=Number(event.data.expires_in)
+  stopDrive()
+  if(!token||!Number.isFinite(seconds)||seconds<30)return msg('تعذّر تفويض Google Drive')
+  driveSession={token,scope:val('scope'),known:0,until:Date.now()+Math.min(seconds-20,3600)*1000}
+  driveTimer=setInterval(saveDrive,60000);saveDrive()
+})
+async function saveDrive(){
+  const s=driveSession
+  if(!s||s.busy)return
+  if(Date.now()>=s.until)return stopDrive()
+  s.busy=true
+  const show=value=>{if(s===driveSession)$('drive-state').textContent=value}
+  try{
+    const {revision,encrypted}=await api('archive',{scope:s.scope,known:s.known})
+    if(!revision)return show('بانتظار المزامنة الأولى')
+    if(!encrypted||s!==driveSession)return
+    const data=new FormData()
+    const name='OYO-'+user.id.slice(0,8)+'-'+s.scope+'-v'+revision+'.oyobak'
+    data.append('metadata',new Blob([JSON.stringify({name})],{type:'application/json'}))
+    data.append('file',new Blob([encrypted],{type:'application/octet-stream'}),name)
+    const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{
+      method:'POST',headers:{Authorization:'Bearer '+s.token},body:data,credentials:'omit',redirect:'error',signal:AbortSignal.timeout(60000)})
+    if(!r.ok||!(await r.json()).id)throw Error()
+    s.known=revision
+    show('حُفظت النسخة المشفرة '+name)
+  }catch{show('لم يكتمل النسخ إلى Drive. ستتم إعادة المحاولة.')}
+  finally{s.busy=false}
+}
+
+let engine
+async function unload(){
+  const old=engine;engine=null
+  if(old)await old.exit()
+}
+on('unload',async()=>{await unload();$('answer').textContent='';$('gguf').value=''})
+$('gguf').onchange=()=>unload().catch(()=>{})
+on('generate',async()=>{
+  const file=$('gguf').files[0],question=val('question')
+  if(!file||!question||await file.slice(0,4).text()!=='GGUF')throw Error('اختر نموذج GGUF واكتب السؤال')
+  if(!loaded)throw Error('انتظر تحميل الكشف')
+  $('gguf').disabled=$('unload').disabled=true
+  try{
+    const totals={receive:0n,pay:0n,sale:0n,buy:0n}
+    for(const r of rows)if(r.status==='accepted'){
+      const kind=r.author===user.id?r.body.kind:inverse[r.body.kind]
+      totals[kind]+=BigInt(r.body.amount)
+    }
+    const facts=Object.entries(totals).map(([k,v])=>labels[k]+' '+v).join('، ')
+    $('answer').textContent='تحميل النموذج على الجهاز…'
+    if(!engine){
+      const {Wllama}=await import('/connect/runtime/wllama.js')
+      engine=new Wllama({'single-thread/wllama.wasm':location.origin+'/connect/runtime/wllama.wasm'},{suppressNativeLog:true})
+      await engine.loadModel([file],{n_ctx:1024,n_threads:1})
+    }
+    $('answer').textContent='توليد الإجابة…'
+    const messages=[{role:'system',content:'أجب باختصار بالعربية. هذه حركات إجمالية بالريال اليمني تشمل القيود العكسية. لا تستنتج الربح أو رصيد الصندوق منها. لا تخترع أرقامًا. '+facts},
+      {role:'user',content:question}]
+    const result=await engine.createChatCompletion(messages,{nPredict:160,sampling:{temp:0.2}})
+    $('answer').textContent=facts+' — '+result
+  }catch{
+    await unload().catch(()=>{})
+    $('answer').textContent='تعذر تشغيل نموذج المحادثة. تحقق من توافق الملف وذاكرة الجهاز.'
+  }finally{$('gguf').disabled=$('unload').disabled=false}
 })

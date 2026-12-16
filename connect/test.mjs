@@ -16,6 +16,7 @@ let server=edge?null:start()
 function client(){
   let cookie='',uid
   return async(op,data={},expected=200)=>{
+    if(op==='socket-test')return send(origin+'/connect/live',{headers:{cookie,origin,Upgrade:'websocket'}})
     const r=await send(origin+'/connect/api',{method:'POST',headers:{connection:'close',cookie,origin,'content-type':'application/json'},body:JSON.stringify({uid,op,...data})})
     const v=await r.json()
     assert.equal(r.status,expected,op+' '+JSON.stringify(v))
@@ -43,8 +44,23 @@ try{
   }
   const {id:peer}=await a('lookup',{phone:'+967700000001'})
   const author=(await a('me')).id
-  const doc={id:randomUUID(),peer,kind:'pay',method:'jaib',reference:'123456789',amount:25000}
-  await a('send',doc);await a('send',doc)
+  const doc={id:randomUUID(),peer,kind:'pay',method:'jaib',beneficiary:'+967700000001',reference:'123456789',amount:25000}
+  await a('send',{...doc,beneficiary:'+967700000002'},400)
+  await a('send',{...doc,reading:{amount:24000}},400)
+  await a('send',{...doc,reading:{reference:'555555555'}},400)
+  let event
+  if(edge){
+    const socket=(await b('socket-test')).webSocket
+    assert.ok(socket)
+    socket.accept()
+    event=new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>reject(Error('missing notification')),3000)
+      socket.addEventListener('message',e=>{clearTimeout(timer);socket.close();resolve(e.data)},{once:true})
+    })
+  }
+  await a('send',doc)
+  if(edge)assert.equal(await event,'refresh')
+  await a('send',doc)
   await a('send',{...doc,id:randomUUID()},409)
   await a('send',{...doc,amount:1},409)
   assert.equal((await b('list')).length,1)
@@ -54,8 +70,9 @@ try{
 
   await c('history',{id:doc.id},403)
   assert.deepEqual((await a('history',{id:doc.id})).map(x=>x.action),['sent'])
-  const decision={id:doc.id,digest:(await b('list'))[0].digest,action:'accepted',confirm:true,amount:25000,reference:doc.reference}
+  const decision={id:doc.id,digest:(await b('list'))[0].digest,action:'accepted',beneficiary:doc.beneficiary,confirm:true,amount:25000,reference:doc.reference}
   await a('decide',decision,403);await c('decide',decision,403)
+  await b('decide',{...decision,beneficiary:'+967700000002'},400)
   await b('decide',{...decision,amount:24999},400)
   await b('decide',{...decision,reference:'12345'},400)
   assert.deepEqual(await a('statement',{peer}),[])
@@ -112,7 +129,21 @@ try{
   await c('teamSend',{...delegated,kind:'buy'},403)
   await c('teamSend',delegated)
   assert.equal((await a('history',{id:delegated.id}))[0].actor,(await c('me')).id)
+  const access=async(code,cmd,expected=200)=>{
+    const r=await send(origin+'/connect/sync',{method:'POST',headers:{'content-type':'text/plain',connection:'close'},body:code+'|access|'+cmd})
+    assert.equal(r.status,expected);return (await r.text()).split('|')
+  }
+  await b('access',{owner:author},403)
+  const pass=await c('access',{owner:author})
+  await access(pass.code,'status',401)
+  const claimed=await access(pass.code,'claim')
+  assert.deepEqual(claimed.slice(0,2),['cashier',author])
+  await access(pass.code,'claim',401)
+  await c('access',{owner:author},403)
+  await access(claimed[2],'claim',401)
+  assert.deepEqual(await access(claimed[2],'status'),claimed)
   await grantRole('remove')
+  await access(claimed[2],'status',401)
   await c('teamList',{owner:author},403)
   await c('teamSend',{...delegated,id:randomUUID()},403)
   const device1=await a('pair',{scope:'business'}),device2=await a('pair',{scope:'business'})
@@ -133,9 +164,36 @@ try{
   const personal=await a('pair',{scope:'personal'})
   assert.equal(await sync(personal,'get',0,'',200,'personal'),'same|0')
   await sync(personal,'previous',2,'',401,'business')
+  assert.equal((await a('archive',{scope:'business'})).encrypted,vault.encrypted)
+  assert.equal((await a('archive',{scope:'business',previous:true})).encrypted,large)
+  assert.equal((await b('archive',{scope:'business'})).revision,0)
+  assert.equal(await sync(device1,'identity',0),'owner|'+author)
+  assert.ok((await sync(device1,'feed',0)).includes(doc.id))
+  const adjusted={...inv,id:randomUUID(),items:[{name:'أكياس',qty:4,price:100,free:1,discount:100}]}
+  await a('send',{...adjusted,items:[{...adjusted.items[0],free:-1}]},400)
+  await a('send',{...adjusted,items:[{...adjusted.items[0],discount:0}]},400)
+  await a('send',adjusted);await decide(adjusted.id,'accepted')
+  const line=await redeem((await b('issue',{id:adjusted.id})).code,200)
+  assert.equal(line[0],'OYO2');assert.deepEqual(line.slice(-4),['4','100','1','100'])
+  const request={id:doc.id,digest:decision.digest,reason:'تسوية اختبار'}
+  await b('reverse',request,403)
+  const undo=await a('reverse',request)
+  assert.equal((await a('reverse',request)).id,undo.id)
+  const acceptUndo={id:undo.id,digest:(await b('list')).find(r=>r.id===undo.id).digest,action:'accepted',confirm:true,amount:25000,reference:doc.reference}
+  const beforeUndo=await a('statement',{peer})
+  assert.ok(!beforeUndo.some(r=>r.doc===undo.id))
+  await b('decide',acceptUndo);await b('decide',acceptUndo)
+  const afterUndo=await a('statement',{peer})
+  assert.equal(afterUndo.length,beforeUndo.length+1)
+  assert.equal(afterUndo.find(r=>r.doc===undo.id).kind,'receive')
+  assert.equal((await a('history',{id:doc.id})).at(-1).action,'reversed')
+  const feed=await sync(device1,'feed',0)
+  assert.ok(feed.includes(['RV1',author,doc.id,undo.id,'25000'].join('\t')))
+  assert.ok(!feed.includes(['OYO1',author,doc.id].join('\t')))
+  await a('issue',{id:doc.id},409)
   await a('unpair')
   await sync(device2,'get',0,'',401)
-  const stale=await a('issue',{id:doc.id})
+  const stale=await a('issue',{id:adjusted.id})
   await a('logout');await redeem(stale.code,403);await a('me',{},401)
   console.log('PASS sessions, isolation, replay, mismatch, approvals, invoices, revisions, restart and logout')
 }finally{server?.close();await worker?.dispose();rmSync(dir,{recursive:true,force:true})}

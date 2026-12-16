@@ -53,8 +53,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     var demoRole by androidx.compose.runtime.mutableStateOf(DemoRole.OWNER)
         private set
 
-    // Deliberately open in demo mode. Never use as authentication.
-    fun selectDemoRole(role: DemoRole) { demoRole = role }
+    private var linked = false
+    internal fun selectDemoRole(role: DemoRole) { check(!linked); demoRole = role }
+    internal fun applyVerifiedRole(role: DemoRole) { linked = true; demoRole = role }
     fun canPerform(action: BusinessAction): Boolean = demoRole.allows(action)
 
     private var persisted: String? = storage?.load()
@@ -147,7 +148,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
      */
     fun restoreBusinessBackupIntoEmpty(payload: String): Boolean {
         if (!emptyForSync) return false
-        return applyIncoming(payload)
+        return applyIncoming(unboxArchive(payload,"business"))
     }
 
     internal val emptyForSync get() = products.isEmpty() && contacts.isEmpty() && invoices.isEmpty() &&
@@ -273,14 +274,15 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return true
     }
 
-    private fun validTotal(items: List<InvoiceItem>): Long? {
+    private fun validTotal(items: List<InvoiceItem>, netLines:Boolean=false): Long? {
         if (items.isEmpty() || items.map { it.productId }.distinct().size != items.size) return null
         var total = 0L
         for (item in items) {
             if (!item.quantity.isFinite() || item.quantity <= 0.0 || item.unitPrice <= 0L || item.total <= 0L) return null
             val quantity = units(item.quantity) ?: return null
             val computed = prorate(item.unitPrice, quantity, 1000L) ?: return null
-            if (computed != item.total) return null
+            if (computed != item.total && !(netLines && quantity%1000L==0L &&
+                item.total/(quantity/1000L)==item.unitPrice)) return null
             try { total = checkedAdd(total, item.total) } catch (_: ArithmeticException) { return null }
         }
         return total
@@ -289,7 +291,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds) }
 
     private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null): Boolean {
-        val totalWithoutDiscount = validTotal(items) ?: return false
+        val totalWithoutDiscount = validTotal(items,externalId!=null) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val total = totalWithoutDiscount - discount
         if (paidAmount < 0L || paidAmount > total) return false
@@ -368,7 +370,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
 
     private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null): Boolean {
-        val total = validTotal(items) ?: return false
+        val total = validTotal(items,externalId!=null) ?: return false
         if (paidAmount < 0L || paidAmount > total) return false
         if (paidAmount > 0L && paidAmount > fundsBalance(funds)) return false
         val supplier = contacts.find { it.id == supplierId && it.type == Contact.ContactType.SUPPLIER } ?: return false
@@ -525,7 +527,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             ?.filter { it.accountId == AccountingEngine.ACC_PURCHASES }
             ?.fold(0L) { sum, line -> checkedAdd(sum, line.debit) } ?: 0L
         val prior = linkedReturns(invoiceId)
-        val originalGross = validTotal(original.items) ?: return false
+        val originalGross = validTotal(original.items,original.id.startsWith("OC:")) ?: return false
         val priorGross = prior.flatMap { it.items }.fold(0L) { sum, item -> checkedAdd(sum, item.total) }
         val priorNet = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.totalAmount) }
         val priorPaid = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.paidAmount) }
@@ -791,6 +793,25 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             ledger = refreshed
         }
         return posted
+    }
+
+    internal fun reverseConnect(original:String, reversal:String, amountYER:Long):Boolean {
+        if(!original.startsWith("OC:") || demoRole!=DemoRole.OWNER || amountYER !in 1L..1_000_000_000_000L)return false
+        return transact(BusinessAction.BACKUP) {
+            val old=vouchers.singleOrNull { it.id==original } ?: return@transact false
+            val index=contacts.indexOfFirst { it.id==old.contactId }
+            val entries=ledger.getJournalEntries()
+            val id="REV-$original"
+            if(index<0 || old.amount!=amountYER*100 || entries.any { it.id==id })return@transact false
+            val entry=entries.singleOrNull { it.id=="JE-VCH-$original" } ?: return@transact false
+            val fund=FundsAccount.entries.singleOrNull { f -> entry.lines.any { it.accountId==f.accountId } } ?: return@transact false
+            if(old.type==Voucher.VoucherType.RECEIPT && fundsBalance(fund)<old.amount)return@transact false
+            val reverse=JournalEntry(id,nowMillis(),"عكس $original • $reversal",entry.lines.map { it.copy(debit=it.credit,credit=it.debit) })
+            if(!ledger.postEntry(reverse))return@transact false
+            val party=contacts[index]
+            contactRows[index]=party.copy(balance=checkedAdd(party.balance,old.amount))
+            true
+        }
     }
 
     fun addVoucher(voucher: Voucher, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(if (voucher.type == Voucher.VoucherType.RECEIPT) BusinessAction.RECEIPT else BusinessAction.PAYMENT) { addVoucherInternal(voucher, funds) }

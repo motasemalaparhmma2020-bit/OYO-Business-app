@@ -29,8 +29,10 @@ internal actual fun connectLauncher(): (() -> Unit)? {
 @Composable
 internal actual fun postingReader(): suspend (String) -> String {
     val base = origin()
+    val app = LocalContext.current.applicationContext
     return { code ->
         withContext(Dispatchers.IO) {
+            if(code.startsWith("device|"))return@withContext runCatching { deviceSecret(app,code) }.getOrDefault("error")
             requireNotNull(base)
             val sync = code.contains('|')
             val target = if (sync) "sync" else "redeem"
@@ -60,4 +62,36 @@ internal actual fun postingReader(): suspend (String) -> String {
             } finally { c.disconnect() }
         }
     }
+}
+
+@Synchronized
+private fun deviceSecret(context: android.content.Context, code: String): String {
+    val p=code.split('|',limit=4)
+    val slot=p[2]
+    require(slot in listOf("owner","personal","business"))
+    val prefs=context.getSharedPreferences("oyo.links",android.content.Context.MODE_PRIVATE)
+    val stored=prefs.getString(slot,null)
+    if(p[1]=="forget" && slot!="owner")return if(prefs.edit().remove(slot).commit())"ok" else "error"
+    if(p[1]=="read" && stored==null)return "none"
+    val ks=java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    val alias="oyo.links.v1"
+    val key=ks.getKey(alias,null) as? javax.crypto.SecretKey ?: run {
+        require(stored==null)
+        val spec=android.security.keystore.KeyGenParameterSpec.Builder(alias,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build()
+        javax.crypto.KeyGenerator.getInstance("AES","AndroidKeyStore").run { init(spec);generateKey() }
+    }
+    val c=javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+    if(p[1]=="read"){
+        val b=android.util.Base64.decode(stored!!,android.util.Base64.NO_WRAP)
+        c.init(javax.crypto.Cipher.DECRYPT_MODE,key,javax.crypto.spec.GCMParameterSpec(128,b.copyOfRange(0,12)))
+        c.updateAAD(slot.encodeToByteArray())
+        return c.doFinal(b.copyOfRange(12,b.size)).decodeToString()
+    }
+    require(p[1]=="save" && (slot!="owner"||stored==null))
+    c.init(javax.crypto.Cipher.ENCRYPT_MODE,key)
+    c.updateAAD(slot.encodeToByteArray())
+    val encoded=android.util.Base64.encodeToString(c.iv+c.doFinal(p[3].encodeToByteArray()),android.util.Base64.NO_WRAP)
+    return if(prefs.edit().putString(slot,encoded).commit())"ok" else "error"
 }

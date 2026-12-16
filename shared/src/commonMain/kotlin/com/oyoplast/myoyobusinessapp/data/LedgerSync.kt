@@ -7,7 +7,9 @@ internal class LedgerSync(
     private val password: String,
     private val network: suspend (String) -> String,
     private val seal: suspend (String,String) -> String?,
-    private val open: suspend (String,String) -> String?
+    private val open: suspend (String,String) -> String?,
+    private val automatic: Boolean = false,
+    private val owner: String? = null
 ) {
     init {
         require(scope=="personal" || scope=="business")
@@ -19,7 +21,62 @@ internal class LedgerSync(
     private fun stop(reason:String):String { blocked=reason; return reason }
     val stopped get() = blocked!=null
 
+    private var cursor=0L
+    private var review=0
     suspend fun tick(business: BusinessRepository, personal: PersonalRepository?):String {
+        if(stopped)return blocked!!
+        if(owner!=null){
+            val identity=network("$key|$scope|identity|0|")
+            if(identity.isBlank())return "بانتظار التحقق من المالك"
+            if(identity!="owner|$owner")return stop("الرمز لا يتبع مالك الجهاز أو انتهت صلاحيته")
+        }
+        val message=exchange(business,personal)
+        if(stopped || !automatic || !(message.startsWith("متزامن") || message.startsWith("بانتظار أول عملية")))return message
+        val feed=network("$key|$scope|feed|$cursor|").split('\n')
+        if(feed.first()=="disabled")return "$message • الترحيل يتطلب دفترًا من نوع الحساب نفسه"
+        if(feed.first()!="feed")return "$message • تعذر جلب المعتمد"
+        var count=0
+        for(line in feed.drop(2)){
+            if(line.startsWith("RV1\t")){
+                val f=line.split('\t')
+                val amount=f.last().toLongOrNull()
+                if(f.size!=5 || amount==null || f.subList(1,4).any { !Regex("[a-f0-9-]{36}").matches(it) }){
+                    review++;continue
+                }
+                val old="OC:"+f[1]+":"+f[2]
+                if(scope=="personal" && personal!=null){
+                    if(personal.entries.none{it.id==old} || personal.entries.any {it.id=="RV:"+old.drop(3)})continue
+                    if(personal.perform {reverseConnect(old,f[3],amount)})count++ else review++
+                }else if(scope=="business"){
+                    if(business.vouchers.none{it.id==old} || business.accountingEngine.getJournalEntries().any{it.id=="REV-$old"})continue
+                    if(business.reverseConnect(old,f[3],amount))count++ else review++
+                }
+                continue
+            }
+            val d=ConnectPosting.parse(line)
+            if(d==null || d.personal!=(scope=="personal")){review++;continue}
+            if(d.personal && personal!=null) {
+                if(personal.entries.any { it.id==d.id })continue
+                val debt=d.debts(personal).singleOrNull()
+                if(!d.invoice && (debt==null || personal.wallets.size!=1)){review++;continue}
+                if(personal.perform { d.postPersonal(this,debt?.id.orEmpty(),"MAIN") })count++ else review++
+            } else if(!d.personal){
+                if(business.vouchers.any { it.id==d.id } || business.invoices.any { it.id==d.id })continue
+                val fund=when(d.method){
+                    "cash","credit" -> BusinessRepository.FundsAccount.CASH
+                    "jaib" -> BusinessRepository.FundsAccount.WALLET
+                    "bank" -> BusinessRepository.FundsAccount.BANK
+                    else -> null
+                }
+                val contact=d.contact(business)
+                if(fund!=null && contact!=null && d.postBusiness(business,fund,contact.id))count++ else review++
+            }
+        }
+        cursor=feed.getOrNull(1)?.toLongOrNull() ?: cursor
+        val result=if(count>0)"رُحّل $count • "+exchange(business,personal) else message
+        return if(review>0)"$result • $review للمراجعة في Connect" else result
+    }
+    private suspend fun exchange(business: BusinessRepository, personal: PersonalRepository?):String {
         blocked?.let { return it }
         val individual=scope=="personal"
         if (individual && personal?.durable!=true) return stop("التخزين الشخصي غير متاح")
@@ -43,7 +100,13 @@ internal class LedgerSync(
             val incoming=plain.removePrefix(prefix)
             if(local()!=before) return "تغير الدفتر أثناء المزامنة. ستعاد المقارنة."
             if(incoming!=before){
-                if(base!=null && base!=before)return stop(conflict)
+                val common=base
+                if(common!=null && common!=before){
+                    if(!individual || !personal!!.perform { mergeEntries(before,common,incoming) })return stop(conflict)
+                    revision=version
+                    base=incoming
+                    return "تم دمج الحركات الشخصية المستقلة، بانتظار الرفع"
+                }
                 // After a restart, prove that this device still holds the exact parent
                 // before fast-forwarding a nonempty ledger. Never infer ancestry from time.
                 val initial = base==null
@@ -73,11 +136,18 @@ internal class LedgerSync(
             ?: return stop("تعذر تشفير الدفتر. تحقق من حجمه.")
         if(!individual && business.demoRole!=DemoRole.OWNER)return stop("تغيّرت الصلاحية")
         val saved=call("put",encrypted)
-        if(saved.first()=="conflict")return stop(conflict)
+        if(saved.first()=="conflict")return if(base!=null) "وصل إصدار أحدث، ستعاد المقارنة" else stop(conflict)
         if(saved.first()=="expired")return stop("انتهى الربط")
         if(saved.first()!="saved" || saved.getOrNull(1)?.toLongOrNull()!=revision+1)return failed
         revision++
         base=before
         return "حُفظ الإصدار $revision"
     }
+}
+
+/** For decrypted user-selected backups only. Never use this in the live sync protocol. */
+internal fun unboxArchive(payload:String,scope:String):String {
+    if(!payload.startsWith("OYO-SYNC-1|"))return payload
+    val parts=payload.split('|',limit=4)
+    return if(parts.size==4 && parts[1]==scope && (parts[2].toLongOrNull() ?: 0L)>0L)parts[3] else ""
 }

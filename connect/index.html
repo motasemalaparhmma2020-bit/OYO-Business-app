@@ -32,7 +32,7 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <main hidden id="home">
 <header><b id="identity"></b><button id="logout">خروج</button></header>
 <div id="screen-title" role="heading" aria-level="2"></div>
-<div id="screen-home" data-screen="home">
+<div id="live" role="status" aria-live="polite"></div><div id="screen-home" data-screen="home">
 <section class="hero"><h2>مركز التواصل المالي</h2><small>سنداتك وفواتيرك مع الأطراف المالية في مكان واحد</small></section>
 <details><summary>فريق النشاط والصلاحيات</summary>
 <div id="management" hidden>
@@ -40,13 +40,19 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <select id="staff-role" aria-label="الدور"><option value="cashier">كاشير • بيع وقبض</option><option value="purchaser">مشتريات • شراء آجل</option><option value="observer">مراجع • ملخص الصادر</option><option value="remove">إلغاء الصلاحيات</option></select>
 <button id="assign">تطبيق الصلاحية</button><div id="staff-list"></div>
 <button id="audit-team">سجل الفريق</button><div id="team-log"></div></div>
-<button id="refresh-team">تحديث صلاحياتي</button><div id="organizations"></div>
+<button id="refresh-team">تحديث صلاحياتي</button><p>رمز دخول جهاز المحل صالح لمرة واحدة خلال ٣ دقائق. انسخه إلى شاشة الصلاحيات في أويو.</p><div id="access-panel"></div><div id="organizations"></div>
 </details>
 <details><summary>المزامنة التلقائية للدفاتر</summary>
 <small>رمز خاص يمنح وصولًا إلى نسخة مشفّرة حتى انتهاء الجلسة. لا تشاركه. انسخه إلى «مزامنة» في شاشة اختيار الحساب على جهازك.</small>
 <select id="device-scope" aria-label="دفتر المزامنة"><option value="personal">الشخصي</option><option value="business">التجاري</option></select>
 <button id="device-pair">إنشاء رمز جهاز</button><button id="revoke-devices">فصل كل الأجهزة</button>
 <div id="device-code"></div></details>
+<details><summary>مساعد أويو التوليدي على الجهاز</summary>
+<p>اختر ملف نموذج محادثة GGUF موثوقًا بحجم يناسب ذاكرة هاتفك ويدعم العربية. لا يُرفع الملف. الملخص يخص المستندات المعتمدة في Connect فقط.</p>
+<input type="file" id="gguf" accept=".gguf">
+<textarea id="question" maxlength="320" placeholder="كيف أتابع التحصيل؟"></textarea>
+<button id="generate">تحليل محلي</button><button id="unload">تحرير الذاكرة</button><p role="status" id="answer"></p>
+<small>اقتراحات قد تخطئ. راجع كشف الحساب. لا ينفذ المساعد عمليات مالية.</small></details>
 <div id="metrics" aria-label="ملخص السندات"><button data-go="incoming"><b id="count-in">—</b>وارد جديد</button><button data-go="pending"><b id="count-pending">—</b>معلق</button><button data-go="account"><b id="count-ok">—</b>معتمد</button></div>
 <div class="menu">
 <button data-go="lookup"><span class="icon">⌕</span><span class="copy"><b>البحث عن مستخدم</b><small>البحث برقم هاتف موثق</small></span><span class="chevron">‹</span></button>
@@ -71,11 +77,12 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <div id="payment">
 <select id="method" aria-label="طريقة الدفع"><option value="jaib">جيب</option><option value="bank">بنك</option><option value="remittance">حوالة</option><option value="cash">نقدًا</option></select>
 <label id="refbox">مرجع التحويل<input id="reference" dir="ltr" maxlength="60"></label>
+<label id="beneficiary-box">رقم المستفيد كما في جيب<input id="beneficiary" type="tel" dir="ltr"></label>
 <label>إرفاق إشعار يراه الطرف الآخر<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
 <button id="scan">رفع الصورة لخادم أويو لقراءة الأرقام</button>
 <small id="suggest"></small>
 </div>
-<label hidden id="lines">كل صنف في سطر بالصيغة التالية، الاسم | الكمية | سعر الوحدة<textarea id="items" placeholder="أكياس | 2 | 3000"></textarea></label>
+<label hidden id="lines">كل صنف في سطر بالصيغة التالية، الاسم | الكمية | سعر الوحدة | المجاني | خصم السطر بالريال<textarea id="items" placeholder="أكياس | 2 | 3000 | 1 | 500"></textarea></label>
 <label>البيان<input id="note" maxlength="300"></label>
 <button class="primary" id="send">حفظ وإرسال</button> <button id="reset">إلغاء</button>
 </details>
@@ -92,7 +99,11 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <div id="screen-backup" data-screen="backup" hidden><details open><summary>نسخ مشفرة بين أجهزتي</summary>
 <small>صدّر ملفًا مشفرًا من أويو واختر القسم الصحيح. نزّل النسخة السابقة قبل استبدالها. الاستعادة من داخل القسم في حساب فارغ.</small>
 <select id="scope" aria-label="قسم النسخة"><option value="business">التجاري</option><option value="personal">الشخصي</option></select>
-<input id="backup" type="file" accept=".oyobak">
+<p>تتوفر آخر نسختين مشفرتين بعد المزامنة. افتح الملف بكلمة تشفير الدفتر في دفتر فارغ.</p>
+<button id="latest">تنزيل النسخة التلقائية</button><button id="prior">تنزيل الإصدار السابق</button>
+<p>للنسخ في Google Drive افتح هذه الصفحة في المتصفح. يحفظ أويو الإصدارات الجديدة للقسم المختار ما دامت الصفحة مفتوحة والتفويض ساريًا.</p>
+<button id="drive">ربط Google Drive والنسخ تلقائيًا</button><button id="stop-drive">إيقاف النسخ إلى Drive</button>
+<div id="drive-state" role="status"></div><hr><input id="backup" type="file" accept=".oyobak">
 <button id="download">تنزيل آخر نسخة</button> <button id="upload">رفع الملف المشفر</button>
 </details></div>
 <nav id="screen-nav" aria-label="التنقل المالي"><button data-go="home">الرئيسية</button><button data-go="lookup">بحث</button><button data-go="incoming">الواردة</button><button data-go="outgoing">الصادرة</button><button data-go="pending">المعلقة</button><button data-go="account">الحسابات</button><button data-go="backup">النسخ الاحتياطي</button></nav>
@@ -100,6 +111,7 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <dialog id="review"><h2 id="title"></h2><div id="summary"></div>
 <label>أدخل المبلغ الذي تحققت منه<input id="actual" inputmode="numeric"></label>
 <label id="actualBox">مرجع التحويل في حسابك<input id="actualRef" dir="ltr"></label>
+<label id="verified-box">رقم المستفيد في إشعار جيب<input id="verified" type="tel" dir="ltr"></label>
 <label><input style="width:auto" type="checkbox" id="confirm"> راجعت بيانات العملية وتحققت من الدفع أو من تفاصيل الفاتورة وأوافق على تسجيلها</label>
 <button class="primary" id="approve">تأكيد واعتماد</button> <button id="cancel">إلغاء</button>
 </dialog>
