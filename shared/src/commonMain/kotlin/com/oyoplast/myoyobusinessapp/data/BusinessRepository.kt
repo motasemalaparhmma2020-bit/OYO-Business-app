@@ -53,6 +53,25 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     var demoRole by androidx.compose.runtime.mutableStateOf(DemoRole.OWNER)
         private set
 
+    private var fx by androidx.compose.runtime.mutableStateOf(CurrencyCatalog())
+    internal val currencyCatalog get() = fx
+    internal fun currencyLinks()=FundsAccount.entries.map {
+        CurrencyAccountLink("YER",it.title,formatFx(fundsBalance(it),2)+" ر.ي")
+    }
+    internal fun addCurrency(definition:CurrencyDefinition):Boolean {
+        if(!hasDurableStore || demoRole!=DemoRole.OWNER)return false
+        return transact(BusinessAction.BACKUP) {
+            val updated=fx.add(definition)?:return@transact false
+            fx=updated;true
+        }
+    }
+    internal fun updateCurrencyRate(code:String,scaled:Long):Boolean {
+        if(!hasDurableStore || demoRole!=DemoRole.OWNER)return false
+        return transact(BusinessAction.BACKUP) {
+            val updated=fx.setRate(code,scaled,nowMillis())?:return@transact false
+            fx=updated;true
+        }
+    }
     private var linked = false
     internal fun selectDemoRole(role: DemoRole) { check(!linked); demoRole = role }
     internal fun applyVerifiedRole(role: DemoRole) { linked = true; demoRole = role }
@@ -65,9 +84,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
-        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList())
+        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),fx)
 
     private fun install(state: BusinessSnapshot) {
+        require(state.fx.valid())
         val restored = AccountingEngine()
         require(state.journal.isEmpty() || restored.postEntries(state.journal)) { "Invalid saved journal" }
         val accounts = restored.getAccounts().associateBy { it.id }
@@ -101,6 +121,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             closedThrough = state.closedThrough
             warehouseRows.clear(); warehouseRows.addAll(state.warehouses)
             transferRows.clear(); transferRows.addAll(state.stockTransfers)
+            fx = state.fx
         }
     }
 
@@ -115,7 +136,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             staged.install(before)
             if (!staged.action()) return false
             val state = staged.snapshot()
-            if (state.closedThrough < before.closedThrough ||
+            if (!state.fx.extends(before.fx) || state.closedThrough < before.closedThrough ||
                 state.journal.take(before.journal.size) != before.journal ||
                 state.invoices.take(before.invoices.size) != before.invoices ||
                 state.vouchers.take(before.vouchers.size) != before.vouchers ||
@@ -153,7 +174,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     internal val emptyForSync get() = products.isEmpty() && contacts.isEmpty() && invoices.isEmpty() &&
         vouchers.isEmpty() && ledger.getJournalEntries().isEmpty() && closedThrough < 0L &&
-        warehouseRows.isEmpty() && transferRows.isEmpty()
+        warehouseRows.isEmpty() && transferRows.isEmpty() && fx==CurrencyCatalog()
 
     internal fun acceptSync(expected: String, payload: String, initial: Boolean): Boolean {
         if (!canPerform(BusinessAction.BACKUP) || expected != exportBusinessBackup() ||
@@ -168,7 +189,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return try {
             val state = BusinessSnapshotCodec.decode(payload)
             val old = snapshot()
-            if (state.closedThrough < old.closedThrough ||
+            if (!state.fx.extends(old.fx) || state.closedThrough < old.closedThrough ||
                 state.journal.take(old.journal.size) != old.journal ||
                 state.vouchers.take(old.vouchers.size) != old.vouchers ||
                 state.invoices.take(old.invoices.size) != old.invoices ||

@@ -192,6 +192,9 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             }}
                             Primary("إضافة هدف",{openForm("goal")},Modifier.fillMaxWidth())
                         }
+                        "العملات"->CurrencyManagement(repository.currencyCatalog,repository.currencyLinks(),repository.durable&&!repository.saving,
+                            {definition->repository.perform {addCurrency(definition)}},
+                            {code,rate->repository.perform {updateCurrencyRate(code,rate)}})
                         "النسخ الاحتياطي والاستعادة"->PersonalBackup(repository)
                         "الإعدادات"->Panel(Modifier.fillMaxWidth()){
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("التنبيهات داخل التطبيق",Modifier.weight(1f));Switch(repository.profile.notifications,{ enabled -> scope.launch { settingsError = !repository.perform { saveProfile(profile.name,profile.phone,enabled) } } },enabled=!repository.saving)}
@@ -313,7 +316,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         }
                         Panel(Modifier.fillMaxWidth(),{showPage("البيانات الشخصية")}){MenuRow(repository.profile.name.ifBlank{"الحساب الشخصي"},"person",{showPage("البيانات الشخصية")},"الحساب الشخصي")}
                         Panel(Modifier.fillMaxWidth()){
-                            val items=listOf("البيانات الشخصية" to "person","المحافظ والحسابات" to "wallet","الأهداف والادخار" to "target",
+                            val items=listOf("البيانات الشخصية" to "person","المحافظ والحسابات" to "wallet","العملات" to "coins","الأهداف والادخار" to "target",
                                 "التقارير المالية" to "chart","النسخ الاحتياطي والاستعادة" to "cloud","الإشعارات" to "bell",
                                 "الإعدادات" to "gear","المساعدة والدعم" to "info","حول أويو" to "info")
                             items.forEachIndexed{i,(label,icon)->if(i>0)HorizontalDivider(color=Border);MenuRow(label,icon,{showPage(label)})}

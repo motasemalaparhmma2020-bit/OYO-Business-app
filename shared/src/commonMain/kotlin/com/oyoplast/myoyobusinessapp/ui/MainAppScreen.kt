@@ -196,10 +196,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             DemoRole.CASHIER -> listOf(1)
                             DemoRole.PURCHASER -> listOf(3)
                             DemoRole.OBSERVER -> listOf(5)
-                            else -> (0..15).toList()
+                            else -> (0..16).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات")
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"البيع","cart"),OyoTab(2,"المخزون","box"),
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
                         val empty=repository.products.filter { it.stockQuantity==0.0 }
@@ -247,10 +247,19 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 MenuRow("العملاء والموردون والسندات","hand",{open(4)})
                                                 MenuRow("الفواتير والمرتجعات","receipt",{open(8)})
                                                 MenuRow("الصناديق والمحافظ","wallet",{open(7)})
+                                                MenuRow("العملات","coins",{open(16)})
                                                 MenuRow("سجل الحركات","chart",{open(9)})
                                                 MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
                                             }
                                             if(additional==null) OyoTools(repository,null,businessLink,false) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
+                                        }
+                                        16 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
+                                            verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                                            TextButton({open(6)}) { Text("رجوع") }
+                                            CurrencyManagement(repository.currencyCatalog,repository.currencyLinks(),
+                                                repository.hasDurableStore && repository.demoRole==DemoRole.OWNER,
+                                                { definition -> repository.addCurrency(definition) },
+                                                { code,rate -> repository.updateCurrencyRate(code,rate) })
                                         }
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> InvoiceControlsScreen(repository,when(tab){
@@ -273,7 +282,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     TextButton({lock()},Modifier.fillMaxWidth()){Text("قفل الجهاز • "+repository.demoRole.title)}
                                 }else OyoNavigation(nav,when{
                                     showBackup -> 6
-                                    tab==15 -> 6
+                                    tab==15 || tab==16 -> 6
                                     tab in listOf(3,4,13,14) -> 0
                                     tab in listOf(7,8,9,10,11,12) -> 0
                                     else -> tab

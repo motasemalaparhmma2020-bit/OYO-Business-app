@@ -60,7 +60,8 @@ private data class PersonalState(
     val goals: List<PersonalGoal> = emptyList(),
     val profile: PersonalProfile = PersonalProfile(),
     val currency: PersonalCurrency? = null,
-    val opening: Long = 0
+    val opening: Long = 0,
+    val fx: CurrencyCatalog = CurrencyCatalog()
 )
 private data class PersonalBalances(val totals: PersonalTotals, val wallets: Map<String, Long>,
     val debts: Map<String, Long>)
@@ -99,6 +100,18 @@ class PersonalRepository(private val store: BusinessStore? = null,
     val needsSetup get() = state.value == PersonalState() && persisted == null
     val currency get() = state.value.currency ?: PersonalCurrency.YER
     val openingBalance get() = state.value.opening
+    internal val currencyCatalog get() = state.value.fx
+    internal fun currencyLinks() = wallets.map { CurrencyAccountLink(currency.name,it.name,money(walletBalance(it.id))) }
+    internal fun addCurrency(definition:CurrencyDefinition):Boolean {
+        if(!durable || needsSetup)return false
+        val updated=currencyCatalog.add(definition)?:return false
+        return commit(state.value.copy(fx=updated))
+    }
+    internal fun updateCurrencyRate(code:String,scaled:Long):Boolean {
+        if(!durable || needsSetup)return false
+        val updated=currencyCatalog.setRate(code,scaled,nowMillis())?:return false
+        return commit(state.value.copy(fx=updated))
+    }
     internal val unitScale get() = if (state.value.currency == null) 1L else 100L
     internal fun parseAmount(text: String) = parsePersonalMoney(text, unitScale == 100L)
     internal fun displayAmount(value: Long, grouped: Boolean = true): String {
@@ -311,7 +324,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
         return try {
             val next=decode(payload)
             if (!emptyForSync && (next.currency != state.value.currency || next.opening != openingBalance)) return false
-            if(next.entries.take(state.value.entries.size)!=state.value.entries) return false
+            if(!next.fx.extends(state.value.fx) || next.entries.take(state.value.entries.size)!=state.value.entries) return false
             commit(next)
         } catch (_:Exception) { false }
     }
@@ -332,6 +345,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
         require(s.goals.map{it.id}.distinct().size==s.goals.size && s.goals.map{it.walletId}.distinct().size==s.goals.size &&
             s.goals.all{validId(it.id)&&it.name.isNotBlank()&&it.name.length<=100&&it.target>0&&
                 it.walletId=="GOAL-"+it.id&&s.wallets.any{w->w.id==it.walletId}})
+        require(s.fx.valid())
         require(s.profile.name.length<=120&&s.profile.phone.length<=40)
         s.profile.identity?.let {
             require(it.valid() && s.profile.name == it.name && Regex("[+]967[0-9]{9}").matches(s.profile.phone))
@@ -385,14 +399,19 @@ class PersonalRepository(private val store: BusinessStore? = null,
 
     private fun encode(s:PersonalState):String=buildString{
         fun f(value:Any){val v=value.toString();append(v.length).append(':').append(v)}
-        f(if (s.profile.identity != null) "OYO-PERSONAL-4" else if (s.currency == null) "OYO-PERSONAL-2" else "OYO-PERSONAL-3");f(s.entries.size)
+        f(if (s.fx != CurrencyCatalog()) "OYO-PERSONAL-5" else if (s.profile.identity != null) "OYO-PERSONAL-4" else if (s.currency == null) "OYO-PERSONAL-2" else "OYO-PERSONAL-3");f(s.entries.size)
         s.entries.forEach{e->f(e.id);f(e.kind.name);f(e.amount);f(e.note);f(e.timestamp);f(e.walletId);f(e.category);f(e.debtId);f(e.toWalletId)}
         f(s.wallets.size);s.wallets.forEach{f(it.id);f(it.name)}
         f(s.debts.size);s.debts.forEach{f(it.id);f(it.name);f(it.phone);f(it.owed);f(it.dueDate);f(it.description);f(it.installment)}
         f(s.budgets.size);s.budgets.forEach{f(it.month);f(it.category);f(it.limit)}
         f(s.goals.size);s.goals.forEach{f(it.id);f(it.name);f(it.target);f(it.walletId)}
         f(s.profile.name);f(s.profile.phone);f(s.profile.notifications)
-        if (s.profile.identity != null) {
+        if(s.fx != CurrencyCatalog()) {
+            f(s.currency?.name.orEmpty()); f(s.opening)
+            f(s.profile.identity!=null)
+            s.profile.identity?.let { i -> f(i.first);f(i.second);f(i.third);f(i.family);f(i.occupation.name) }
+            f(CurrencyCatalogCodec.encode(s.fx))
+        } else if (s.profile.identity != null) {
             f(s.currency?.name.orEmpty()); f(s.opening)
             val i=s.profile.identity
             f(i.first); f(i.second); f(i.third); f(i.family); f(i.occupation.name)
@@ -406,7 +425,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
             offset=colon+1;return payload.substring(offset,offset+len).also{offset+=len}
         }
         fun count(max:Int):Int=f().toInt().also{require(it in 0..max&&it<=payload.length-offset)}
-        val version=f();require(version=="OYO-PERSONAL-1"||version=="OYO-PERSONAL-2"||version=="OYO-PERSONAL-3"||version=="OYO-PERSONAL-4")
+        val version=f();require(version=="OYO-PERSONAL-1"||version=="OYO-PERSONAL-2"||version=="OYO-PERSONAL-3"||version=="OYO-PERSONAL-4"||version=="OYO-PERSONAL-5")
         val entries=List(count(100000)){
             val e=PersonalEntry(f(),PersonalKind.valueOf(f()),f().toLong(),f(),f().toLong())
             if(version=="OYO-PERSONAL-1")e else e.copy(walletId=f(),category=f(),debtId=f(),toWalletId=f())
@@ -425,6 +444,11 @@ class PersonalRepository(private val store: BusinessStore? = null,
             val opening = f().toLong()
             val identity = PersonalIdentity(f(), f(), f(), f(), PersonalOccupation.valueOf(f()))
             s.copy(currency=currency, opening=opening, profile=s.profile.copy(identity=identity))
+        } else if(version=="OYO-PERSONAL-5") {
+            val currency=f().takeIf{it.isNotEmpty()}?.let{PersonalCurrency.valueOf(it)}
+            val opening=f().toLong()
+            val identity=if(f().toBooleanStrict()) PersonalIdentity(f(),f(),f(),f(),PersonalOccupation.valueOf(f())) else null
+            s.copy(currency=currency,opening=opening,profile=s.profile.copy(identity=identity),fx=CurrencyCatalogCodec.decode(f()))
         } else s
         require(offset==payload.length);return decoded
     }
