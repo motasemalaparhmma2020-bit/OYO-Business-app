@@ -199,7 +199,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val empty=repository.products.filter { it.stockQuantity==0.0 }
                         fun open(next:Int){
                             if(next !in allowed)return
-                            if(tab==1 && next!=1 && cartOpen) { pendingTab=next; return }
+                            if(next!=1 && cartOpen) { pendingTab=next; return }
                             showBackup=false;selectedTab=next
                         }
                         Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter) {
@@ -271,7 +271,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     tab in listOf(3,4,13,14) -> 0
                                     tab in listOf(7,8,9,10,11,12) -> 0
                                     else -> tab
-                                },"business",::open)
+                                },"business",{ open(it) })
                             }
                         }
                         pendingTab?.let { next ->
