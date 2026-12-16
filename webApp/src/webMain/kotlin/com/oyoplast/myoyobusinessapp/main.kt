@@ -17,15 +17,30 @@ import androidx.compose.ui.window.ComposeViewport
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     val store = platformBusinessStore()
+    val books = com.oyoplast.myoyobusinessapp.data.DeviceBooks { id ->
+        object : com.oyoplast.myoyobusinessapp.data.BusinessStore {
+            private val key = "oyo.local.v1.$id"
+            override fun load(): String? = readBookValue(key)
+            override fun compareAndSet(expected: String?, next: String): Boolean {
+                if (load() != expected) return false
+                writeBookValue(key,next)
+                return true
+            }
+        }
+    }
     ComposeViewport {
         var result by remember { mutableStateOf<Result<PersonalStoreSession>?>(null) }
-        LaunchedEffect(Unit) {
+        var attempt by remember { mutableStateOf(0) }
+        LaunchedEffect(attempt) {
             result = runCatching { openPersonalBrowserStore() }
         }
         val current = result
-        if (current != null) App(store, null, current.getOrNull(), current.isFailure)
+        if (current != null) App(store, null, current.getOrNull(), current.isFailure, books) { attempt++ }
         else Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             BasicText("جاري فتح بيانات أويو المحلية…")
         }
     }
 }
+
+internal expect fun readBookValue(key: String): String?
+internal expect fun writeBookValue(key: String, value: String)

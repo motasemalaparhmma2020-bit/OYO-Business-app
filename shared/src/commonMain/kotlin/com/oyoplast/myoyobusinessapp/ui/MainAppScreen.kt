@@ -27,19 +27,19 @@ enum class AppMode { NONE, BUSINESS, PERSONAL }
 
 @Composable
 fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore? = null,
-    personalSession: PersonalStoreSession? = null, personalStorageFailed: Boolean = false) {
-    var appMode by remember { mutableStateOf(AppMode.NONE) }
-    val result = remember(storage) { runCatching { BusinessRepository(storage) } }
-    val repository = result.getOrNull()
-    if (repository == null) {
-        OyoTheme {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                Text("تعذر فتح بيانات أويو المحلية. لم تُحذف البيانات. أعد تشغيل التطبيق أو راجع الدعم.")
-            }
-        }
-        return
-    }
-    val personalResult = remember(personalStorage, personalSession, personalStorageFailed) { runCatching {
+    personalSession: PersonalStoreSession? = null, personalStorageFailed: Boolean = false,
+    books: com.oyoplast.myoyobusinessapp.data.DeviceBooks? = null, retryWeb: (() -> Unit)? = null) {
+    var active by remember { mutableStateOf(runCatching { books?.last() }.getOrNull()) }
+    var appMode by remember { mutableStateOf(when(active) {
+        null -> AppMode.NONE
+        "personal" -> AppMode.PERSONAL
+        else -> AppMode.BUSINESS
+    }) }
+    var retryExtra by remember { mutableStateOf(0) }
+    var retryShop by remember { mutableStateOf(0) }
+    var retryPerson by remember { mutableStateOf(0) }
+    val primary = remember(storage, retryShop) { runCatching { BusinessRepository(storage) }.getOrNull() }
+    val personalResult = remember(personalStorage, personalSession, personalStorageFailed, retryPerson) { runCatching {
         check(!personalStorageFailed) { "Personal storage unavailable" }
         if (personalSession != null) PersonalRepository.openAsync(personalSession) else PersonalRepository(personalStorage)
     } }
@@ -54,11 +54,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     val scope=rememberCoroutineScope()
     LaunchedEffect(Unit) {
         binding=runCatching { call("device|read|owner") }.getOrDefault("error")
-        if(binding!="none") repository.applyVerifiedRole(DemoRole.OBSERVER)
+        if(binding!="none") primary?.applyVerifiedRole(DemoRole.OBSERVER)
     }
     fun lock() {
         ticket=""
-        repository.applyVerifiedRole(DemoRole.OBSERVER)
+        primary?.applyVerifiedRole(DemoRole.OBSERVER)
         appMode=AppMode.NONE
     }
     LaunchedEffect(ticket) {
@@ -72,6 +72,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         }
     }
     if(binding.isEmpty()){Text("فحص إعدادات الجهاز…");return}
+    if(binding!="none" && primary==null) {
+        OyoTheme { Button({retryShop++}) { Text("تعذّر فتح دفتر الجهاز المرتبط. إعادة المحاولة") } }
+        return
+    }
     if((binding!="none" && ticket.isEmpty()) || enroll){
         OyoTheme {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -104,7 +108,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     binding=fields[1]
                                 }
                                 require(fields[1]==binding)
-                                repository.applyVerifiedRole(role)
+                                requireNotNull(primary).applyVerifiedRole(role)
+                                active="business"
                                 ticket=response
                                 enroll=false
                                 warning=""
@@ -122,62 +127,84 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     }
     val personalLink = remember { BookLink() }
     val businessLink = remember { BookLink() }
-    if (repository.demoRole==DemoRole.OWNER) {
-        SyncRunner(repository, personalResult.getOrNull(), personalLink.session, personalLink.message, "personal")
-        SyncRunner(repository, personalResult.getOrNull(), businessLink.session, businessLink.message, "business")
+    if (primary!=null && primary.demoRole==DemoRole.OWNER) {
+        SyncRunner(primary, personalResult.getOrNull(), personalLink.session, personalLink.message, "personal")
+        SyncRunner(primary, personalResult.getOrNull(), businessLink.session, businessLink.message, "business")
     }
     var selectedTab by remember { mutableStateOf(0) }
     var showRole by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
-    val staff=binding!="none" && repository.demoRole!=DemoRole.OWNER
-    val allowed=when(repository.demoRole){
-        DemoRole.CASHIER -> listOf(1)
-        DemoRole.PURCHASER -> listOf(3)
-        DemoRole.OBSERVER -> listOf(5)
-        else -> (0..15).toList()
+    val additional = active?.takeIf { it.startsWith("shop_") && binding=="none" }
+    val extraRepo = remember(additional, retryExtra, books) {
+        additional?.let { id -> runCatching { BusinessRepository(requireNotNull(books).shop(id)) }.getOrNull() }
     }
-    val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
+    val person = personalResult.getOrNull()
+    val repository = if(additional==null) primary else extraRepo
+    val shopName = if(additional==null) "أويو للأعمال" else remember(additional,books) {
+        runCatching { books?.names()?.firstOrNull { it.startsWith("$additional:") }?.substringAfter(':') }
+            .getOrNull() ?: "المحل"
+    }
+    val ready = when(appMode) {
+        AppMode.PERSONAL -> person!=null
+        AppMode.BUSINESS -> repository!=null
+        else -> false
+    }
+    var preferenceFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(active,ready,binding) {
+        if(ready && binding=="none") active?.let { id ->
+            preferenceFailed=runCatching { books?.select(id) }.isFailure
+        }
+    }
+    var cartOpen by remember { mutableStateOf(false) }
+    var pendingTab by remember { mutableStateOf<Int?>(null) }
     OyoTheme {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = MaterialTheme.colorScheme.background
             ) {
+                if(preferenceFailed) AlertDialog(onDismissRequest={preferenceFailed=false},
+                    text={Text("تعذّر تذكّر الحساب على الجهاز. يمكنك متابعة العمل.")},
+                    confirmButton={TextButton({preferenceFailed=false}) {Text("حسنًا")}})
                 when (appMode) {
-                    AppMode.NONE -> {
-                        Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter){
-                            Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
-                                .verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=12.dp),verticalArrangement=Arrangement.Center){
-                                ModeSelectionScreen(
-                                    onSelectBusiness = { appMode=AppMode.BUSINESS;selectedTab=0;showBackup=false },
-                                    onSelectPersonal = { appMode=AppMode.PERSONAL }
-                                )
-                            }
-                        }
+                    AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
+                        books.takeIf { binding=="none" }) { id ->
+                        active=id
+                        selectedTab=0
+                        showBackup=false
+                        appMode=if(id=="personal") AppMode.PERSONAL else AppMode.BUSINESS
                     }
                     AppMode.PERSONAL -> {
-                        val personal = personalResult.getOrNull()
-                        if (personal == null) {
-                            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                                Column {
-                                    Text("تعذر فتح البيانات الشخصية. لم تُحذف البيانات.")
-                                    TextButton(onClick = { appMode = AppMode.NONE }) { Text("رجوع") }
-                                }
-                            }
-                        } else PersonalFinanceScreen(personal,services={OyoTools(repository,personal,personalLink,true)}) { appMode = AppMode.NONE }
+                        if(person==null) AccountFailure("أويو للأفراد",{
+                            if(retryWeb!=null) retryWeb() else retryPerson++
+                        },{appMode=AppMode.NONE})
+                        else PersonalFinanceScreen(person,services=if(primary==null) null else {
+                            { OyoTools(primary,person,personalLink,true) }
+                        }) { appMode=AppMode.NONE }
                     }
-                    AppMode.BUSINESS -> {
+                    AppMode.BUSINESS -> if(repository==null) {
+                        AccountFailure(shopName,{ if(additional==null) retryShop++ else retryExtra++ },{ appMode=AppMode.NONE })
+                    } else key(active) {
+                        val staff=binding!="none" && repository.demoRole!=DemoRole.OWNER
+                        val allowed=when(repository.demoRole){
+                            DemoRole.CASHIER -> listOf(1)
+                            DemoRole.PURCHASER -> listOf(3)
+                            DemoRole.OBSERVER -> listOf(5)
+                            else -> (0..15).toList()
+                        }
+                        val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
                         val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو")
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"البيع","cart"),OyoTab(2,"المخزون","box"),
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
                         val empty=repository.products.filter { it.stockQuantity==0.0 }
                         fun open(next:Int){
                             if(next !in allowed)return
+                            if(tab==1 && next!=1 && cartOpen) { pendingTab=next; return }
                             showBackup=false;selectedTab=next
                         }
                         Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter) {
                             Column(Modifier.widthIn(max=540.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                                OyoHeader("أويو للأعمال",if(showBackup)"النسخ الاحتياطي" else titles[tab],!staff&&empty.isNotEmpty(),
+                                OyoHeader(shopName,if(showBackup)"النسخ الاحتياطي" else titles[tab],!staff&&empty.isNotEmpty(),
                                     "business-header-action",if(staff)"gear" else "bell",if(staff)"صلاحيات الجهاز" else "التنبيهات"){
                                     if(staff)showRole=true else open(10)
                                 }
@@ -186,17 +213,17 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         EncryptedBusinessBackup(repository){showBackup=false}
                                     }else when(tab){
                                         0 -> DashboardScreen(repository,::open)
-                                        1 -> PosScreen(repository)
+                                        1 -> PosScreen(repository) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
                                         3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
                                         4 -> CustomersSuppliersScreen(repository)
                                         13,14 -> CustomersSuppliersScreen(repository,if(tab==13)1 else 2)
                                         15 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)){
-                                            OyoTools(repository,null,businessLink,false)
+                                            if(additional==null) OyoTools(repository,null,businessLink,false) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
                                             Panel(Modifier.fillMaxWidth()){
                                                 MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
                                                 HorizontalDivider()
-                                                MenuRow("صلاحيات الجهاز","gear",{showRole=true})
+                                                if(additional==null) MenuRow("صلاحيات الجهاز","gear",{showRole=true})
                                             }
                                             TextButton({open(0)}){ Text("العودة للرئيسية") }
                                         }
@@ -204,7 +231,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         6 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
                                             verticalArrangement=Arrangement.spacedBy(10.dp)){
                                             Panel(Modifier.fillMaxWidth()){
-                                                MenuRow("صلاحيات الجهاز","gear",{showRole=true},if(binding=="none")"دفتر محلي • ربط جهاز المحل" else repository.demoRole.title)
+                                                if(additional==null) MenuRow("صلاحيات الجهاز","gear",{showRole=true},if(binding=="none")"دفتر محلي • ربط جهاز المحل" else repository.demoRole.title)
                                                 HorizontalDivider()
                                                 MenuRow("تغيير الحساب","person",{appMode=AppMode.NONE})
                                                 if(binding!="none") MenuRow("قفل الجهاز","gear",{lock()})
@@ -217,7 +244,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 MenuRow("سجل الحركات","chart",{open(9)})
                                                 MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
                                             }
-                                            OyoTools(repository,null,businessLink,false)
+                                            if(additional==null) OyoTools(repository,null,businessLink,false) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
                                         }
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> InvoiceControlsScreen(repository,when(tab){
@@ -246,6 +273,12 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     else -> tab
                                 },"business",::open)
                             }
+                        }
+                        pendingTab?.let { next ->
+                            AlertDialog(onDismissRequest={pendingTab=null},title={Text("لديك سلة مفتوحة")},
+                                text={Text("أكمل البيع أو ألغِ السلة قبل المغادرة.")},
+                                confirmButton={TextButton({pendingTab=null}){Text("متابعة البيع")}},
+                                dismissButton={TextButton({pendingTab=null;cartOpen=false;open(next)}){Text("إلغاء السلة والمغادرة")}})
                         }
                         if (showRole) {
                             AlertDialog(onDismissRequest = { showRole = false },

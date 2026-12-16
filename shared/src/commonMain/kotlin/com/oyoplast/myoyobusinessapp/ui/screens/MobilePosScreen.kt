@@ -28,11 +28,13 @@ private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("
  * Real repository data only. Camera scanning, item photos and printing are not implemented here.
  */
 @Composable
-internal fun MobilePosScreen(repository: BusinessRepository) {
+internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
     var step by remember { mutableStateOf(PosStep.CATALOG) }
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
     val cart = remember { mutableStateListOf<InvoiceItem>() }
+    val hasItems = cart.isNotEmpty()
+    SideEffect { onCart(hasItems) }
     var discountText by remember { mutableStateOf("0") }
     var paidText by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf(PaymentKind.CASH) }

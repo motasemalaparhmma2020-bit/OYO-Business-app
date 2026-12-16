@@ -8,8 +8,9 @@ import com.oyoplast.myoyobusinessapp.data.PersonalStoreSession
 
 @Composable
 fun App(storage: BusinessStore? = null, personalStorage: BusinessStore? = null,
-    personalSession: PersonalStoreSession? = null, personalStorageFailed: Boolean = false) {
-    MainAppScreen(storage, personalStorage, personalSession, personalStorageFailed)
+    personalSession: PersonalStoreSession? = null, personalStorageFailed: Boolean = false,
+    books: com.oyoplast.myoyobusinessapp.data.DeviceBooks? = null, retryWeb: (() -> Unit)? = null) {
+    MainAppScreen(storage, personalStorage, personalSession, personalStorageFailed, books, retryWeb)
 }
 
 @Preview

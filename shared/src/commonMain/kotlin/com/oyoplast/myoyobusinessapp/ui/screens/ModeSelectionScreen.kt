@@ -1,41 +1,116 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.oyoplast.myoyobusinessapp.data.DeviceBooks
 
 @Composable
-fun ModeSelectionScreen(onSelectBusiness:()->Unit,onSelectPersonal:()->Unit) {
-    Column(Modifier.fillMaxWidth().padding(vertical=32.dp),horizontalAlignment=Alignment.CenterHorizontally,
-        verticalArrangement=Arrangement.spacedBy(14.dp)){
-        OyoMark(100)
-        Spacer(Modifier.height(8.dp))
-        Text("أهلًا بك في أويو",color=Ink,fontSize=26.sp,fontWeight=FontWeight.Bold)
-        Text("اختر الحساب الذي تريد فتحه",color=Muted,fontSize=16.sp)
-        Spacer(Modifier.height(10.dp))
-        AccountChoice("business","أويو للأعمال","المبيعات والمخزون وحسابات المحل","store",onSelectBusiness)
-        AccountChoice("personal","أويو للأفراد","الدخل والمصروفات والادخار","person",onSelectPersonal)
-        Spacer(Modifier.height(8.dp))
-        Text("يمكنك التبديل لاحقًا من «حسابي»",color=Muted,fontSize=14.sp)
+internal fun AccountFrame(content: @Composable ColumnScope.() -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xFFF5F7FA)), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            .verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=24.dp),
+            horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center,
+            content=content)
     }
 }
 
-@Composable private fun AccountChoice(id:String,title:String,hint:String,icon:String,open:()->Unit){
-    Panel(Modifier.fillMaxWidth().testTag("choose-"+id),open){
-        Row(Modifier.fillMaxWidth().padding(6.dp),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(12.dp)){
+@Composable
+internal fun ModeSelectionScreen(current: String?, personalName: String, books: DeviceBooks?,
+    onOpen: (String) -> Unit) {
+    var adding by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+    val entries = remember(books, naming) { runCatching { books?.names().orEmpty() } }
+    val switching = current != null && !adding
+    AccountFrame {
+        if (current != null) TextButton({ if (adding) adding=false else onOpen(current) },
+            Modifier.align(Alignment.Start)) { Text("رجوع") }
+        OyoMark(if (switching) 82 else 104)
+        Spacer(Modifier.height(18.dp))
+        Text(if (switching) "تبديل الحساب" else if (adding) "إضافة حساب" else "اختر حسابك",
+            fontSize=27.sp,fontWeight=FontWeight.Bold,color=Ink)
+        Text(if (switching) "اختر الدفتر الذي تريد فتحه." else if (adding) "اختر نوع الحساب الجديد." else "كيف تريد استخدام أويو؟",
+            fontSize=16.sp,color=Muted)
+        Spacer(Modifier.height(26.dp))
+        AccountChoice("personal", if(switching) personalName.ifBlank { "أويو للأفراد" } else "أويو للأفراد",
+            if (switching) "حساب شخصي" else if (adding) "فتح الدفتر الشخصي على هذا الجهاز" else "أتابع الدخل والمصروفات والديون",
+            "person",switching,current=="personal" && switching) { onOpen("personal") }
+        AccountChoice("business","أويو للأعمال",
+            if(switching) "المحل الرئيسي" else if(adding) "إضافة محل مستقل على هذا الجهاز" else "أدير مبيعات المحل ومخزونه",
+            "store",switching,current=="business" && switching) {
+            if(adding) naming=true else onOpen("business")
+        }
+        if (switching) {
+            entries.getOrNull().orEmpty().forEach { row ->
+                val id=row.substringBefore(':')
+                AccountChoice(id,row.substringAfter(':'),"محل تجاري محلي","store",true,id==current) { onOpen(id) }
+            }
+            if (entries.isFailure) Text("تعذّر تحميل قائمة المحلات الإضافية")
+            if (books!=null) OutlinedButton({adding=true},Modifier.fillMaxWidth().heightIn(min=54.dp),
+                shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Blue)) { Text("＋  إضافة حساب") }
+        } else if(!adding) {
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                Glyph("transfer",Blue,Modifier.size(19.dp))
+                Text("يمكنك التبديل لاحقًا من «حسابي»",color=Muted,fontSize=14.sp)
+            }
+        }
+    }
+    if(naming && books!=null) AlertDialog(onDismissRequest={naming=false},title={Text("إضافة محل محلي")},
+        text={Column {
+            Text("للمحل صندوق ومخزون مستقلان. المزامنة متاحة للمحل الرئيسي فقط.")
+            OutlinedTextField(name,{name=it.take(48);error=false},singleLine=true,label={Text("اسم المحل")})
+            if(error) Text("تحقّق من الاسم وعدم تكراره ومن مساحة التخزين.")
+        }},
+        confirmButton={TextButton(enabled=name.isNotBlank(),onClick={
+            if(naming) runCatching { books.addShop(name) }.onSuccess { naming=false; onOpen(it) }
+                .onFailure { error=true }
+        }){ Text("إضافة") }},
+        dismissButton={TextButton({naming=false}){Text("إلغاء")}})
+}
+
+@Composable
+private fun AccountChoice(id:String,title:String,hint:String,icon:String,compact:Boolean,current:Boolean,open:()->Unit){
+    Surface(onClick=open,modifier=Modifier.padding(bottom=14.dp).fillMaxWidth().testTag("choose-"+id),
+        shape=RoundedCornerShape(18.dp),color=Color.White,
+        border=BorderStroke(1.dp,if(current) Blue else Color(0xFFE3E9F2))) {
+        Row(Modifier.fillMaxWidth().heightIn(min=if(compact)90.dp else 110.dp).padding(14.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Tile(icon,dim=50)
             Column(Modifier.weight(1f)){
-                Text(title,fontSize=18.sp,fontWeight=FontWeight.Bold,color=Ink)
-                Text(hint,fontSize=13.sp,color=Muted)
+                Text(title,fontSize=19.sp,fontWeight=FontWeight.Bold,color=Ink)
+                Text(hint,fontSize=14.sp,color=Muted)
             }
-            Glyph("back",Blue,Modifier.size(18.dp))
+            if(current) Text("الحالي",Modifier.background(Color(0xFFEDF5FF),RoundedCornerShape(20.dp))
+                .padding(horizontal=10.dp,vertical=4.dp),fontSize=13.sp,color=Color(0xFF1059B6))
+            else Glyph("back",Blue,Modifier.size(18.dp))
         }
+    }
+}
+
+@Composable
+internal fun AccountFailure(name:String,retry:()->Unit,choose:()->Unit) {
+    AccountFrame {
+        Box(Modifier.size(88.dp).background(Color(0xFFE6F0FF),RoundedCornerShape(50)), contentAlignment=Alignment.Center) { Glyph("info",Blue,Modifier.size(42.dp).rotate(180f)) }
+        Spacer(Modifier.height(24.dp))
+        Text("تعذّر فتح «$name»",fontWeight=FontWeight.Bold,fontSize=24.sp,color=Ink,textAlign=TextAlign.Center)
+        Text("حاول فتح الدفتر مرة أخرى، أو اختر حسابًا آخر على هذا الجهاز.",
+            Modifier.padding(vertical=22.dp),textAlign=TextAlign.Center,color=Muted)
+        Button(retry,Modifier.fillMaxWidth().heightIn(min=54.dp),shape=RoundedCornerShape(15.dp)){Text("إعادة المحاولة")}
+        Spacer(Modifier.height(12.dp))
+        OutlinedButton(choose,Modifier.fillMaxWidth().heightIn(min=54.dp),shape=RoundedCornerShape(15.dp)){Text("اختيار حساب آخر")}
     }
 }

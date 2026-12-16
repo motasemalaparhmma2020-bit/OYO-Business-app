@@ -24,15 +24,17 @@ import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
-fun PosScreen(repository: BusinessRepository) {
+fun PosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth < 600.dp) MobilePosScreen(repository) else WidePosScreen(repository)
+        if (maxWidth < 600.dp) MobilePosScreen(repository,onCart) else WidePosScreen(repository,onCart)
     }
 }
 
 @Composable
-private fun WidePosScreen(repository: BusinessRepository) {
+private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
     val cartItems = remember { mutableStateListOf<InvoiceItem>() }
+    val hasItems = cartItems.isNotEmpty()
+    SideEffect { onCart(hasItems) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedContactId by remember { mutableStateOf<String?>(null) }
     var discountText by remember { mutableStateOf("0") }

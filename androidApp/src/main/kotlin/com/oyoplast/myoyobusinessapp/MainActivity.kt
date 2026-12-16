@@ -11,12 +11,22 @@ import androidx.compose.ui.tooling.preview.Preview
 class MainActivity : ComponentActivity() {
     private val businessStore by lazy { SqliteBusinessStore(applicationContext) }
     private val personalStore by lazy { SqliteBusinessStore(applicationContext, personal = true) }
+    private val stores = mutableMapOf<String, SqliteBusinessStore>()
+    private val books = com.oyoplast.myoyobusinessapp.data.DeviceBooks { key ->
+        stores.getOrPut(key) { SqliteBusinessStore(applicationContext, privateKey = key) }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        stores.values.forEach { it.close() }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
         setContent {
-            App(businessStore, personalStore)
+            App(businessStore, personalStore, books = books)
         }
     }
 }
