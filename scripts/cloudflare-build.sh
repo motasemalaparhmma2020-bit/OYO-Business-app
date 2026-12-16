@@ -55,5 +55,9 @@ cp -R "$dist" "$root/$dist"
 mkdir -p "$root/$dist/connect"
 cp "$root/connect/"{index.html,connect.js,statement.mjs} "$root/$dist/connect/"
 bash "$root/connect/features.sh" "$root/$dist/connect/runtime" "$work/runtime"
+for weight in regular bold; do
+  font=$(find "$root/shared/src" -type f -iname "ibm_plex_sans_arabic_${weight}.*" -print -quit)
+  if [[ -n "$font" ]]; then cp "$font" "$root/$dist/connect/runtime/$weight.ttf"; fi
+done
 echo "OYO Kotlin/Wasm ready: $sha"
 du -sh "$root/$dist"

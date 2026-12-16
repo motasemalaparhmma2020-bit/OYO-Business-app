@@ -29,27 +29,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.font.FontFamily
-import org.jetbrains.compose.resources.Font
-import com.oyoplast.myoyobusinessapp.resources.Res
-import com.oyoplast.myoyobusinessapp.resources.ibm_plex_sans_arabic_regular
-import com.oyoplast.myoyobusinessapp.resources.ibm_plex_sans_arabic_semibold
-import com.oyoplast.myoyobusinessapp.resources.ibm_plex_sans_arabic_bold
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import kotlin.math.abs
 
-private val Blue=Color(0xFF1677FF)
-private val Bg=Color(0xFFF5F7FA)
-private val Pale=Color(0xFFEAF2FF)
-private val Ink=Color(0xFF1F2937)
-private val Muted=Color(0xFF646B76)
-private val Border=Color(0xFFE1E5EB)
-private val Green=Color(0xFF159947)
-private val Red=Color(0xFFD81735)
-private val Shape=RoundedCornerShape(12.dp)
 private val tabs=listOf("الرئيسية","الميزانية","الديون","حسابي")
 private val tabIcons=listOf("home","pie","coins","person")
 private val categories=listOf("الطعام","المواصلات","الفواتير","التسوق","الصحة","التعليم","أخرى")
@@ -74,56 +59,6 @@ private fun movementIcon(k:PersonalKind)=when(k){
 }
 private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواصلات"->"car";"الفواتير"->"receipt";"الادخار"->"target";else->"cart"}
 
-/** Small vector glyphs; no screenshots used as interactive UI. */
-@Composable private fun Glyph(kind:String,color:Color=Blue,modifier:Modifier=Modifier.size(23.dp),filled:Boolean=false){
-    Canvas(modifier){
-        val u=size.minDimension/24f;val w=1.65f*u
-        fun p(x:Float,y:Float)=Offset(x*u,y*u)
-        fun line(x:Float,y:Float,x2:Float,y2:Float)=drawLine(color,p(x,y),p(x2,y2),w,StrokeCap.Round)
-        fun rect(x:Float,y:Float,a:Float,b:Float,r:Float=2f)=drawRoundRect(color,p(x,y),Size(a*u,b*u),CornerRadius(r*u),style=Stroke(w))
-        fun circle(x:Float,y:Float,r:Float)=drawCircle(color,r*u,p(x,y),style=Stroke(w))
-        fun poly(vararg xy:Float,close:Boolean=false){
-            val path=Path();path.moveTo(xy[0]*u,xy[1]*u)
-            for(i in 2 until xy.size step 2)path.lineTo(xy[i]*u,xy[i+1]*u)
-            if(close)path.close()
-            if(filled&&close)drawPath(path,color) else drawPath(path,color,style=Stroke(w,cap=StrokeCap.Round))
-        }
-        when(kind){
-            "home"->poly(2f,11f,12f,2f,22f,11f,22f,22f,15f,22f,15f,15f,9f,15f,9f,22f,2f,22f,close=true)
-            "person"->{circle(12f,7f,4f);drawArc(color,180f,180f,false,p(3f,13f),Size(18*u,14*u),style=Stroke(w));line(3f,20f,21f,20f)}
-            "pie"->{drawArc(color,0f,270f,true,p(2f,2f),Size(20*u,20*u),style=Stroke(w));line(12f,12f,12f,1f);line(12f,12f,23f,12f)}
-            "coins"->{for((x,y) in listOf(4f to 10f,13f to 3f)){drawOval(color,p(x,y),Size(9*u,5*u),style=Stroke(w));line(x,y+2,x,y+10);line(x+9,y+2,x+9,y+10);drawArc(color,0f,180f,false,p(x,y+7),Size(9*u,5*u),style=Stroke(w))}}
-            "wallet"->{rect(2f,5f,20f,15f,3f);line(4f,5f,16f,2f);rect(15f,10f,7f,5f);drawCircle(color,0.9f*u,p(18f,12.5f))}
-            "cart"->{poly(1f,3f,4f,3f,7f,16f,20f,16f,23f,6f,5f,6f);circle(9f,20f,1.5f);circle(19f,20f,1.5f)}
-            "plus"->{rect(3f,3f,18f,18f,4f);line(12f,7f,12f,17f);line(7f,12f,17f,12f)}
-            "bell"->{poly(4f,18f,7f,14f,7f,8f,9f,5f,15f,5f,17f,8f,17f,14f,20f,18f,close=true);drawArc(color,0f,180f,false,p(9f,18f),Size(6*u,5*u),style=Stroke(w))}
-            "calendar"->{rect(3f,4f,18f,18f);line(3f,10f,21f,10f);line(8f,2f,8f,7f);line(16f,2f,16f,7f);for(x in listOf(8f,12f,16f))for(y in listOf(13f,17f))drawCircle(color,u,p(x,y))}
-            "case"->{rect(2f,7f,20f,14f);rect(8f,3f,8f,4f);line(2f,13f,22f,13f);rect(10f,11f,4f,4f)}
-            "hand"->{rect(8f,2f,12f,7f);poly(1f,14f,5f,12f,10f,15f,14f,15f,16f,12f,22f,12f,18f,18f,9f,21f,1f,18f)}
-            "target"->{circle(11f,13f,9f);circle(11f,13f,5f);line(11f,13f,22f,2f);poly(17f,2f,22f,2f,22f,7f)}
-            "chart"->{rect(3f,14f,4f,7f);rect(10f,8f,4f,13f);rect(17f,3f,4f,18f)}
-            "cloud"->{poly(5f,18f,2f,15f,3f,10f,7f,8f,9f,4f,15f,4f,18f,9f,22f,11f,22f,16f,18f,18f);line(12f,20f,12f,10f);poly(8f,14f,12f,10f,16f,14f)}
-            "gear"->{circle(12f,12f,8f);circle(12f,12f,3f);for((x,y) in listOf(12f to 1f,12f to 23f,1f to 12f,23f to 12f))line(12f+(x-12f)*.72f,12f+(y-12f)*.72f,x,y)}
-            "edit"->{poly(3f,17f,17f,3f,21f,7f,7f,21f,3f,21f,close=true);line(14f,6f,18f,10f)}
-            "food"->{line(5f,2f,5f,11f);line(9f,2f,9f,11f);line(7f,11f,7f,22f);poly(5f,11f,7f,13f,9f,11f);poly(17f,2f,14f,9f,14f,13f,18f,13f,18f,22f)}
-            "car"->{rect(2f,9f,20f,10f);poly(5f,9f,8f,3f,16f,3f,19f,9f);line(5f,19f,5f,22f);line(19f,19f,19f,22f)}
-            "receipt"->{poly(4f,2f,20f,2f,20f,22f,16f,19f,12f,22f,8f,19f,4f,22f,close=true);line(8f,7f,16f,7f);line(8f,11f,16f,11f);line(8f,15f,16f,15f)}
-            "transfer"->{line(3f,7f,21f,7f);poly(16f,2f,21f,7f,16f,12f);line(21f,17f,3f,17f);poly(8f,12f,3f,17f,8f,22f)}
-            "back"->poly(15f,4f,7f,12f,15f,20f)
-            "warning"->{poly(12f,2f,23f,21f,1f,21f,close=true);line(12f,8f,12f,14f);drawCircle(color,u,p(12f,17f))}
-            else->{circle(12f,12f,10f);line(12f,11f,12f,17f);drawCircle(color,u,p(12f,7f))}
-        }
-    }
-}
-@Composable private fun Tile(icon:String,color:Color=Blue,dim:Int=36){
-    Box(Modifier.size(dim.dp).clip(RoundedCornerShape(10.dp)).background(Pale),contentAlignment=Alignment.Center){Glyph(icon,color,Modifier.size((dim*0.62).dp))}
-}
-@Composable private fun Panel(modifier:Modifier=Modifier,onClick:(()->Unit)?=null,content:@Composable ColumnScope.()->Unit){
-    val m=modifier.clip(Shape).background(Color.White).border(1.dp,Border,Shape)
-    Column(if(onClick==null)m.padding(11.dp) else m.clickable(role=Role.Button,onClick=onClick).padding(11.dp),
-        verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
-}
-@Composable private fun Heading(title:String){Text(title,fontSize=18.sp,fontWeight=FontWeight.Bold,color=Ink)}
 @Composable private fun Metric(title:String,value:Long,icon:String,color:Color,modifier:Modifier=Modifier,onClick:(()->Unit)?=null){
     Panel(modifier.heightIn(min=66.dp),onClick){
         BoxWithConstraints(Modifier.fillMaxWidth()){
@@ -152,47 +87,9 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
 @Composable private fun Secondary(label:String,onClick:()->Unit,modifier:Modifier=Modifier){
     OutlinedButton(onClick,modifier.heightIn(min=44.dp),shape=RoundedCornerShape(9.dp)){Text(label,color=Blue,fontWeight=FontWeight.Medium)}
 }
-@Composable private fun MenuRow(title:String,icon:String,onClick:()->Unit,subtitle:String?=null){
-    Row(Modifier.fillMaxWidth().semantics { contentDescription=title }.clickable(role=Role.Button,onClick=onClick).heightIn(min=48.dp).padding(vertical=5.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        Tile(icon,dim=34);Column(Modifier.weight(1f)){Text(title,color=Ink,fontWeight=FontWeight.Medium,fontSize=14.sp)
-            subtitle?.let{Text(it,color=Muted,fontSize=12.sp)}}
-        Glyph("back",Muted,Modifier.size(16.dp))
-    }
-}
-@Composable private fun Header(title:String,subtitle:String,alerts:Boolean,onAlerts:()->Unit){
-    Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=13.dp),verticalAlignment=Alignment.CenterVertically){
-        Column(horizontalAlignment=Alignment.CenterHorizontally){
-            Text("OYO",fontSize=26.sp,fontWeight=FontWeight.Black,color=Blue)
-            Canvas(Modifier.width(31.dp).height(9.dp)){drawArc(Blue,20f,140f,false,Offset(0f,-size.height),Size(size.width,size.height*2),style=Stroke(4.dp.toPx(),cap=StrokeCap.Round))}
-        }
-        Box(Modifier.padding(horizontal=10.dp).width(1.dp).height(38.dp).background(Border))
-        Column(Modifier.weight(1f)){Text(title,fontSize=19.sp,fontWeight=FontWeight.Bold,color=Ink)
-            Text(subtitle,fontSize=12.sp,color=Muted)}
-        Box(Modifier.size(40.dp).clip(Shape).background(Color.White).border(1.dp,Border,Shape).testTag("personal-notifications").semantics { contentDescription="فتح الإشعارات" }.clickable(role=Role.Button,onClick=onAlerts),contentAlignment=Alignment.Center){
-            Glyph("bell",if(alerts) Blue else Muted)
-            if(alerts)Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(7.dp).background(Blue,RoundedCornerShape(50)))
-        }
-    }
-}
-
 @Composable
 fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit={}){
-    val family=FontFamily(
-        Font(Res.font.ibm_plex_sans_arabic_regular,FontWeight.Normal),
-        Font(Res.font.ibm_plex_sans_arabic_semibold,FontWeight.SemiBold),
-        Font(Res.font.ibm_plex_sans_arabic_bold,FontWeight.Bold))
-    val base=MaterialTheme.typography
-    val typography=base.copy(
-        displayLarge=base.displayLarge.copy(fontFamily=family),displayMedium=base.displayMedium.copy(fontFamily=family),
-        displaySmall=base.displaySmall.copy(fontFamily=family),headlineLarge=base.headlineLarge.copy(fontFamily=family),
-        headlineMedium=base.headlineMedium.copy(fontFamily=family),headlineSmall=base.headlineSmall.copy(fontFamily=family),
-        titleLarge=base.titleLarge.copy(fontFamily=family),titleMedium=base.titleMedium.copy(fontFamily=family),
-        titleSmall=base.titleSmall.copy(fontFamily=family),bodyLarge=base.bodyLarge.copy(fontFamily=family),
-        bodyMedium=base.bodyMedium.copy(fontFamily=family),bodySmall=base.bodySmall.copy(fontFamily=family),
-        labelLarge=base.labelLarge.copy(fontFamily=family),labelMedium=base.labelMedium.copy(fontFamily=family),
-        labelSmall=base.labelSmall.copy(fontFamily=family))
-    MaterialTheme(typography=typography){PersonalFinanceContent(repository,onChangeAccount)}
+    PersonalFinanceContent(repository,onChangeAccount)
 }
 
 @Composable private fun PersonalFinanceContent(repository:PersonalRepository,onChangeAccount:()->Unit){
@@ -214,7 +111,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     var transferSource by remember{mutableStateOf("MAIN")}
     var transferTarget by remember{mutableStateOf("")}
     fun go(t:Int){tab=t;pageStack.clear();form=null}
-    fun debtPage(isOwed:Boolean){owed=isOwed;go(2)}
+    fun debtPage(isOwed:Boolean){query="";owed=isOwed;go(2)}
     fun openForm(name:String){transferSource="MAIN";transferTarget="";form=name}
     fun openTransfer(source:String="MAIN",target:String=""){transferSource=source;transferTarget=target;form="transfer"}
     val totals=repository.totals
@@ -224,9 +121,9 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
     val displayedDebts=repository.debts.filter{it.owed==owed && (it.name.contains(query,true)||it.phone.contains(query))}
     val activeDebts=displayedDebts.filter{repository.debtBalance(it.id)>0}
     Box(Modifier.fillMaxSize().background(Bg),contentAlignment=Alignment.TopCenter){
-        Column(Modifier.widthIn(max=520.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
-            Header(if(tab==2 && page==null)if(owed)"ديوني عليّ" else "ديون الناس لي" else "أويو للأفراد",
-                if(tab==2&&page==null)"إدارة الديون والأقساط" else "ملخصي المالي",alerts.isNotEmpty()){showPage("الإشعارات")}
+        Column(Modifier.widthIn(max=540.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
+            OyoHeader("أويو للأفراد",page ?: listOf("ملخصي المالي","الميزانية الشهرية","الديون والأقساط","حسابي")[tab],
+                alerts.isNotEmpty(),"personal-notifications"){showPage("الإشعارات")}
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screenScroll).padding(horizontal=12.dp).testTag("personal-screen-"+tab),
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(!repository.durable) Text("معاينة فقط: الحفظ الدائم غير متاح.",color=Red,fontSize=12.sp)
@@ -236,7 +133,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         "الإشعارات"->Panel(Modifier.fillMaxWidth()){
                             if(alerts.isEmpty())Text("لا توجد تنبيهات حالياً.") else alerts.forEach{Text(it,color=Red);HorizontalDivider()}
                         }
-                        "آخر الحركات","التقارير المالية"->{
+                        "آخر الحركات","التقارير المالية","مصروفي هذا الشهر"->{
                             if(page=="التقارير المالية"){
                                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Metric("دخل الشهر",monthlyIncome,"coins",Green,Modifier.weight(1f));Metric("مصروف الشهر",monthlyExpense,"cart",Red,Modifier.weight(1f))}
                                 MonthPicker(month){month=it}
@@ -244,8 +141,13 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                                 Text("الرصيد الفعلي لجميع المحافظ: "+money(totals.cash),color=Muted)
                             }
                             Panel(Modifier.fillMaxWidth()){
-                                if(repository.entries.isEmpty())Text("لا توجد حركات بعد.")
-                                repository.entries.asReversed().forEach{e->MovementRow(e){entry=e;showPage("تفاصيل العملية")};HorizontalDivider()}
+                                val visible=repository.entries.asReversed().filter { e ->
+                                    page=="آخر الحركات" || (personalDate(e.timestamp).startsWith(month) &&
+                                        (page!="مصروفي هذا الشهر" || e.kind==PersonalKind.EXPENSE))
+                                }
+                                if(page=="مصروفي هذا الشهر") Text(money(monthlyExpense),color=Red,fontWeight=FontWeight.Bold)
+                                if(visible.isEmpty())Text("لا توجد حركات في هذا العرض.",color=Muted)
+                                visible.forEach{e->MovementRow(e){entry=e;showPage("تفاصيل العملية")};HorizontalDivider()}
                             }
                         }
                         "تفاصيل العملية"->entry?.let{e->Panel(Modifier.fillMaxWidth()){
@@ -308,22 +210,19 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                     0->{
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Metric("الرصيد الحالي",totals.cash,"wallet",Green,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
-                            Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",Red,Modifier.weight(1f)){month=repository.month;go(2)}
+                            Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",Red,Modifier.weight(1f)){month=repository.month;showPage("مصروفي هذا الشهر")}
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Metric("ديوني عليّ",totals.owed,"hand",Red,Modifier.weight(1f)){debtPage(true)}
                             Metric("ديون الناس لي",totals.receivable,"hand",Green,Modifier.weight(1f)){debtPage(false)}
                         }
                         Heading("إجراءات سريعة")
-                        Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                            listOf(Triple("إضافة دخل","plus","income"),Triple("إضافة مصروف","cart","expense"),Triple("سداد دين","coins","paypick"),Triple("تسجيل سلفة","hand","advance")).forEach{(label,icon,action)->
-                                Panel(Modifier.weight(1f).testTag("personal-action-"+action).semantics { contentDescription=label },{if(action=="paypick")debtPage(true) else {if(action=="advance")owed=true;openForm(action)}}){
-                                    Column(Modifier.fillMaxWidth().heightIn(min=52.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                                        Glyph(icon,Blue,Modifier.size(26.dp));Spacer(Modifier.height(5.dp));Text(label,fontSize=11.sp,color=Ink,maxLines=2)
-                                    }
-                                }
-                            }
-                        }
+                        QuickActions(listOf(
+                            OyoAction("إضافة دخل","plus","income"){openForm("income")},
+                            OyoAction("إضافة مصروف","cart","expense"){openForm("expense")},
+                            OyoAction("سداد دين","coins","paypick"){debtPage(true)},
+                            OyoAction("تسجيل سلفة","hand","advance"){owed=true;openForm("advance")}
+                        ),"personal")
                         Panel(Modifier.fillMaxWidth()){
                             Row(verticalAlignment=Alignment.CenterVertically){Heading("آخر الحركات");Spacer(Modifier.weight(1f));TextButton({showPage("آخر الحركات")}){Text("عرض الكل")}}
                             if(repository.entries.isEmpty())Text("لا توجد حركات مسجلة بعد.",color=Muted)
@@ -404,7 +303,11 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                         Primary("＋ إضافة دين",{openForm("debt")},Modifier.fillMaxWidth())
                     }
                     3->{
-                        Heading("حسابي")
+                        val connect = com.oyoplast.myoyobusinessapp.ui.connectLauncher()
+                        Panel(Modifier.fillMaxWidth()){
+                            if(connect!=null)MenuRow("مركز التواصل المالي","transfer",connect,"OYO Connect")
+                            MenuRow("تغيير الحساب وأدوات أويو","case",onChangeAccount,"المزامنة والترحيل والمساعد المحلي")
+                        }
                         Panel(Modifier.fillMaxWidth(),{showPage("البيانات الشخصية")}){MenuRow(repository.profile.name.ifBlank{"الحساب الشخصي"},"person",{showPage("البيانات الشخصية")},"الحساب الشخصي")}
                         Panel(Modifier.fillMaxWidth()){
                             val items=listOf("البيانات الشخصية" to "person","المحافظ والحسابات" to "wallet","الأهداف والادخار" to "target",
@@ -416,17 +319,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,onChangeAccount:()->Unit
                 }
                 Spacer(Modifier.height(4.dp))
             }
-            Surface(color=Color.White,shape=RoundedCornerShape(topStart=18.dp,topEnd=18.dp),shadowElevation=1.dp){
-                Row(Modifier.fillMaxWidth().padding(horizontal=5.dp,vertical=6.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                    tabs.forEachIndexed{i,label->
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(if(tab==i)Pale else Color.Transparent)
-                            .testTag("personal-tab-"+i).semantics { contentDescription=label;selected=tab==i }.clickable(role=Role.Tab){go(i)}.heightIn(min=54.dp).padding(vertical=5.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center){
-                            Glyph(tabIcons[i],if(tab==i)Blue else Muted,Modifier.size(23.dp),tab==i&&i==0)
-                            Text(label,color=if(tab==i)Blue else Muted,fontSize=12.sp,fontWeight=if(tab==i)FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                }
-            }
+            OyoNavigation(listOf(0,2,1,3).map { OyoTab(it,tabs[it],tabIcons[it]) },tab,"personal",::go)
         }
     }
     form?.let{f->PersonalForm(f,repository,owed,debt,month,category,transferSource,transferTarget,{form=null})}

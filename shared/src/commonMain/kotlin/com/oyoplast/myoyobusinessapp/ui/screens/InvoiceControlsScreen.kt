@@ -12,12 +12,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.model.Invoice
-import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import kotlin.time.Instant
+
+internal enum class InvoiceGroup(val label:String) {
+    ALL("الكل"), SALES("المبيعات"), PURCHASES("المشتريات")
+}
 
 @OptIn(kotlin.time.ExperimentalTime::class)
 @Composable
-internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () -> Unit) {
+internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:InvoiceGroup = InvoiceGroup.ALL, onBack: () -> Unit) {
+    var group by remember(initialGroup) { mutableStateOf(initialGroup) }
     var search by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Invoice?>(null) }
     var partial by remember { mutableStateOf<Invoice?>(null) }
@@ -28,7 +32,12 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () ->
         repository.stockTransfers.map { it.timestamp }).maxOrNull()
     fun time(value: Long) = Instant.fromEpochMilliseconds(value).toString()
     val visible = repository.invoices.asReversed().filter {
-        it.id.contains(search.trim(), ignoreCase = true) || it.contactName.orEmpty().contains(search.trim())
+        val matches = when(group) {
+            InvoiceGroup.ALL -> true
+            InvoiceGroup.SALES -> it.type == Invoice.InvoiceType.SALE || it.type == Invoice.InvoiceType.SALE_RETURN
+            InvoiceGroup.PURCHASES -> it.type == Invoice.InvoiceType.PURCHASE || it.type == Invoice.InvoiceType.PURCHASE_RETURN
+        }
+        matches && (it.id.contains(search.trim(), ignoreCase = true) || it.contactName.orEmpty().contains(search.trim()))
     }
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth()) {
@@ -42,13 +51,18 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () ->
             modifier = Modifier.fillMaxWidth()) { Text("قفل الحركات حتى آخر قيد أو تحويل") }
         Text("القفل يمنع تعديل أو عكس فواتير الفترة المقفلة، وليس إقفالاً سنوياً للأرباح.",
             style = MaterialTheme.typography.bodySmall)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            items(InvoiceGroup.entries) { option ->
+                FilterChip(group==option,{group=option},label={ Text(option.label) })
+            }
+        }
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("رقم الفاتورة أو اسم الحساب") })
         if (message.isNotBlank()) Text(message)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (visible.isEmpty()) item { Text("لا توجد فواتير مطابقة.") }
             items(visible, key = { it.id }) { invoice ->
-                Card(Modifier.fillMaxWidth()) {
+                Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
                     Column(Modifier.padding(10.dp)) {
                         val kind = when (invoice.type) {
                             Invoice.InvoiceType.SALE -> "بيع"
@@ -58,7 +72,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, onBack: () ->
                         }
                         Text(kind + " — " + invoice.id, fontWeight = FontWeight.Bold)
                         Text(invoice.contactName.orEmpty())
-                        Text(invoice.totalAmount.toFormattedMoney())
+                        Text(invoice.totalAmount.rials())
                         if (invoice.type == Invoice.InvoiceType.SALE || invoice.type == Invoice.InvoiceType.PURCHASE) {
                             val returned = repository.isFullyReturned(invoice.id)
                             if (returned) Text("مرتجعة بالكامل")

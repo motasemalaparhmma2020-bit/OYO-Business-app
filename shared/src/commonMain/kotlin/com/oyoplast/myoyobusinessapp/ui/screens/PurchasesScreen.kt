@@ -19,11 +19,10 @@ import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.InvoiceItem
-import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
-fun PurchasesScreen(repository: BusinessRepository) {
+fun PurchasesScreen(repository: BusinessRepository, contacts:(()->Unit)?=null, inventory:(()->Unit)?=null) {
     var selectedSupplierId by remember { mutableStateOf<String?>(null) }
     var selectedProductId by remember { mutableStateOf<String?>(null) }
     val quantityText = remember { mutableStateOf("") }
@@ -41,14 +40,8 @@ fun PurchasesScreen(repository: BusinessRepository) {
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text(
-            text = "إدارة المشتريات والموردين",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF1F2937)
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-
+        if(suppliers.isEmpty() && contacts!=null) MenuRow("إضافة مورد","person",contacts)
+        if(repository.products.isEmpty() && inventory!=null) MenuRow("إضافة صنف للمخزون","box",inventory)
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -59,7 +52,7 @@ fun PurchasesScreen(repository: BusinessRepository) {
                 Text("تسجيل فاتورة شراء بضائع", fontWeight = FontWeight.Bold, fontSize = 16.sp)
 
                 if (suppliers.isEmpty()) {
-                    Text("الرجاء إضافة مورد أولاً من قسم العملاء والموردين.", fontSize = 13.sp, color = Color(0xFFFF4D4F))
+                    Text("الرجاء إضافة مورد أولاً من قسم العملاء والموردين.", fontSize = 13.sp, color = Red)
                 } else {
                     Text("اختر المورد:", fontSize = 13.sp, color = Color(0xFF6B7280))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -75,6 +68,7 @@ fun PurchasesScreen(repository: BusinessRepository) {
                     }
                 }
 
+                if (repository.products.isEmpty()) Text("أضف صنفًا إلى المخزون أولًا",color=Muted)
                 if (repository.products.isNotEmpty()) {
                     Text("اختر الصنف:", fontSize = 13.sp, color = Color(0xFF6B7280))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,8 +109,9 @@ fun PurchasesScreen(repository: BusinessRepository) {
                         FilterChip(funds == option, { funds = option }, label = { Text(option.title) })
                     }
                 }
-                Text("رصيد حساب الدفع: " + repository.fundsBalance(funds).toFormattedMoney())
+                Text("رصيد حساب الدفع: " + repository.fundsBalance(funds).rials())
                 Button(
+                    enabled=suppliers.isNotEmpty() && repository.products.isNotEmpty(),
                     onClick = {
                         val qty = quantityText.value.toDoubleOrNull() ?: 0.0
                         val priceRials = priceText.value.toLongOrNull() ?: 0L
@@ -158,7 +153,7 @@ fun PurchasesScreen(repository: BusinessRepository) {
                 }
 
                 message?.let {
-                    Text(it, color = if (it.contains("نجاح")) Color(0xFF52C41A) else Color(0xFFFF4D4F), fontSize = 13.sp)
+                    Text(it, color = if (it.contains("نجاح")) Green else Red, fontSize = 13.sp)
                 }
             }
         }

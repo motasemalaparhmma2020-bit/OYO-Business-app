@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.oyoplast.myoyobusinessapp.data.*
+import com.oyoplast.myoyobusinessapp.ui.screens.*
 import kotlinx.coroutines.launch
 
 @Composable internal expect fun postingReader(): suspend (String) -> String
@@ -30,19 +31,19 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
     var query by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
     var unavailable by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            TextButton(onClick = { unavailable = open == null || runCatching { open.invoke() }.isFailure }) {
-                Text("OYO Connect")
-            }
-            TextButton(onClick = { posting = true }) { Text("ترحيل") }
-            TextButton(onClick = { dialog = true }) { Text("مساعد أويو المحلي") }
+    Column(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Heading("خدمات أويو")
+        QuickActions(listOf(
+            OyoAction("OYO Connect","transfer","connect"){unavailable=open==null || runCatching { open.invoke() }.isFailure},
+            OyoAction("ترحيل مستند","receipt","post"){posting=true},
+            OyoAction("مساعد أويو","chart","assistant"){dialog=true}
+        ),"services")
+        if(unavailable) Text("لم يُضبط رابط الخدمة الآمن لهذا الإصدار.",color=Red)
+        Panel(Modifier.fillMaxWidth()){
+            SyncPanel(true, personalLink)
+            HorizontalDivider()
+            SyncPanel(false, businessLink)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            Box(Modifier.weight(1f)) { SyncPanel(true, personalLink) }
-            Box(Modifier.weight(1f)) { SyncPanel(false, businessLink) }
-        }
-        if (unavailable) Text("لم يُضبط رابط خدمة أويو الآمن لهذا الإصدار.", Modifier.padding(8.dp))
     }
     if (dialog) {
         fun close() { dialog = false; query = ""; answer = "" }
@@ -263,13 +264,7 @@ private fun SyncPanel(individual: Boolean, link: BookLink) {
     val title = if (individual) "الشخصي" else "التجاري"
     var show by remember { mutableStateOf(false) }
     val call = postingReader()
-    TextButton(onClick = { show = true }) {
-        Text("مزامنة $title" + when {
-            session.value != null -> " • متابعة"
-            status.value.isNotEmpty() -> " • راجع الحالة"
-            else -> ""
-        })
-    }
+    MenuRow("مزامنة الدفتر $title","cloud",{show=true},status.value.ifEmpty { "ربط هذا الجهاز" })
     if (!show) return
     var code by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }

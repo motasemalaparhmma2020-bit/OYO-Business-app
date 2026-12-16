@@ -16,7 +16,6 @@ import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.CashKind
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
-import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import kotlin.time.Instant
 
@@ -52,13 +51,13 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFFF5F7FA))) {
-        Surface(color = OyoPrimary, contentColor = Color.White) {
+        Surface(color = Bg, contentColor = Ink) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("الصناديق والمحافظ والبنوك", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("المقبوضات والمدفوعات والأرصدة", style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("رجوع") }
+                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("رجوع") }
             }
         }
         LazyColumn(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -115,7 +114,7 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
                             Text(Instant.fromEpochMilliseconds(entry.timestamp).toString().take(16).replace('T', ' ') + " UTC",
                                 style = MaterialTheme.typography.labelSmall)
                         }
-                        Text((if (delta > 0) "+" else "") + delta.toFormattedMoney(),
+                        Text((if (delta > 0) "+" else "") + delta.rials(),
                             color = if (delta >= 0) CashGreen else CashRed, fontWeight = FontWeight.Bold)
                     }
                 }
@@ -138,7 +137,7 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
         AlertDialog(onDismissRequest = { transferring = false }, title = { Text("تسجيل تحويل داخلي") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("من: " + account.title + " — " + repository.fundsBalance(account).toFormattedMoney())
+                    Text("من: " + account.title + " — " + repository.fundsBalance(account).rials())
                     Text("إلى:")
                     FundsAccount.entries.filter { it != account }.forEach { option ->
                         FilterChip(selected = target == option, onClick = { target = option }, label = { Text(option.title) })
@@ -166,7 +165,7 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
         AlertDialog(onDismissRequest = { action = null }, title = { Text(kind.title()) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("الرصيد المتاح: " + repository.fundsBalance(account).toFormattedMoney())
+                    Text("الرصيد المتاح: " + repository.fundsBalance(account).rials())
                     OutlinedTextField(raw, { raw = it.take(24); error = false }, label = { Text("المبلغ بالريال") },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(note, { note = it.take(200); error = false }, label = { Text("البيان") },
@@ -189,7 +188,7 @@ private fun CashMetric(label: String, amount: Long?, color: Color) {
     Surface(color = Color(0xFFE6F0FF), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-            Text(amount?.toFormattedMoney() ?: "يتجاوز الحد", color = color, fontWeight = FontWeight.Bold)
+            Text(amount?.rials() ?: "يتجاوز الحد", color = color, fontWeight = FontWeight.Bold)
         }
     }
 }

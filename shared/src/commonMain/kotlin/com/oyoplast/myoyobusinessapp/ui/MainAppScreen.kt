@@ -127,7 +127,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         SyncRunner(repository, personalResult.getOrNull(), businessLink.session, businessLink.message, "business")
     }
     var selectedTab by remember { mutableStateOf(0) }
-    var showCash by remember { mutableStateOf(false) }
     var showRole by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
     val staff=binding!="none" && repository.demoRole!=DemoRole.OWNER
@@ -135,11 +134,9 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         DemoRole.CASHIER -> listOf(1)
         DemoRole.PURCHASER -> listOf(3)
         DemoRole.OBSERVER -> listOf(5)
-        else -> (0..5).toList()
+        else -> (0..12).toList()
     }
     val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-    val businessTabs = listOf("الرئيسية", "نقاط البيع", "المخزون", "المشتريات", "العملاء والموردين", "التقارير")
-
     OyoTheme {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
@@ -148,14 +145,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
             ) {
                 when (appMode) {
                     AppMode.NONE -> {
-                        Column(Modifier.fillMaxSize()) {
-                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                        Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter){
+                            Column(Modifier.widthIn(max=540.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+                                .verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=12.dp)){
                                 ModeSelectionScreen(
-                                    onSelectBusiness = { appMode = AppMode.BUSINESS; selectedTab = 0; showCash = false },
-                                    onSelectPersonal = { appMode = AppMode.PERSONAL }
+                                    onSelectBusiness = { appMode=AppMode.BUSINESS;selectedTab=0;showBackup=false },
+                                    onSelectPersonal = { appMode=AppMode.PERSONAL }
                                 )
+                                OyoTools(repository,personalResult.getOrNull(),personalLink,businessLink)
                             }
-                            OyoTools(repository, personalResult.getOrNull(), personalLink, businessLink)
                         }
                     }
                     AppMode.PERSONAL -> {
@@ -170,63 +168,73 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         } else PersonalFinanceScreen(personal) { appMode = AppMode.NONE }
                     }
                     AppMode.BUSINESS -> {
-                        Scaffold(
-                            topBar = {
-                                Surface(color = Color.White, shadowElevation = 1.dp) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-                                    ) {
-                                        Column {
-                                            Text("OYO Business OS", fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = OyoPrimary)
-                                            Text("نظام المحاسبة وإدارة المحلات والأنشطة", fontSize = 12.sp, color = Color(0xFF6B7280))
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات")
+                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"البيع","cart"),OyoTab(2,"المخزون","box"),
+                            OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
+                        val empty=repository.products.filter { it.stockQuantity==0.0 }
+                        fun open(next:Int){
+                            if(next !in allowed)return
+                            showBackup=false;selectedTab=next
+                        }
+                        Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter) {
+                            Column(Modifier.widthIn(max=540.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                                OyoHeader("أويو للأعمال",if(showBackup)"النسخ الاحتياطي" else titles[tab],!staff&&empty.isNotEmpty(),
+                                    "business-header-action",if(staff)"gear" else "bell",if(staff)"صلاحيات الجهاز" else "التنبيهات"){
+                                    if(staff)showRole=true else open(10)
+                                }
+                                Box(Modifier.weight(1f).fillMaxWidth()) {
+                                    if(showBackup && repository.canPerform(BusinessAction.BACKUP)){
+                                        EncryptedBusinessBackup(repository){showBackup=false}
+                                    }else when(tab){
+                                        0 -> DashboardScreen(repository,::open)
+                                        1 -> PosScreen(repository)
+                                        2 -> InventoryScreen(repository)
+                                        3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
+                                        4 -> CustomersSuppliersScreen(repository)
+                                        5 -> ReportsScreen(repository)
+                                        6 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
+                                            verticalArrangement=Arrangement.spacedBy(10.dp)){
+                                            Panel(Modifier.fillMaxWidth()){
+                                                MenuRow("صلاحيات الجهاز","gear",{showRole=true},if(binding=="none")"دفتر محلي • ربط جهاز المحل" else repository.demoRole.title)
+                                                HorizontalDivider()
+                                                MenuRow("تغيير الحساب","person",{appMode=AppMode.NONE})
+                                                if(binding!="none") MenuRow("قفل الجهاز","gear",{lock()})
+                                            }
+                                            Panel(Modifier.fillMaxWidth()){
+                                                MenuRow("المشتريات","cart",{open(3)})
+                                                MenuRow("العملاء والموردون والسندات","hand",{open(4)})
+                                                MenuRow("الفواتير والمرتجعات","receipt",{open(8)})
+                                                MenuRow("الصناديق والمحافظ","wallet",{open(7)})
+                                                MenuRow("سجل الحركات","chart",{open(9)})
+                                                MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
+                                            }
+                                            OyoTools(repository,personalResult.getOrNull(),personalLink,businessLink)
                                         }
-                                        Column {
-                                            TextButton(onClick = { showRole = true }) { Text(repository.demoRole.title, fontSize = 11.sp) }
-                                            TextButton(onClick = { if(staff)lock() else appMode=AppMode.NONE }) { Text(if(staff)"قفل" else "تغيير الحساب") }
+                                        7 -> CashStatementScreen(repository){open(0)}
+                                        8,11,12 -> InvoiceControlsScreen(repository,when(tab){
+                                            11 -> InvoiceGroup.SALES
+                                            12 -> InvoiceGroup.PURCHASES
+                                            else -> InvoiceGroup.ALL
+                                        }){open(0)}
+                                        9 -> JournalList(repository)
+                                        10 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)){
+                                            Panel(Modifier.fillMaxWidth()){
+                                                Heading("تنبيهات المخزون")
+                                                if(empty.isEmpty())Text("لا توجد أصناف نافدة.",color=Muted)
+                                                empty.forEach { p -> MenuRow(p.name,"box",{open(2)},"نفد المخزون") }
+                                                if(launch!=null)MenuRow("إشعارات OYO Connect","bell",launch)
+                                            }
                                         }
                                     }
                                 }
-                            },
-                            bottomBar = {
-                                NavigationBar(
-                                    containerColor = Color.White,
-                                    tonalElevation = 8.dp
-                                ) {
-                                    businessTabs.forEachIndexed { index, title ->
-                                        if(index in allowed) NavigationBarItem(
-                                            selected = tab == index,
-                                            onClick = { selectedTab = index; showCash = false; showBackup = false },
-                                            icon = {},
-                                            label = { Text(title, fontSize = 10.sp) },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = OyoPrimary,
-                                                selectedTextColor = OyoPrimary,
-                                                indicatorColor = Color(0xFFE6F4FF)
-                                            )
-                                        )
-                                    }
-                                }
-                            }
-                        ) { paddingValues ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(paddingValues)
-                                    .background(Color(0xFFF5F7FA))
-                            ) {
-                                if (showBackup && repository.canPerform(BusinessAction.BACKUP)) {
-                                    EncryptedBusinessBackup(repository) { showBackup = false }
-                                } else when (tab) {
-                                    0 -> if (showCash) CashStatementScreen(repository) { showCash = false }
-                                        else DashboardScreen(repository) { showCash = true }
-                                    1 -> PosScreen(repository)
-                                    2 -> InventoryScreen(repository)
-                                    3 -> PurchasesScreen(repository)
-                                    4 -> CustomersSuppliersScreen(repository)
-                                    5 -> ReportsScreen(repository)
-                                }
+                                if(staff){
+                                    TextButton({lock()},Modifier.fillMaxWidth()){Text("قفل الجهاز • "+repository.demoRole.title)}
+                                }else OyoNavigation(nav,when{
+                                    showBackup -> 6
+                                    tab in listOf(3,4) -> 6
+                                    tab in listOf(7,8,9,10,11,12) -> 0
+                                    else -> tab
+                                },"business",::open)
                             }
                         }
                         if (showRole) {

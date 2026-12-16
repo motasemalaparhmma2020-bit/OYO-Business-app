@@ -39,8 +39,9 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
     fun open(product: Product) { selectedId = product.id; message = null; page = InventoryPage.DETAIL }
     fun navigate(target: InventoryPage) { message = null; page = target }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFF5F7FA))) {
-        Surface(color = OyoPrimary, contentColor = Color.White) {
+    fun stockList(index:Int) { filter=index; query=""; navigate(InventoryPage.LIST) }
+    Column(Modifier.fillMaxSize().background(Bg)) {
+        if (page != InventoryPage.HOME) Surface(color = Bg, contentColor = Ink) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
@@ -51,7 +52,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                             InventoryPage.DETAIL, InventoryPage.ADD -> InventoryPage.LIST
                             else -> InventoryPage.HOME
                         })
-                    }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("رجوع") }
+                    }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("رجوع") }
                 }
             }
         }
@@ -59,19 +60,19 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
             InventoryPage.HOME -> LazyColumn(Modifier.fillMaxSize().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    Surface(color = OyoPrimary, contentColor = Color.White, shape = RoundedCornerShape(10.dp)) {
+                    Surface(onClick = { stockList(0) },color = OyoPrimary, contentColor = Color.White, shape = Shape) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             Text("قيمة المخزون بالتكلفة")
-                            Text(products.sumOf { it.inventoryValue }.toFormattedMoney(),
+                            Text(runCatching { products.fold(0L){ sum,p -> checkedAdd(sum,p.inventoryValue) }.rials() }.getOrNull() ?: "تعذّر الحساب",
                                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        InventoryMetric("إجمالي الأصناف", products.size.toString(), Modifier.weight(1f))
-                        InventoryMetric("متوفر", (products.size - empty.size).toString(), Modifier.weight(1f))
-                        InventoryMetric("نفد المخزون", empty.size.toString(), Modifier.weight(1f))
+                        InventoryMetric("إجمالي الأصناف", products.size.toString(), Modifier.weight(1f)){stockList(0)}
+                        InventoryMetric("متوفر", (products.size - empty.size).toString(), Modifier.weight(1f)){stockList(1)}
+                        InventoryMetric("نفد المخزون", empty.size.toString(), Modifier.weight(1f)){stockList(2)}
                     }
                 }
                 item { Text("إدارة المخزون", fontWeight = FontWeight.Bold) }
@@ -137,9 +138,9 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                                     InventoryLine("الوحدة الأساسية", p.unit)
                                     InventoryLine("المتاح في المخزن الرئيسي", repository.warehouseQuantity(p.id, "MAIN").toString())
                                     InventoryLine("التصنيف", p.category)
-                                    InventoryLine("سعر الشراء المتوسط", p.buyPrice.toFormattedMoney())
-                                    InventoryLine("سعر البيع", p.sellPrice.toFormattedMoney())
-                                    InventoryLine("القيمة الدفترية", p.inventoryValue.toFormattedMoney())
+                                    InventoryLine("سعر الشراء المتوسط", p.buyPrice.rials())
+                                    InventoryLine("سعر البيع", p.sellPrice.rials())
+                                    InventoryLine("القيمة الدفترية", p.inventoryValue.rials())
                                 }
                             }
                         }
@@ -210,8 +211,8 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
 }
 
 @Composable
-private fun InventoryMetric(label: String, value: String, modifier: Modifier) {
-    Card(modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
+private fun InventoryMetric(label: String, value: String, modifier: Modifier, open:()->Unit) {
+    Card(onClick=open,modifier=modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
         Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(label, style = MaterialTheme.typography.labelSmall)
             Text(value, color = OyoPrimary, fontWeight = FontWeight.Bold)

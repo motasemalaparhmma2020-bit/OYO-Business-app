@@ -1,6 +1,8 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,7 +19,6 @@ import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Voucher
-import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
@@ -40,44 +41,37 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
             .background(Color(0xFFF5F7FA))
             .padding(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "العملاء والموردين والديون",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF1F2937)
-            )
-            Button(
-                onClick = { showAddDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("+ إضافة عميل / مورد", color = Color.White)
-            }
+        var filter by remember { mutableStateOf(0) }
+        var query by remember { mutableStateOf("") }
+        val visible=repository.contacts.filter { c ->
+            (filter==0 || (filter==1)==(c.type==Contact.ContactType.CUSTOMER)) &&
+                (c.name.contains(query,true) || c.phone.contains(query))
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            OutlinedTextField(query,{query=it.take(100)},Modifier.weight(1f),label={Text("اسم أو رقم هاتف")},singleLine=true)
+            Button({type=if(filter==2)Contact.ContactType.SUPPLIER else Contact.ContactType.CUSTOMER
+                error=null;showAddDialog=true}){Text("إضافة")}
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+            listOf("الكل","العملاء","الموردون").forEachIndexed{i,label->FilterChip(filter==i,{filter=i},label={Text(label)})}
+        }
+        Spacer(Modifier.height(8.dp))
         Card(
             shape = RoundedCornerShape(12.dp),
             colors = CardDefaults.cardColors(containerColor = Color.White),
             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
             modifier = Modifier.fillMaxSize()
         ) {
-            if (repository.contacts.isEmpty()) {
+            if (visible.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا يوجد عملاء أو موردون مسجلون.", color = Color(0xFF6B7280))
+                    Text("لا توجد حسابات مطابقة.", color = Color(0xFF6B7280))
                 }
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(repository.contacts) { contact ->
+                    items(visible,key={it.id}) { contact ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -86,23 +80,23 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text(contact.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 val typeStr = if (contact.type == Contact.ContactType.CUSTOMER) "عميل" else "مورد"
                                 Text("النوع: $typeStr | الهاتف: ${contact.phone}", fontSize = 12.sp, color = Color(0xFF6B7280))
                             }
-                            Column(horizontalAlignment = Alignment.End) {
+                            Column(Modifier.weight(1f),horizontalAlignment = Alignment.End) {
                                 Text(
-                                    "الرصيد: ${contact.balance.toFormattedMoney()}",
+                                    "الرصيد: ${contact.balance.rials()}",
                                     fontWeight = FontWeight.Bold,
                                     color = if (contact.balance >= 0) OyoPrimary else Color(0xFFFF4D4F),
                                     fontSize = 14.sp
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Button(
-                                    onClick = { showVoucherDialog = contact },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF52C41A)),
-                                    modifier = Modifier.height(30.dp),
+                                    onClick = { error=null;voucherAmountRials="";voucherNotes="";showVoucherDialog = contact },
+                                    colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
+                                    modifier = Modifier.heightIn(min=44.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(if (contact.type == Contact.ContactType.CUSTOMER) "سند قبض (تحصيل)" else "سند صرف (سداد)", fontSize = 11.sp, color = Color.White)
@@ -120,7 +114,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
             onDismissRequest = { showAddDialog = false },
             title = { Text("إضافة عميل أو مورد جديد") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("رقم الهاتف") }, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = initialBalanceRials, onValueChange = { initialBalanceRials = it }, label = { Text("الرصيد الافتتاحي (ريال)") }, modifier = Modifier.fillMaxWidth())
@@ -171,12 +165,12 @@ fun CustomersSuppliersScreen(repository: BusinessRepository) {
             onDismissRequest = { showVoucherDialog = null },
             title = { Text(if (contact.type == Contact.ContactType.CUSTOMER) "سند قبض من العميل: ${contact.name}" else "سند صرف للمورد: ${contact.name}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("حساب القبض أو الصرف")
                     FundsAccount.entries.forEach { option ->
                         FilterChip(funds == option, { funds = option }, label = { Text(option.title) })
                     }
-                    Text("الرصيد: " + repository.fundsBalance(funds).toFormattedMoney())
+                    Text("الرصيد: " + repository.fundsBalance(funds).rials())
                     OutlinedTextField(value = voucherAmountRials, onValueChange = { voucherAmountRials = it }, label = { Text("المبلغ (ريال)") }, modifier = Modifier.fillMaxWidth())
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     OutlinedTextField(value = voucherNotes, onValueChange = { voucherNotes = it }, label = { Text("ملاحظات / البيان") }, modifier = Modifier.fillMaxWidth())

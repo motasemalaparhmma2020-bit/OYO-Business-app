@@ -10,7 +10,7 @@ const time=n=>new Date(n).toLocaleString('ar-YE')
 const digits=s=>s.replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
 const ref=id=>digits(val(id)).toUpperCase().replace(/\s/g,'')
 let user,peer,previous='',rows=[],review,stream,key,flushing=false,scanResult,seq=0,loaded=false
-const titles={home:'مركز التواصل المالي',lookup:'البحث عن مستخدم',incoming:'السندات الواردة',outgoing:'السندات الصادرة',pending:'العمليات المعلقة',account:'الحساب المشترك',backup:'النسخ الاحتياطي'}
+const titles={all:'جميع المستندات',home:'مركز التواصل المالي',lookup:'البحث عن مستخدم',incoming:'السندات الواردة',outgoing:'السندات الصادرة',pending:'العمليات المعلقة',account:'الحساب المشترك',backup:'النسخ الاحتياطي'}
 const route=()=>Object.hasOwn(titles,location.hash.slice(1))?location.hash.slice(1):'home'
 function go(page){
   if(!Object.hasOwn(titles,page))return
@@ -19,7 +19,7 @@ function go(page){
 }
 function showRoute(){
   if(!user)return
-  const page=route(),lists=['incoming','outgoing','pending'].includes(page)
+  const page=route(),lists=['incoming','outgoing','pending','all'].includes(page)
   for(const el of document.querySelectorAll('[data-screen]'))el.hidden=el.dataset.screen!==page
   $('screen-lists').hidden=!lists
   $('queue').hidden=page!=='pending'
@@ -50,13 +50,55 @@ function renderAccounts(){
     add(card,'h3',d.name);add(card,'small',d.phone)
     add(card,'div','معتمدة: '+group.filter(x=>x.status==='accepted').length+' · غير معتمدة: '+group.filter(x=>x.status!=='accepted'&&x.status!=='cancelled').length)
     button(card,'عرض كشف الحساب المشترك',()=>statement(card,d)).className='primary'
-    button(card,'السندات الواردة لهذا الطرف',()=>{$('search').value=d.phone;$('status-filter').value='';go('incoming')})
-    button(card,'السندات الصادرة لهذا الطرف',()=>{$('search').value=d.phone;$('status-filter').value='';go('outgoing')})
+    button(card,'السندات الواردة لهذا الطرف',()=>openList('incoming','',d.phone))
+    button(card,'السندات الصادرة لهذا الطرف',()=>openList('outgoing','',d.phone))
     button(card,'إرسال سند أو فاتورة',()=>selectPeer(d))
   }
   if(!list.children.length)add(list,'p',loaded?'لا توجد أطراف مطابقة بعد':'جارٍ تحميل الحسابات')
 }
-document.querySelectorAll('[data-go]').forEach(btn=>bind(btn,()=>go(btn.dataset.go)))
+const icons={
+  home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
+  lookup:'M16 16l5 5M18 10a8 8 0 1 1-16 0a8 8 0 0 1 16 0',
+  incoming:'M12 3v12m-5-5 5 5 5-5M3 16v5h18v-5',
+  outgoing:'M12 15V3m-5 5 5-5 5 5M3 16v5h18v-5',
+  pending:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M12 6v6l4 2',
+  check:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M7 12l3 3 7-7',
+  account:'M2 20v-2q0-4 7-4t7 4v2M13 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0M17 4q6 3 0 6m1 4q4 1 4 5v1',
+  backup:'M6 18a5 5 0 0 1-1-10 7 7 0 0 1 14 1 4.5 4.5 0 0 1 0 9M12 21V11m-4 4 4-4 4 4',
+  bell:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM9 20q3 4 6 0'
+}
+function icon(el,name){
+  const node=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag)
+  const svg=node('svg'),path=node('path')
+  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-linecap':'round','stroke-linejoin':'round','stroke-width':'1.7','aria-hidden':'true'}))svg.setAttribute(k,v)
+  path.setAttribute('d',icons[name]);svg.append(path);el.prepend(svg)
+}
+function openList(page,status='',query=''){
+  $('list-from').value=$('list-to').value=''
+  $('search').value=query
+  $('status-filter').value=status
+  if(page==='account')$('account-search').value=''
+  go(page)
+}
+document.querySelectorAll('[data-icon]').forEach(el=>icon(el,el.dataset.icon))
+document.querySelectorAll('[data-go]').forEach(btn=>bind(btn,()=>openList(btn.dataset.go,btn.dataset.status)))
+function showRecent(){
+  const recent=$('recent')
+  recent.replaceChildren()
+  for(const d of [...rows].sort((a,b)=>b.changed-a.changed).slice(0,4)){
+    const received=d.peer===user.id, page=received?'incoming':'outgoing'
+    const row=button(recent,'',()=>openList(page,'',d.id))
+    row.className='activity'
+    row.dataset.icon=page
+    icon(row,page)
+    const kind=received?inverse[d.body.kind]:d.body.kind
+    const summary=add(row,'span',labels[kind]+' · '+d.name)
+    add(summary,'small',labels[d.status]).className=d.status
+    const amount=add(row,'span',money(d.body.amount))
+    add(amount,'small',new Date(d.created+10800000).toISOString().slice(0,10))
+  }
+  if(!recent.children.length)add(recent,'div',loaded?'لا توجد حركات مشتركة بعد':'جارٍ تحميل المستندات').className='empty'
+}
 on('new-doc',()=>{reset();go('lookup');$('target').focus()})
 on('choose-peer',()=>{$('compose').open=true;$('compose').scrollIntoView({block:'start'})})
 window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)})
@@ -192,15 +234,19 @@ async function history(el,d){
 function render(){
   const list=$('list');list.replaceChildren()
   const incoming=d=>d.peer===user.id
-  const pending=d=>!['accepted','cancelled'].includes(d.status)
+  const replaced=new Set(rows.map(d=>d.body.previous).filter(Boolean))
+  const pending=d=>!replaced.has(d.id)&&!['accepted','cancelled'].includes(d.status)
   showRoute()
   $('count-in').textContent=loaded?rows.filter(d=>incoming(d)&&d.status==='pending').length:'—'
   $('count-pending').textContent=loaded?rows.filter(pending).length:'—'
   $('count-ok').textContent=loaded?rows.filter(d=>d.status==='accepted').length:'—'
+  $('count-peers').textContent=loaded?new Set(rows.map(d=>incoming(d)?d.author:d.peer)).size:'—'
+  $('alerts').dataset.unread=String(rows.some(d=>incoming(d)&&d.status==='pending'))
   const page=route()
+  if(page==='home'){showRecent();return}
   if(page==='account'){renderAccounts();return}
-  if(!['incoming','outgoing','pending'].includes(page))return
-  const filter=page==='incoming'?incoming:page==='outgoing'?d=>!incoming(d):pending
+  if(!['incoming','outgoing','pending','all'].includes(page))return
+  const filter=page==='incoming'?incoming:page==='outgoing'?d=>!incoming(d):page==='pending'?pending:()=>true
   const from=val('list-from'),to=val('list-to'),status=val('status-filter')
   if(from&&to&&from>to){add(list,'p','تاريخ البداية بعد النهاية');return}
   for(const d of rows.filter(filter)){
@@ -283,6 +329,8 @@ async function enter(){
   user=await api('me')
   key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(user.key),c=>c.charCodeAt(0)),'AES-GCM',false,['encrypt','decrypt'])
   delete user.key
+  $('brand-name').textContent=user.kind==='personal'?'أويو للأفراد':'أويو للأعمال'
+  $('alerts').hidden=false
   $('identity').textContent=user.name+' · '+user.phone
   $('home').hidden=false;$('auth').hidden=true;render()
   $('generate').disabled=!user.edge
@@ -310,18 +358,18 @@ async function enter(){
   }
   await flush();await refresh();await loadTeam()
 }
-on('start',async()=>{await api('start',{phone:digits(val('phone'))});msg('أدخل الرمز خلال خمس دقائق')})
+on('start',async()=>{await api('start',{phone:yemeni('phone')});msg('أدخل الرمز خلال خمس دقائق')})
 on('verify',async()=>{
-  await api('verify',{phone:digits(val('phone')),code:digits(val('code')),name:val('name'),kind:val('kind')})
+  await api('verify',{phone:yemeni('phone'),code:digits(val('code')),name:val('name'),kind:val('kind')})
   $('code').value='';await enter()
 })
 on('logout',async()=>{await api('logout');stream.close();location.reload()})
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
 $('target').oninput=()=>{peer=null;showPeer()}
 on('lookup',async()=>{
-  const phone=digits(val('target'));peer=null;showPeer()
+  const phone=yemeni('target');peer=null;showPeer()
   const result=await api('lookup',{phone})
-  if(phone===digits(val('target'))){peer=result;showPeer()}
+  if(phone===yemeni('target')){peer=result;showPeer()}
 })
 function mode(){
   const invoice=['sale','buy'].includes(val('type'))
@@ -490,7 +538,7 @@ async function loadTeam(){
 }
 on('refresh-team',loadTeam)
 on('assign',async()=>{
-  const phone=digits(val('staff-phone')),role=val('staff-role')
+  const phone=yemeni('staff-phone'),role=val('staff-role')
   const employee=await api('lookup',{phone})
   if(!confirm(roles[role]+' • '+employee.name+' '+phone+'؟'))return
   await api('assign',{phone,role});await loadTeam()

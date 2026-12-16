@@ -1,6 +1,8 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -12,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.engine.financialReport
 import com.oyoplast.myoyobusinessapp.model.Money
-import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 @Composable
@@ -31,7 +32,6 @@ fun ReportsScreen(repository: BusinessRepository) {
     val ledger = repository.accountingEngine
     val report = runCatching { ledger.financialReport() }.getOrNull()
     Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("التقارير المالية", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("الأرصدة الحالية؛ نتيجة النشاط منذ آخر إقفال مالي", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { showControls = true }, modifier = Modifier.fillMaxWidth()) { Text("الفواتير والمرتجعات وقفل الفترة") }
         OutlinedButton(onClick = { showFinancialControl = true }, modifier = Modifier.fillMaxWidth()) { Text("الإقفال والرقابة المالية") }
@@ -39,7 +39,7 @@ fun ReportsScreen(repository: BusinessRepository) {
             Text("تعذر احتساب التقرير ضمن حدود القيم المالية.", color = MaterialTheme.colorScheme.error)
             return@Column
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("الدخل", "المركز", "المراجعة", "اليومية").forEachIndexed { index, title ->
                 FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(title) })
             }
@@ -116,6 +116,6 @@ private fun ReportCard(title: String, content: @Composable ColumnScope.() -> Uni
 private fun ReportLine(label: String, value: Money) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, Modifier.weight(1f))
-        Text(value.toFormattedMoney(), color = OyoPrimary, fontWeight = FontWeight.Medium)
+        Text(value.rials(), color = OyoPrimary, fontWeight = FontWeight.Medium)
     }
 }

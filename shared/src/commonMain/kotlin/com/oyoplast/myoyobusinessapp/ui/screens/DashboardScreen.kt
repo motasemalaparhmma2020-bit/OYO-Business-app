@@ -1,105 +1,142 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.personalDate
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
-import com.oyoplast.myoyobusinessapp.model.Invoice
-import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
-import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
+import com.oyoplast.myoyobusinessapp.engine.financialReport
+import com.oyoplast.myoyobusinessapp.model.*
 
-@Composable
-fun DashboardScreen(repository: BusinessRepository, onOpenCash: (() -> Unit)? = null) {
-    fun netInvoices(original: Invoice.InvoiceType, reversal: Invoice.InvoiceType): Long? = runCatching {
-        repository.invoices.fold(0L) { sum, invoice -> checkedAdd(sum, when (invoice.type) {
-            original -> invoice.totalAmount
-            reversal -> -invoice.totalAmount
-            else -> 0L
-        }) }
-    }.getOrNull()
-    val totalSales = netInvoices(Invoice.InvoiceType.SALE, Invoice.InvoiceType.SALE_RETURN)
-    val totalPurchases = netInvoices(Invoice.InvoiceType.PURCHASE, Invoice.InvoiceType.PURCHASE_RETURN)
-    val netProfit = repository.accountingEngine.calculateNetProfit()
-    val totalAssets = repository.accountingEngine.getTotalAssets()
-    val inventoryValue = repository.products.sumOf { it.inventoryValue }
+internal fun Long.rials():String {
+    val value=toFormattedMoney()
+    val main=value.substringBefore(" ").substringBefore(".").removePrefix("-")
+    return value.replaceFirst(main,main.reversed().chunked(3).joinToString(",").reversed())
+}
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFF5F7FA))
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "لوحة التحكم الرئيسية",
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1F2937)
-                )
-                Text(
-                    text = "العملة: الريال اليمني (ر.ي) • النظام يعمل محلياً",
-                    fontSize = 12.sp,
-                    color = Color(0xFF6B7280)
-                )
+@Composable private fun SummaryCell(title:String,amount:Long?,icon:String,tint:Color,modifier:Modifier,open:()->Unit) {
+    Panel(modifier.heightIn(min=70.dp),open) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            Tile(icon,dim=34)
+            Column(Modifier.weight(1f)){
+                Text(title,fontSize=13.sp,lineHeight=19.sp,color=Ink,fontWeight=FontWeight.SemiBold)
+                Text(amount?.rials() ?: "تعذّر الحساب",fontSize=15.sp,lineHeight=21.sp,color=tint,fontWeight=FontWeight.Bold)
             }
-
-
-        }
-
-        if (onOpenCash != null) {
-            OutlinedButton(onClick = onOpenCash, modifier = Modifier.fillMaxWidth()) {
-                Text("الصندوق والحركات النقدية")
-            }
-        }
-        Spacer(modifier = Modifier.height(16.dp))
-
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 240.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            item { StatCard("صافي المبيعات", totalSales?.toFormattedMoney() ?: "يتجاوز الحد", OyoPrimary) }
-            item { StatCard("صافي المشتريات", totalPurchases?.toFormattedMoney() ?: "يتجاوز الحد", Color(0xFFFA8C16)) }
-            item { StatCard("صافي الربح", netProfit.toFormattedMoney(), Color(0xFF52C41A)) }
-            item { StatCard("قيمة المخزون", inventoryValue.toFormattedMoney(), Color(0xFF722ED1)) }
-            item { StatCard("إجمالي الأصول", totalAssets.toFormattedMoney(), Color(0xFF13C2C2)) }
-            item { StatCard("عدد المنتجات", "${repository.products.size} منتج", Color(0xFFEB2F96)) }
         }
     }
 }
 
 @Composable
-fun StatCard(title: String, value: String, accentColor: Color) {
-    Card(
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp).fillMaxWidth(),
-            horizontalAlignment = Alignment.Start
-        ) {
-            Text(title, fontSize = 14.sp, color = Color(0xFF6B7280))
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = accentColor)
+internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit) {
+    val invoices=repository.invoices
+    fun net(original:Invoice.InvoiceType,reversal:Invoice.InvoiceType)=runCatching {
+        invoices.filter { it.status==Invoice.InvoiceStatus.COMPLETED }.fold(0L) { sum,i ->
+            checkedAdd(sum,when(i.type){original->i.totalAmount;reversal->-i.totalAmount;else->0L})
+        }
+    }.getOrNull()
+    val sales=net(Invoice.InvoiceType.SALE,Invoice.InvoiceType.SALE_RETURN)
+    val buys=net(Invoice.InvoiceType.PURCHASE,Invoice.InvoiceType.PURCHASE_RETURN)
+    val profit=runCatching { repository.accountingEngine.financialReport().netProfit }.getOrNull()
+    val inventory=runCatching { repository.products.fold(0L){s,p->checkedAdd(s,p.inventoryValue)} }.getOrNull()
+    val history=repository.accountingEngine.getJournalEntries().asReversed()
+    var details by remember { mutableStateOf<JournalEntry?>(null) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
+        verticalArrangement=Arrangement.spacedBy(10.dp)){
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            SummaryCell("صافي المبيعات",sales,"chart",Green,Modifier.weight(1f)){open(11)}
+            SummaryCell("صافي المشتريات",buys,"cart",Red,Modifier.weight(1f)){open(12)}
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+            SummaryCell("صافي الربح",profit,"coins",if((profit?:0L)<0)Red else Green,Modifier.weight(1f)){open(5)}
+            SummaryCell("قيمة المخزون",inventory,"box",Blue,Modifier.weight(1f)){open(2)}
+        }
+        Heading("إجراءات سريعة")
+        QuickActions(listOf(
+            OyoAction("فاتورة بيع","cart","sale"){open(1)},
+            OyoAction("فاتورة شراء","receipt","purchase"){open(3)},
+            OyoAction("قبض وصرف","transfer","voucher"){open(4)},
+            OyoAction("الصناديق","wallet","funds"){open(7)}
+        ),"business")
+        Panel(Modifier.fillMaxWidth()){
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Heading("آخر الحركات");Spacer(Modifier.weight(1f))
+                TextButton({open(9)}){Text("عرض الكل")}
+            }
+            if(history.isEmpty())Text("ستظهر القيود هنا بعد تسجيل أول حركة.",color=Muted)
+            history.take(4).forEachIndexed { i,e->
+                if(i>0)HorizontalDivider()
+                EntryRow(e){details=e}
+            }
+        }
+        Panel(Modifier.fillMaxWidth()){
+            MenuRow("النقدية في الصندوق الرئيسي","wallet",{open(7)},repository.cashBalance.rials())
+            HorizontalDivider()
+            MenuRow("العملاء والموردون","person",{open(4)},"إدارة الحسابات والسندات")
+        }
+        Spacer(Modifier.height(6.dp))
+    }
+    details?.let { EntryDetails(it){details=null} }
+}
+
+@Composable private fun EntryRow(entry:JournalEntry,open:()->Unit){
+    val funds=BusinessRepository.FundsAccount.entries.map { it.accountId }
+    val cash=entry.lines.filter { it.accountId in funds }.fold(0L){s,line -> checkedAdd(s,line.debit-line.credit)}
+    val amount=if(cash!=0L)cash else entry.lines.fold(0L){s,line->checkedAdd(s,line.debit)}
+    Row(Modifier.fillMaxWidth().testTag("journal-"+entry.id).clickable(role=Role.Button,onClick=open)
+        .heightIn(min=53.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+        Tile(if(cash==0L)"receipt" else "wallet",dim=34)
+        Column(Modifier.weight(1f)){
+            Text(entry.description.ifBlank { "قيد يومية" },fontSize=14.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(if(cash==0L)"قيمة القيد" else "صافي النقدية",color=Muted,fontSize=11.sp)
+        }
+        Column(horizontalAlignment=Alignment.End){
+            Text((if(cash>0)"+" else "")+amount.rials(),fontWeight=FontWeight.Bold,fontSize=13.sp,
+                color=if(cash>0)Green else if(cash<0)Red else Blue)
+            Text(personalDate(entry.timestamp),color=Muted,fontSize=11.sp)
         }
     }
+}
+
+@Composable private fun EntryDetails(entry:JournalEntry,close:()->Unit){
+    AlertDialog(onDismissRequest=close,title={Text("تفاصيل الحركة")},text={
+        Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
+            Text(entry.description,fontWeight=FontWeight.Bold)
+            Text(entry.id,color=Muted)
+            Text(personalDate(entry.timestamp))
+            entry.lines.forEach { line ->
+                HorizontalDivider()
+                Text(line.accountName)
+                Text(if(line.debit!=0L)"مدين  "+line.debit.rials() else "دائن  "+line.credit.rials(),color=Blue)
+            }
+        }
+    },confirmButton={TextButton(close){Text("إغلاق")}})
+}
+
+@Composable internal fun JournalList(repo:BusinessRepository){
+    var query by remember { mutableStateOf("") }
+    var detail by remember { mutableStateOf<JournalEntry?>(null) }
+    val rows=repo.accountingEngine.getJournalEntries().asReversed().filter { entry ->
+        entry.id.contains(query,true)||entry.description.contains(query,true)||entry.lines.any { it.accountName.contains(query,true) }
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+        item { OutlinedTextField(query,{query=it.take(100)},singleLine=true,label={Text("اسم الحساب أو رقم القيد أو البيان")},modifier=Modifier.fillMaxWidth()) }
+        if(rows.isEmpty())item {Text("لا توجد حركات مطابقة",color=Muted)}
+        items(rows,key={it.id}){e->Panel(Modifier.fillMaxWidth()){EntryRow(e){detail=e}}}
+    }
+    detail?.let { EntryDetails(it){detail=null} }
 }

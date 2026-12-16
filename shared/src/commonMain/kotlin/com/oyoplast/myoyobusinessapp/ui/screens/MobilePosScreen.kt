@@ -77,7 +77,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFFF5F7FA))) {
-        Surface(color = OyoPrimary, contentColor = Color.White) {
+        if (step != PosStep.CATALOG) Surface(color = Bg, contentColor = Ink) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -87,7 +87,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                     TextButton(onClick = {
                         message = null
                         step = if (step == PosStep.PAYMENT) PosStep.CART else PosStep.CATALOG
-                    }, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) { Text("رجوع") }
+                    }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("رجوع") }
                 }
                 Text(
                     when (step) {
@@ -99,7 +99,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                     modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
-                Text("OYO", fontWeight = FontWeight.Bold)
+
             }
         }
         Column(Modifier.weight(1f).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -128,7 +128,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                                     shape = RoundedCornerShape(10.dp)) {
                                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(product.name, fontWeight = FontWeight.Medium, maxLines = 2)
-                                        Text(product.sellPrice.toFormattedMoney(), color = OyoPrimary, fontWeight = FontWeight.Bold)
+                                        Text(product.sellPrice.rials(), color = OyoPrimary, fontWeight = FontWeight.Bold)
                                         Text("المتاح: ${repository.warehouseQuantity(product.id, "MAIN")}", style = MaterialTheme.typography.bodySmall)
                                         Button(onClick = { changeQuantity(product, 1) },
                                             enabled = repository.warehouseQuantity(product.id, "MAIN") >= 1.0, modifier = Modifier.fillMaxWidth(),
@@ -149,7 +149,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                                 Column(Modifier.fillMaxWidth().padding(10.dp)) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                         Text(item.productName, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                                        Text(item.total.toFormattedMoney(), fontWeight = FontWeight.Bold)
+                                        Text(item.total.rials(), fontWeight = FontWeight.Bold)
                                     }
                                     val product = repository.products.find { it.id == item.productId }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,7 +218,7 @@ internal fun MobilePosScreen(repository: BusinessRepository) {
                         }
                         item { PosAmount("صافي الفاتورة", amount) }
                         item { PosAmount("المدفوع", paid) }
-                        item { PosAmount("المتبقي", if (validPaid && amount != null && paid != null) amount - paid else null) }
+                        item { PosAmount("المتبقي", if (validPaid) amount - paid else null) }
                     }
                     Button(onClick = {
                         if (amount != null && paid != null && discount != null) {
@@ -265,7 +265,7 @@ private fun PosAmount(label: String, amount: Long?) {
         Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f))
-            Text(amount?.toFormattedMoney() ?: "—", color = OyoPrimary, fontWeight = FontWeight.Bold)
+            Text(amount?.rials() ?: "—", color = OyoPrimary, fontWeight = FontWeight.Bold)
         }
     }
 }

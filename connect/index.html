@@ -12,14 +12,57 @@ strong{font-size:21px;color:#1168d7}img{width:100%;max-height:70vh;object-fit:co
 a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::backdrop{background:#10264785}
 
 :root{--blue:#1677ff;--ink:#1f2937;--line:#e2e8f0}body{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;padding:12px 14px 90px}
-.brand{color:var(--blue);font-weight:800;letter-spacing:-.5px}.hero{background:#1677ff;color:white;border:0;padding:20px}.hero h2{font-size:23px}.hero small{color:#fff}
-#metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}#metrics button{display:grid;gap:3px;text-align:center;padding:12px 5px;background:white;border:1px solid var(--line);color:var(--ink)}#metrics b{font-size:23px;color:var(--blue)}#metrics button:nth-child(2) b{color:#b45309}#metrics button:nth-child(3) b{color:#15803d}
-.menu{display:grid;gap:9px}.menu button{display:flex;align-items:center;text-align:right;gap:12px;width:100%;background:white;color:var(--ink);padding:14px;border:1px solid var(--line);border-radius:14px}.menu .icon{background:#e6f4ff;color:var(--blue);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;font-size:23px;flex:none}.menu .copy{flex:1}.menu .copy b{display:block}.menu .chevron{color:#64748b;font-size:25px}
-#screen-title{font-size:23px;margin:18px 0 4px}#screen-nav{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:#fff;border:1px solid var(--line);padding:6px;gap:4px;border-radius:14px;z-index:2}#screen-nav button{font-size:13px;margin:0;padding:10px 2px}
 #status-filter{max-width:100%}.filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#list article{border-inline-start:4px solid #1677ff}#list article[data-status=pending],#list article[data-status=edit],#list article[data-status=waiting]{border-inline-start-color:#d97706}#list article[data-status=accepted]{border-inline-start-color:#15803d}#list article[data-status=rejected]{border-inline-start-color:#b91c1c}
 .account-card{display:grid;gap:5px}.wide{width:100%}.subtle{font-size:13px;color:#64748b}.empty{padding:18px;text-align:center;color:#64748b}#queue:empty{display:none}
+@font-face{font-family:"IBM Plex Sans Arabic";src:url(./runtime/regular.ttf);font-display:swap}
+@font-face{font-family:"IBM Plex Sans Arabic";src:url(./runtime/bold.ttf);font-weight:700 900;font-display:swap}
+body{max-width:540px;padding:12px 12px calc(100px + env(safe-area-inset-bottom))}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.logo{color:var(--blue);width:56px;flex:none}
+.brand>div{flex:1;border-inline-start:1px solid var(--line);padding-inline-start:12px}
+.brand h1{line-height:1.25;font-size:20px}
+#screen-title{color:#54647a;font-size:14px}
+.brand a{font-size:14px;text-decoration:none;color:#115dc4;padding-block:12px}
+#identity{unicode-bidi:plaintext;font-size:14px;overflow-wrap:anywhere}
+#logout{padding:6px 12px;font-size:14px}
+#live:not(:empty){padding:6px 10px;border-radius:12px;background:#eaf2ff;font-size:14px}
+button.primary{background:var(--blue);font-weight:700}
+button:active{filter:brightness(.95)}
+#metrics,.actions,#screen-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#metrics button,.actions button,#alerts{margin:0;border-radius:15px;border:1px solid var(--line);background:white;color:var(--ink);font-size:14px}
+#metrics button,.activity{display:flex;gap:9px;align-items:center;text-align:right}
+#metrics b{display:block;font-size:19px;line-height:1.25;color:var(--blue)}
+#metrics #count-ok,.accepted{color:#128044}
+#metrics #count-pending,.waiting,.edit,.pending{color:#98510d}
+.rejected,.cancelled{color:#c62641}
+[data-icon] svg{display:block;color:var(--blue);width:25px;height:25px;flex:none}
+#metrics svg,.activity svg{background:#eaf2ff;border-radius:10px;width:37px;height:37px;padding:7px}
+#alerts{position:relative;padding:9px}
+#alerts[data-unread=true]::after{content:'';position:absolute;right:9px;top:7px;background:var(--blue);border:2px solid white;border-radius:50%;width:7px;height:7px}
+#alerts svg{color:var(--ink)}
+.actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+.actions button,#screen-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:10px 0}
+#screen-home h2{font-size:17px;margin:9px 2px}
+.sheet{padding:4px 12px}
+.sheet header button{font-size:14px;background:white;color:#125eba}
+.activity{background:white;width:100%;padding:10px 0;margin:0;border-radius:0;color:var(--ink);font-size:14px}
+.activity+.activity{border-top:1px solid var(--line)}
+.activity span{flex:1;min-width:0;overflow-wrap:anywhere}
+.activity span:last-child{flex:0 0 auto;max-width:46%;text-align:left;font-weight:bold}
+.activity small{font-weight:400;font-size:13px}
+#screen-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,540px);grid-template-columns:repeat(5,minmax(0,1fr));background:white;border:1px solid var(--line);padding:6px 5px calc(6px + env(safe-area-inset-bottom));gap:3px;border-radius:18px 18px 0 0;z-index:2}
+#screen-nav button{font-size:13px;margin:0;padding:5px 1px;background:white;color:#526276}
+#screen-nav svg{color:inherit;width:22px;height:22px}
+#screen-nav [aria-pressed=true]{background:#eaf2ff;color:#1167d7;font-weight:bold}
+@media(max-width:355px){#metrics button{padding:7px;gap:5px;font-size:13px}.actions button,#screen-nav button{font-size:12px}.brand{gap:6px}.brand>div{padding-inline-start:6px}.logo{width:45px}}
 </style>
-<header><h1 class="brand" dir="ltr">OYO Connect</h1><a href="/">عودة إلى أويو</a></header>
+<header class="brand">
+<svg class="logo" viewBox="0 0 78 50" aria-label="أويو" fill="none" stroke="currentColor" stroke-linecap="round">
+<g stroke-width="6"><circle cx="14" cy="15" r="10"/><circle cx="64" cy="15" r="10"/><path d="M28 5l11 12L50 5M39 17v11"/></g>
+<path stroke-width="5" d="M21 38q18 13 36 0"/></svg>
+<div><h1 id="brand-name">OYO Connect</h1><div id="screen-title" role="heading" aria-level="2">التواصل المالي</div></div>
+<button id="alerts" hidden data-icon="bell" data-go="incoming" data-status="pending" aria-label="الوارد بانتظار المراجعة"></button>
+<a href="/">عودة إلى أويو</a></header>
 <div id="msg" role="status"></div>
 <section id="auth" hidden>
 <h2>الدخول برقم الهاتف</h2>
@@ -31,9 +74,27 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <button class="primary" id="verify">دخول أو إنشاء حساب</button></section>
 <main hidden id="home">
 <header><b id="identity"></b><button id="logout">خروج</button></header>
-<div id="screen-title" role="heading" aria-level="2"></div>
+
 <div id="live" role="status" aria-live="polite"></div><div id="screen-home" data-screen="home">
-<section class="hero"><h2>مركز التواصل المالي</h2><small>سنداتك وفواتيرك مع الأطراف المالية في مكان واحد</small></section>
+<div id="metrics" aria-label="ملخص المستندات">
+<button data-go="incoming" data-status="pending" data-icon="incoming"><span>وارد جديد<b id="count-in">—</b></span></button>
+<button data-go="pending" data-icon="pending"><span>معلّق للمراجعة<b id="count-pending">—</b></span></button>
+<button data-go="all" data-status="accepted" data-icon="check"><span>معتمد<b id="count-ok">—</b></span></button>
+<button data-go="account" data-icon="account"><span>أطراف مالية<b id="count-peers">—</b></span></button>
+</div>
+<h2>إجراءات سريعة</h2>
+<div class="actions">
+<button data-go="lookup" data-icon="lookup">بحث</button>
+<button data-go="incoming" data-icon="incoming">الواردة</button>
+<button data-go="outgoing" data-icon="outgoing">الصادرة</button>
+<button data-go="pending" data-icon="pending">المعلّقة</button>
+</div>
+<section class="sheet">
+<header><h2>آخر الحركات</h2><button data-go="all">عرض الكل</button></header>
+<div id="recent"></div>
+</section>
+<button class="primary wide" id="new-doc">＋ إنشاء سند أو فاتورة</button>
+<small>يوثّق أويو الاتفاق بين الطرفين. لا يحوّل أموالًا. كشف التبادل مستقل عن دفاترك المحلية.</small>
 <details><summary>فريق النشاط والصلاحيات</summary>
 <div id="management" hidden>
 <label>رقم موظف مسجل<input id="staff-phone" type="tel" dir="ltr"></label>
@@ -53,17 +114,6 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <textarea id="question" maxlength="320" placeholder="كيف أتابع التحصيل؟"></textarea>
 <button id="generate">تحليل محلي</button><button id="unload">تحرير الذاكرة</button><p role="status" id="answer"></p>
 <small>اقتراحات قد تخطئ. راجع كشف الحساب. لا ينفذ المساعد عمليات مالية.</small></details>
-<div id="metrics" aria-label="ملخص السندات"><button data-go="incoming"><b id="count-in">—</b>وارد جديد</button><button data-go="pending"><b id="count-pending">—</b>معلق</button><button data-go="account"><b id="count-ok">—</b>معتمد</button></div>
-<div class="menu">
-<button data-go="lookup"><span class="icon">⌕</span><span class="copy"><b>البحث عن مستخدم</b><small>البحث برقم هاتف موثق</small></span><span class="chevron">‹</span></button>
-<button data-go="incoming"><span class="icon">↓</span><span class="copy"><b>السندات الواردة</b><small>مراجعة السندات واعتمادها</small></span><span class="chevron">‹</span></button>
-<button data-go="outgoing"><span class="icon">↑</span><span class="copy"><b>السندات الصادرة</b><small>متابعة السندات المرسلة</small></span><span class="chevron">‹</span></button>
-<button data-go="pending"><span class="icon">◷</span><span class="copy"><b>العمليات المعلقة</b><small>معالجة الرفض والتعديلات والمزامنة</small></span><span class="chevron">‹</span></button>
-<button data-go="account"><span class="icon">⇄</span><span class="copy"><b>الحساب المشترك</b><small>كشف العمليات المتبادلة بين الطرفين</small></span><span class="chevron">‹</span></button>
-<button data-go="incoming"><span class="icon">●</span><span class="copy"><b>الإشعارات المالية</b><small>السندات الواردة التي تحتاج مراجعة</small></span><span class="chevron">‹</span></button>
-</div>
-<button class="primary wide" id="new-doc">＋ إنشاء سند أو فاتورة</button>
-<small>يوثّق أويو الاتفاق بين الطرفين. لا يحوّل أموالًا. كشف التبادل مستقل عن دفاترك المحلية.</small>
 </div>
 <div id="screen-lookup" data-screen="lookup" hidden>
 <section><h3>البحث برقم هاتف موثق</h3><small>يظهر الاسم ونوع الحساب فقط قبل إرسال عملية. لا يُعرض رصيد الطرف الآخر.</small>
@@ -106,7 +156,13 @@ a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::
 <div id="drive-state" role="status"></div><hr><input id="backup" type="file" accept=".oyobak">
 <button id="download">تنزيل آخر نسخة</button> <button id="upload">رفع الملف المشفر</button>
 </details></div>
-<nav id="screen-nav" aria-label="التنقل المالي"><button data-go="home">الرئيسية</button><button data-go="lookup">بحث</button><button data-go="incoming">الواردة</button><button data-go="outgoing">الصادرة</button><button data-go="pending">المعلقة</button><button data-go="account">الحسابات</button><button data-go="backup">النسخ الاحتياطي</button></nav>
+<nav id="screen-nav" aria-label="التنقل المالي">
+<button data-go="home" data-icon="home">الرئيسية</button>
+<button data-go="incoming" data-icon="incoming">الواردة</button>
+<button data-go="outgoing" data-icon="outgoing">الصادرة</button>
+<button data-go="account" data-icon="account">الحسابات</button>
+<button data-go="backup" data-icon="backup">النسخ</button>
+</nav>
 </main>
 <dialog id="review"><h2 id="title"></h2><div id="summary"></div>
 <label>أدخل المبلغ الذي تحققت منه<input id="actual" inputmode="numeric"></label>
