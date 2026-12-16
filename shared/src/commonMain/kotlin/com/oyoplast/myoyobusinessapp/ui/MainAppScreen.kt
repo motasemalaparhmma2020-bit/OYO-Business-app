@@ -40,9 +40,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         check(!personalStorageFailed) { "Personal storage unavailable" }
         if (personalSession != null) PersonalRepository.openAsync(personalSession) else PersonalRepository(personalStorage)
     } }
-    val syncSession = remember { mutableStateOf<com.oyoplast.myoyobusinessapp.data.LedgerSync?>(null) }
-    val syncMessage = remember { mutableStateOf("") }
-    SyncRunner(repository, personalResult.getOrNull(), syncSession, syncMessage)
+    val personalLink = remember { BookLink() }
+    val businessLink = remember { BookLink() }
+    SyncRunner(repository, personalResult.getOrNull(), personalLink.session, personalLink.message)
+    SyncRunner(repository, personalResult.getOrNull(), businessLink.session, businessLink.message)
     var selectedTab by remember { mutableStateOf(0) }
     var showCash by remember { mutableStateOf(false) }
     var showRole by remember { mutableStateOf(false) }
@@ -64,7 +65,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     onSelectPersonal = { appMode = AppMode.PERSONAL }
                                 )
                             }
-                            OyoTools(repository, personalResult.getOrNull(), syncSession, syncMessage)
+                            OyoTools(repository, personalResult.getOrNull(), personalLink, businessLink)
                         }
                     }
                     AppMode.PERSONAL -> {

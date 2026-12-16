@@ -18,13 +18,15 @@ class LedgerSyncTest {
         var online=true
         var revision=0
         var text=""
+        var prior=""
         fun device(scope:String,password:String="test-password") = LedgerSync(scope,"a".repeat(64),password,{ request ->
             val p=request.split('|',limit=5)
             when {
                 !online -> ""
+                p[2]=="previous" -> "data|${revision-1}|$prior"
                 p[2]=="get" -> if (revision.toString()==p[3]) "same|$revision" else "data|$revision|$text"
                 revision.toString()!=p[3] -> "conflict|$revision"
-                else -> { text=p[4];revision++;"saved|$revision" }
+                else -> { prior=text;text=p[4];revision++;"saved|$revision" }
             }
         },{plain,pass->pass+plain},{sealed,pass->sealed.takeIf { it.startsWith(pass) }?.removePrefix(pass)})
     }
@@ -78,6 +80,29 @@ class LedgerSyncTest {
         assertEquals(3000L,first.walletBalance("GOAL-2"))
         assertEquals(0L,first.totals.expense)
         assertEquals(first.exportBackup(),second.exportBackup())
+    }
+    @Test fun rePairOnlyAdvancesAuthenticatedParent()=runTest{
+        val net=Network()
+        val writer=net.device("personal")
+        val org=BusinessRepository()
+        val original=PersonalRepository(Store())
+        val saved=Store()
+        val edited=PersonalRepository(Store())
+        assertTrue(original.post("1",PersonalKind.INCOME,6000,"دخل"))
+        writer.tick(org,original)
+        net.device("personal").tick(org,PersonalRepository(saved))
+        net.device("personal").tick(org,edited)
+        assertTrue(edited.post("3",PersonalKind.EXPENSE,500,"مصروف"))
+        assertTrue(original.post("2",PersonalKind.EXPENSE,1000,"مصروف"))
+        writer.tick(org,original)
+        val reopened=PersonalRepository(saved)
+        net.device("personal").tick(org,reopened)
+        assertEquals(original.exportBackup(),reopened.exportBackup())
+        val conflict=net.device("personal")
+        val before=edited.exportBackup()
+        conflict.tick(org,edited)
+        assertTrue(conflict.stopped)
+        assertEquals(before,edited.exportBackup())
     }
     @Test fun arabicIntentAndUnknownQuery(){
         assertEquals("goal",LocalIntent.predict("كم وفرت اليوم"))

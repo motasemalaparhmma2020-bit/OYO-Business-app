@@ -14,9 +14,14 @@ import kotlinx.coroutines.launch
 @Composable internal expect fun postingReader(): suspend (String) -> String
 @Composable internal expect fun connectLauncher(): (() -> Unit)?
 
+internal class BookLink {
+    val session = mutableStateOf<LedgerSync?>(null)
+    val message = mutableStateOf("")
+}
+
 @Composable
 internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository?,
-    session: MutableState<LedgerSync?>, status: MutableState<String>) {
+    personalLink: BookLink, businessLink: BookLink) {
     var posting by remember { mutableStateOf(false) }
     if (posting) PostingDialog(business, personal) { posting = false }
     val open = connectLauncher()
@@ -33,7 +38,10 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             TextButton(onClick = { posting = true }) { Text("ترحيل") }
             TextButton(onClick = { dialog = true }) { Text("مساعد أويو المحلي") }
         }
-        SyncPanel(session, status)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Box(Modifier.weight(1f)) { SyncPanel(true, personalLink) }
+            Box(Modifier.weight(1f)) { SyncPanel(false, businessLink) }
+        }
         if (unavailable) Text("لم يُضبط رابط خدمة أويو الآمن لهذا الإصدار.", Modifier.padding(8.dp))
     }
     if (dialog) {
@@ -236,26 +244,28 @@ internal fun SyncRunner(business: BusinessRepository, personal: PersonalReposito
 }
 
 @Composable
-private fun SyncPanel(session: MutableState<LedgerSync?>, status: MutableState<String>) {
+private fun SyncPanel(individual: Boolean, link: BookLink) {
+    val session = link.session
+    val status = link.message
+    val title = if (individual) "الشخصي" else "التجاري"
     var show by remember { mutableStateOf(false) }
     val call = postingReader()
     TextButton(onClick = { show = true }) {
-        Text("مزامنة • " + status.value.ifEmpty { "ربط هذا الجهاز" })
+        Text("مزامنة $title" + when {
+            session.value != null -> " • متابعة"
+            status.value.isNotEmpty() -> " • راجع الحالة"
+            else -> ""
+        })
     }
     if (!show) return
-    var individual by remember { mutableStateOf(true) }
     var code by remember { mutableStateOf("") }
     var pass by remember { mutableStateOf("") }
     var again by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { show = false }, title = { Text("مزامنة الدفتر المشفر") },
+    AlertDialog(onDismissRequest = { show = false }, title = { Text("مزامنة الدفتر $title") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (session.value != null) Text(status.value)
-            else {
+            if (status.value.isNotEmpty()) Text(status.value)
+            if (session.value == null) {
                 Text("أنشئ رمزًا من Connect لنفس الحساب والدفتر. استخدم كلمة تشفير واحدة على الجهازين. يبدأ الربط الثاني بدفتر فارغ أو مطابق. يعمل أثناء فتح التطبيق حتى إنهاء الجلسة.")
-                Row {
-                    FilterChip(selected = individual, onClick = { individual = true }, label = { Text("شخصي") })
-                    FilterChip(selected = !individual, onClick = { individual = false }, label = { Text("تجاري") })
-                }
                 OutlinedTextField(code,{ code = it.trim().take(64) },label = { Text("رمز الجهاز") },
                     visualTransformation = PasswordVisualTransformation(), singleLine = true)
                 OutlinedTextField(pass,{ pass = it.take(128) },label = { Text("كلمة تشفير الدفتر") },

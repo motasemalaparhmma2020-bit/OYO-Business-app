@@ -44,8 +44,21 @@ internal class LedgerSync(
             if(local()!=before) return "تغير الدفتر أثناء المزامنة. ستعاد المقارنة."
             if(incoming!=before){
                 if(base!=null && base!=before)return stop(conflict)
-                val ok=if(individual) personal!!.perform { acceptSync(before,incoming,base==null) }
-                    else business.acceptSync(before,incoming,base==null)
+                // After a restart, prove that this device still holds the exact parent
+                // before fast-forwarding a nonempty ledger. Never infer ancestry from time.
+                val initial = base==null
+                val empty = if(individual) personal!!.emptyForSync else business.emptyForSync
+                if(initial && !empty) {
+                    if(version<2L) return stop(conflict)
+                    val prior = network("$key|$scope|previous|$version|").split('|',limit=3)
+                    if(prior.first()=="expired") return stop("انتهى الربط")
+                    if(prior.size!=3 || prior.first()!="data") return failed
+                    if(prior[1]!=(version-1).toString() ||
+                        open(prior[2], password)!="OYO-SYNC-1|$scope|${version-1}|$before") return stop(conflict)
+                    if(local()!=before) return "تغير الدفتر أثناء المطابقة"
+                }
+                val ok=if(individual) personal!!.perform { acceptSync(before,incoming,initial && empty) }
+                    else business.acceptSync(before,incoming,initial && empty)
                 if(!ok)return stop(conflict)
             }
             revision=version

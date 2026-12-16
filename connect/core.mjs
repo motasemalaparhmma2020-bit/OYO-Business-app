@@ -159,6 +159,10 @@ export function handler({db,origin,deliver,scan,asset,edge=false}){
     const uid=device.uid, prefix='sync:'+uid+':'+scope+':'
     const rev=q('SELECT rev FROM ledgers WHERE uid=? AND scope=?').get(uid,scope)?.rev||0
     check(/^([0-9]{1,14})$/.test(version))
+    if(mode==='previous'){
+      if(rev<2||rev!==Number(version))return 'conflict|'+rev
+      return 'data|'+(rev-1)+'|'+read(prefix+(rev-1))
+    }
     if(mode==='get'){
       if(rev===Number(version))return 'same|'+rev
       return 'data|'+rev+'|'+read(prefix+rev)

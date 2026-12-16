@@ -1,11 +1,19 @@
 globalThis.oyoOpenConnect = async () => {
+  // Keep the in-memory ledger keys in the app when opening the account center.
+  let other
+  try {
+    other = window.open('about:blank','_blank')
+    if (other) other.opener = null
+  } catch {}
   try {
     const response = await fetch('/connect/ready', {cache:'no-store',signal:AbortSignal.timeout(8000)})
     if (response.ok && response.headers.get('X-Oyo-Connect') === '1') {
-      location.assign('/connect/')
+      if (other && !other.closed) other.location.replace('/connect/')
+      else location.assign('/connect/')
       return
     }
   } catch {}
+  if(other && !other.closed) other.close()
   alert('خدمة OYO Connect غير متاحة على هذا الموقع حاليًا. تحقق من ربط الخادم والاتصال بالإنترنت.')
 }
 
