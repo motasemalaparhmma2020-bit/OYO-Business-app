@@ -38,13 +38,10 @@ import kotlin.math.abs
 private val tabs=listOf("الرئيسية","الميزانية","الديون","حسابي")
 private val tabIcons=listOf("home","pie","coins","person")
 private val categories=listOf("الطعام","المواصلات","الفواتير","التسوق","الصحة","التعليم","أخرى")
-private fun money(n:Long):String {
-    val raw=n.toString()
-    val digits=raw.removePrefix("-").reversed().chunked(3).joinToString(",").reversed()
-    return (if(n<0)"−" else "")+digits+" ر.ي"
-}
+private val LocalPersonalBook = staticCompositionLocalOf<PersonalRepository> { error("Missing personal book") }
+@Composable private fun money(n:Long) = LocalPersonalBook.current.money(n)
 private fun normalized(s:String)=s.trim().map{it.digitToIntOrNull()?.digitToChar()?:it}.joinToString("")
-private fun number(s:String)=normalized(s).toLongOrNull()
+
 private fun monthStep(month:String,delta:Int):String {
     val y=month.take(4).toInt();val m=month.takeLast(2).toInt()
     val n=y*12+m-1+delta
@@ -89,7 +86,9 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
 }
 @Composable
 fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable () -> Unit)?=null,onChangeAccount:()->Unit={}){
-    PersonalFinanceContent(repository,services,onChangeAccount)
+    CompositionLocalProvider(LocalPersonalBook provides repository) {
+        PersonalFinanceContent(repository,services,onChangeAccount)
+    }
 }
 
 @Composable private fun PersonalFinanceContent(repository:PersonalRepository,services:(@Composable () -> Unit)?,onChangeAccount:()->Unit){
@@ -198,7 +197,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("التنبيهات داخل التطبيق",Modifier.weight(1f));Switch(repository.profile.notifications,{ enabled -> scope.launch { settingsError = !repository.perform { saveProfile(profile.name,profile.phone,enabled) } } },enabled=!repository.saving)}
                             if(settingsError)Text("تعذر حفظ الإعدادات.",color=Red)
                             PersonalNotificationControls()
-                            Text("اللغة: العربية");Text("العملة: الريال اليمني");Text("التخزين: "+if(repository.durable)"محلي" else "مؤقت")
+                            Text("اللغة: العربية");Text("العملة: "+repository.currency.title);Text("الرصيد الافتتاحي: "+money(repository.openingBalance));Text("التخزين: "+if(repository.durable)"محلي" else "مؤقت")
                             Secondary("تغيير نوع الحساب",onChangeAccount,Modifier.fillMaxWidth())
                         }
                         "المساعدة والدعم"->Panel(Modifier.fillMaxWidth()){
@@ -344,7 +343,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
 }
 
 @Composable private fun PersonalForm(kind:String,repo:PersonalRepository,initialOwed:Boolean,debt:PersonalDebt?,month:String,initialCategory:String,initialSource:String,initialTarget:String,onClose:()->Unit){
-    var amount by remember(kind){mutableStateOf(if(kind=="budget")repo.budgets.find{it.month==month&&it.category==initialCategory}?.limit?.toString().orEmpty() else "")}
+    var amount by remember(kind){mutableStateOf(if(kind=="budget")repo.budgets.find{it.month==month&&it.category==initialCategory}?.limit?.let { repo.displayAmount(it,false) }.orEmpty() else "")}
     var name by remember(kind){mutableStateOf(if(kind=="profile")repo.profile.name else if(kind=="budget")initialCategory else "")}
     var phone by remember(kind){mutableStateOf(if(kind=="profile")repo.profile.phone else "")}
     var note by remember(kind){mutableStateOf("")}
@@ -360,7 +359,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     var error by remember(kind){mutableStateOf(false)}
     val id=remember(kind){repo.nextId()}
     val title=when(kind){"income"->"إضافة دخل";"expense"->"إضافة مصروف";"debt"->"إضافة دين أو سلفة";"advance"->"تسجيل سلفة";"settle"->if(debt?.owed==true)"سداد دين" else "تحصيل دين";"legacy"->"تسوية الرصيد السابق";"profile"->"البيانات الشخصية";"wallet"->"إضافة محفظة";"transfer"->"تحويل بين المحافظ";"goal"->"إضافة هدف ادخار";else->"بند الميزانية"}
-    val a=number(amount)
+    val a=repo.parseAmount(amount)
     val scope=rememberCoroutineScope()
     fun save(targetRepo:PersonalRepository):Boolean=with(targetRepo){ when(kind){
         "profile"->targetRepo.saveProfile(name,phone,targetRepo.profile.notifications)
@@ -371,7 +370,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
             if(!editingBudget&&targetRepo.budgets.any{it.month==month&&it.category==categoryName})false
             else targetRepo.setBudget(month,if(editingBudget)initialCategory else categoryName,value)
         }?:false
-        "debt","advance"->a?.let{targetRepo.addDebt(id,name,phone,owed,it,normalized(due),note,if(installment.isBlank())0L else number(installment)?:-1L,cash,wallet)}?:false
+        "debt","advance"->a?.let{targetRepo.addDebt(id,name,phone,owed,it,normalized(due),note,if(installment.isBlank())0L else repo.parseAmount(installment)?:-1L,cash,wallet)}?:false
         "settle"->a?.let{if(debt==null)false else targetRepo.settleDebt(id,debt.id,it,wallet,note)}?:false
         "legacy"->a?.let{targetRepo.post(id,if(owed)PersonalKind.REPAY else PersonalKind.RECEIVE,it,note,wallet)}?:false
         "transfer"->a?.let{targetRepo.transfer(id,wallet,target,it,note)}?:false
@@ -381,7 +380,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
         Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             if(kind in listOf("debt","advance","profile","wallet","goal","budget"))OutlinedTextField(name,{name=it.take(120);error=false},label={Text(if(kind=="budget")"اسم البند / التصنيف" else "الاسم")},singleLine=true,modifier=Modifier.fillMaxWidth(),readOnly=editingBudget,enabled=!repo.saving)
             if(kind in listOf("profile","debt","advance"))OutlinedTextField(phone,{phone=it.take(40)},label={Text("رقم الهاتف")},singleLine=true)
-            if(kind !in listOf("profile","wallet"))OutlinedTextField(amount,{amount=it.take(19);error=false},label={Text("المبلغ بالريال اليمني")},singleLine=true)
+            if(kind !in listOf("profile","wallet"))OutlinedTextField(amount,{amount=it.take(19);error=false},label={Text("المبلغ ("+repo.currency.symbol+")")},singleLine=true)
             if(kind=="expense"){
                 Text("التصنيف")
                 (categories+repo.budgets.map{it.category}).distinct().forEach{c->FilterChip(cat==c,{cat=c},label={Text(c)})}
@@ -407,7 +406,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     },confirmButton={TextButton(onClick={scope.launch { if(repo.perform { save(this) })onClose() else error=true }},enabled=!repo.saving&&id.isNotBlank()&&(kind!="transfer"||(wallet!=target&&target.isNotBlank()))&&(kind in listOf("profile","wallet")||(a!=null&&a>0L))){Text("حفظ")}},dismissButton={TextButton(onClick=onClose,enabled=!repo.saving){Text("إلغاء")}})
 }
 
-@Composable private fun PersonalBackup(repo:PersonalRepository){
+@Composable internal fun PersonalBackup(repo:PersonalRepository){
     val scope=rememberCoroutineScope()
     val files=rememberPersonalBackupFiles()
     var password by remember{mutableStateOf("")}

@@ -24,7 +24,10 @@ internal class BookLink {
 internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository?,
     link: BookLink, individual: Boolean) {
     var posting by remember { mutableStateOf(false) }
-    if (posting) PostingDialog(business, personal, individual) { posting = false }
+    if (posting && individual && personal != null && personal.currency != PersonalCurrency.YER) {
+        AlertDialog(onDismissRequest={posting=false},text={Text("المستندات بالريال اليمني فقط. لا يمكن ترحيلها إلى دفتر بعملة أخرى.")},
+            confirmButton={TextButton({posting=false}){Text("حسنًا")}})
+    } else if (posting) PostingDialog(business, personal, individual) { posting = false }
     val open = connectLauncher()
     var dialog by remember { mutableStateOf(false) }
 
@@ -167,7 +170,7 @@ private fun PostingDialog(business: BusinessRepository, personal: PersonalReposi
                             if (choices.isEmpty()) Text("لا يوجد دين مطابق للرقم والاتجاه والرصيد.")
                             choices.forEach { d ->
                                 FilterChip(selected = debt == d.id, onClick = { debt = d.id; checked = false },
-                                    label = { Text(d.name + " • " + d.id + " • " + personal.debtBalance(d.id) + " ر.ي") })
+                                    label = { Text(d.name + " • " + d.id + " • " + personal.money(personal.debtBalance(d.id))) })
                             }
                             Text("اختر المحفظة")
                             personal.wallets.forEach { w ->

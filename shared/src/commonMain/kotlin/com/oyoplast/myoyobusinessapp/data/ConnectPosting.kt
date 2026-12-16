@@ -90,13 +90,13 @@ internal class ConnectPosting private constructor(
         return repo.addVoucher(Voucher(id,type,party.id,party.name,amount*100,acceptedAt,note),funds)
     }
     fun debts(repo: PersonalRepository) = repo.debts.filter {
-        matches(it.phone,peerPhone) && it.owed==owed && repo.debtBalance(it.id)>=amount
+        repo.currency == PersonalCurrency.YER && matches(it.phone,peerPhone) && it.owed==owed && repo.debtBalance(it.id)>=amount*repo.unitScale
     }
     fun postPersonal(repo: PersonalRepository, debt: String, wallet: String): Boolean {
-        if (!personal || !repo.durable || !compatible(repo.entries.map { it.id }) ||
+        if (repo.currency != PersonalCurrency.YER || !personal || !repo.durable || !compatible(repo.entries.map { it.id }) ||
             (repo.profile.phone.isNotBlank() && !matches(repo.profile.phone,phone))) return false
-        if (invoice) return repo.addDebt(id,peerName,peerPhone,owed,amount,"",note,0,false)
+        if (invoice) return repo.addDebt(id,peerName,peerPhone,owed,amount*repo.unitScale,"",note,0,false)
         if (debts(repo).none { it.id==debt } || repo.wallets.none { it.id==wallet }) return false
-        return repo.settleDebt(id,debt,amount,wallet,note)
+        return repo.settleDebt(id,debt,amount*repo.unitScale,wallet,note)
     }
 }

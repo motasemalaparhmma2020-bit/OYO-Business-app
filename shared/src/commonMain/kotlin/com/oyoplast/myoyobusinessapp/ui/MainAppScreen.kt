@@ -144,8 +144,9 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         runCatching { books?.names()?.firstOrNull { it.startsWith("$additional:") }?.substringAfter(':') }
             .getOrNull() ?: "المحل"
     }
+    var previousBook by remember { mutableStateOf<String?>(null) }
     val ready = when(appMode) {
-        AppMode.PERSONAL -> person!=null
+        AppMode.PERSONAL -> person!=null && !person.needsSetup
         AppMode.BUSINESS -> repository!=null
         else -> false
     }
@@ -169,6 +170,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                 when (appMode) {
                     AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
                         books.takeIf { binding=="none" }) { id ->
+                        previousBook=active?.takeUnless { it=="personal" }
                         active=id
                         selectedTab=0
                         showBackup=false
@@ -178,6 +180,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         if(person==null) AccountFailure("أويو للأفراد",{
                             if(retryWeb!=null) retryWeb() else retryPerson++
                         },{appMode=AppMode.NONE})
+                        else if (person.needsSetup) PersonalSetupScreen(person) {
+                            active=previousBook
+                            appMode=AppMode.NONE
+                        }
                         else PersonalFinanceScreen(person,services=if(primary==null) null else {
                             { OyoTools(primary,person,personalLink,true) }
                         }) { appMode=AppMode.NONE }

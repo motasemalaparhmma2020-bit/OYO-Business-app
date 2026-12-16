@@ -25,13 +25,13 @@ object LocalInsights {
         return when {
             q.isEmpty() -> "اسأل عن الدخل والمصروفات والادخار أو ابحث باسم الدائن"
             intent=="goal" || "ادخار" in q || "هدف" in q -> repo.goals.joinToString("\n") {
-                it.name + " • " + repo.walletBalance(it.walletId) + " من " + it.target + " ر.ي"
+                it.name + " • " + repo.money(repo.walletBalance(it.walletId)) + " من " + repo.money(it.target)
             }.ifEmpty { "لم تسجل أهدافًا بعد" }
             intent=="income" || "دخل" in q || "مصروف" in q || "ميزاني" in q ->
-                "شهر $month • الدخل $income ر.ي • المصروف $expense ر.ي • الصافي ${income-expense} ر.ي"
-            intent=="wallet" || "رصيد" in q -> "إجمالي المحافظ بما فيها الادخار ${repo.totals.cash} ر.ي"
+                "شهر $month • الدخل ${repo.money(income)} • المصروف ${repo.money(expense)} • الصافي ${repo.money(income-expense)}"
+            intent=="wallet" || "رصيد" in q -> "إجمالي المحافظ بما فيها الادخار ${repo.money(repo.totals.cash)}"
             else -> repo.debts.filter { intent=="debt" || "ديون" in q || q in normalize(it.name) || q in it.phone }
-                .take(20).joinToString("\n") { it.name + (if (it.owed) " • عليّ " else " • لي ") + repo.debtBalance(it.id) + " ر.ي" }
+                .take(20).joinToString("\n") { it.name + (if (it.owed) " • عليّ " else " • لي ") + repo.money(repo.debtBalance(it.id)) }
                 .ifEmpty { "لم أجد دينًا مطابقًا" }
         }
     }
