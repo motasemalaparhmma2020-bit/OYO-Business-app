@@ -18,6 +18,8 @@ internal fun CurrencyCashMovement.businessJournal():JournalEntry {
         CurrencyCashKind.OPENING,CurrencyCashKind.CAPITAL,CurrencyCashKind.WITHDRAWAL->AccountingEngine.ACC_CAPITAL
         CurrencyCashKind.INCOME->AccountingEngine.ACC_OTHER_INCOME
         CurrencyCashKind.EXPENSE->AccountingEngine.ACC_EXPENSES
+        CurrencyCashKind.RECEIPT->AccountingEngine.ACC_CUSTOMERS
+        CurrencyCashKind.PAYMENT->AccountingEngine.ACC_SUPPLIERS
     }
     val lines=mutableListOf<JournalLine>()
     fun debit(id:String,n:Long){if(n>0)lines.add(JournalLine(id,accountNames.getValue(id),n,0))}
@@ -32,9 +34,16 @@ internal fun CurrencyCashMovement.businessJournal():JournalEntry {
     return JournalEntry("FXCASH-"+id,at,kind.title+" "+code+" — "+note,lines)
 }
 internal fun validateCurrencyJournal(state:BusinessSnapshot) {
+    val parties=state.contacts.associateBy{it.id}
+    state.currencyCash.movements.forEach { m -> m.settlement?.let { v ->
+        require(v.baseAmount==m.yerValue)
+        val party=parties.getValue(v.partyId)
+        require(party.type==if(m.kind==CurrencyCashKind.RECEIPT)com.oyoplast.myoyobusinessapp.model.Contact.ContactType.CUSTOMER else com.oyoplast.myoyobusinessapp.model.Contact.ContactType.SUPPLIER)
+    } }
     val expected=state.currencyCash.movements.map{it.businessJournal()}
     val actual=state.journal.filter{e->e.id.startsWith("FXCASH-") || e.lines.any{it.accountId in cashAccounts}}
     require(actual==expected) {"Foreign cash journal mismatch"}
     require(state.journal.filterNot{it.id.startsWith("FXCASH-")||it.id.startsWith("CLOSE-")}
         .none{e->e.lines.any{it.accountId in differenceAccounts}}) {"Unexpected currency difference journal"}
 }
+

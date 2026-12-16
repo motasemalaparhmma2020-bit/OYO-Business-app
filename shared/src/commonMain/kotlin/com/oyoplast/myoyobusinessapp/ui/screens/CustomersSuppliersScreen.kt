@@ -32,8 +32,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
     var type by remember { mutableStateOf(Contact.ContactType.CUSTOMER) }
     var initialBalanceRials by remember { mutableStateOf("0") }
 
-    var voucherAmountRials by remember { mutableStateOf("") }
-    var voucherNotes by remember { mutableStateOf("") }
+    var historyParty by remember { mutableStateOf<Contact?>(null) }
 
     Column(
         modifier = Modifier
@@ -98,13 +97,14 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Button(
-                                    onClick = { error=null;voucherAmountRials="";voucherNotes="";showVoucherDialog = contact },
+                                    onClick = { error=null;showVoucherDialog = contact },
                                     colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
                                     modifier = Modifier.heightIn(min=44.dp),
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(if (contact.type == Contact.ContactType.CUSTOMER) "سند قبض (تحصيل)" else "سند صرف (سداد)", fontSize = 11.sp, color = Color.White)
                                 }
+                                TextButton({historyParty=contact}){Text("السندات",fontSize=11.sp)}
                             }
                         }
                     }
@@ -164,53 +164,22 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
     }
 
     showVoucherDialog?.let { contact ->
-        var funds by remember(contact.id) { mutableStateOf(FundsAccount.CASH) }
-        AlertDialog(
-            onDismissRequest = { showVoucherDialog = null },
-            title = { Text(if (contact.type == Contact.ContactType.CUSTOMER) "سند قبض من العميل: ${contact.name}" else "سند صرف للمورد: ${contact.name}") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("حساب القبض أو الصرف")
-                    FundsAccount.entries.forEach { option ->
-                        FilterChip(funds == option, { funds = option }, label = { Text(option.title) })
-                    }
-                    Text("الرصيد: " + repository.fundsBalance(funds).rials())
-                    OutlinedTextField(value = voucherAmountRials, onValueChange = { voucherAmountRials = it }, label = { Text("المبلغ (ريال)") }, modifier = Modifier.fillMaxWidth())
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    OutlinedTextField(value = voucherNotes, onValueChange = { voucherNotes = it }, label = { Text("ملاحظات / البيان") }, modifier = Modifier.fillMaxWidth())
+        BusinessVoucherEditor(repository,contact){showVoucherDialog=null}
+    }
+    historyParty?.let { contact ->
+        AlertDialog(onDismissRequest={historyParty=null},title={Text("سندات "+contact.name)},text={
+            Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                val old=repository.vouchers.filter{it.contactId==contact.id}
+                val fx=repository.currencyCash.movements.filter{it.settlement?.partyId==contact.id}
+                if(old.isEmpty()&&fx.isEmpty())Text("لا توجد سندات محفوظة.")
+                old.asReversed().forEach{v->
+                    Text((if(v.type==Voucher.VoucherType.RECEIPT)"سند قبض" else "سند صرف")+" • "+v.amount.rials(),fontWeight=FontWeight.Bold)
+                    Text(v.id+" • "+com.oyoplast.myoyobusinessapp.data.personalDate(v.timestamp),fontSize=12.sp)
+                    if(v.notes.isNotBlank())Text(v.notes)
+                    HorizontalDivider()
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val amountRials = voucherAmountRials.toLongOrNull() ?: 0L
-                    if (amountRials in 1L..(Long.MAX_VALUE / 100)) {
-                        val vType = if (contact.type == Contact.ContactType.CUSTOMER) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT
-                        val success = repository.addVoucher(
-                            Voucher(
-                                id = (10000 + repository.vouchers.size).toString(),
-                                type = vType,
-                                contactId = contact.id,
-                                contactName = contact.name,
-                                amount = amountRials * 100,
-                                timestamp = 0L, // Repository assigns posting time
-                                notes = voucherNotes
-                            ), funds
-                        )
-                        if (!success) { error = "تعذر ترحيل السند: تحقق من الرصيد المستحق ورصيد حساب الدفع."; return@Button }
-                        error = null
-                        showVoucherDialog = null
-                        voucherAmountRials = ""
-                        voucherNotes = ""
-                    } else { error = "أدخل مبلغاً صحيحاً وموجباً." }
-                }) {
-                    Text("ترحيل السند")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showVoucherDialog = null }) {
-                    Text("إلغاء")
-                }
+                fx.asReversed().forEach{CurrencyVoucherLine(repository.currencyCatalog,"YER",it);HorizontalDivider()}
             }
-        )
+        },confirmButton={TextButton({historyParty=null}){Text("إغلاق")}})
     }
 }

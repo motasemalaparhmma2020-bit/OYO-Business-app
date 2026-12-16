@@ -164,11 +164,12 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                                 Text("الاستحقاق الأول: "+d.dueDate.ifBlank{"غير محدد"})
                                 repository.nextInstallment(d.id)?.let { next -> Text("القسط التالي: "+money(next.amount)+" — "+next.dueDate,color=Blue) }
                                 if(d.installment>0)Text("القسط: "+money(d.installment))
-                                if(repository.debtBalance(d.id)>0)Primary(if(d.owed)"سداد" else "تحصيل",{openForm("settle")},Modifier.fillMaxWidth())
+                                if(repository.debtBalance(d.id)>0)Primary(if(d.owed)"سند صرف" else "سند قبض",{openForm("settle")},Modifier.fillMaxWidth())
                             }
                             Panel(Modifier.fillMaxWidth()){
                                 Heading("كشف الحساب")
                                 repository.entries.filter{it.debtId==d.id}.asReversed().forEach{e->MovementRow(e){entry=e;showPage("تفاصيل العملية")};HorizontalDivider()}
+                                repository.currencyCash.movements.filter{it.settlement?.partyId==d.id}.asReversed().forEach{CurrencyVoucherLine(repository.currencyCatalog,repository.currency.name,it);HorizontalDivider()}
                             }
                         }
                         "البيانات الشخصية"->Panel(Modifier.fillMaxWidth()){
@@ -313,7 +314,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                                 }
                                 HorizontalDivider()
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                    if(left>0)Secondary(if(owed)"سداد" else "تحصيل",{debt=d;openForm("settle")},Modifier.weight(1f))
+                                    if(left>0)Secondary(if(owed)"سند صرف" else "سند قبض",{debt=d;openForm("settle")},Modifier.weight(1f))
                                     Secondary("تفاصيل",{debt=d;showPage("تفاصيل الدين")},Modifier.weight(1f))
                                 }
                             }
@@ -343,7 +344,11 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
             OyoNavigation(listOf(0,2,1,3).map { OyoTab(it,tabs[it],tabIcons[it]) },tab,"personal",::go)
         }
     }
-    form?.let{f->PersonalForm(f,repository,owed,debt,month,category,transferSource,transferTarget,{form=null})}
+    form?.let{f->
+        val selected=debt
+        if(f=="settle"&&selected!=null)PersonalVoucherEditor(repository,selected){form=null}
+        else PersonalForm(f,repository,owed,debt,month,category,transferSource,transferTarget,{form=null})
+    }
 }
 
 @Composable private fun MonthPicker(month:String,onChange:(String)->Unit){
@@ -486,3 +491,4 @@ fun MetricCard(label:String,value:String,color:Color,modifier:Modifier=Modifier)
         Column(Modifier.padding(16.dp)){Text(label,fontSize=13.sp,color=Color(0xFF6B7280));Spacer(Modifier.height(6.dp));Text(value,fontSize=18.sp,fontWeight=FontWeight.Bold,color=color)}
     }
 }
+

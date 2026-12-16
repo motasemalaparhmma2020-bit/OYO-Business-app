@@ -272,6 +272,15 @@ class PersonalRepository(private val store: BusinessStore? = null,
         return commit(state.value.copy(debts=debts+PersonalDebt(id,name.trim(),phone.trim(),owed,due,note.trim(),installment),
             entries=entries+newEntry(id,kind,amount,note,walletId,debtId=id)))
     }
+    internal fun settleCurrencyDebt(id:String,debtId:String,code:String,amount:Long,rate:Long,note:String):Boolean {
+        if(!durable || needsSetup)return false
+        val debt=debts.find{it.id==debtId}?:return false
+        val next=currencyCash.settle(currencyCatalog,currency.name,id,code,!debt.owed,amount,rate,debtId,nowMillis(),note,false)?:return false
+        val nativeEquivalent=next.movements.last().settlement!!.baseAmount
+        val divisor=100L/unitScale
+        if(nativeEquivalent%divisor!=0L || nativeEquivalent/divisor>debtBalance(debtId))return false
+        return commit(state.value.copy(currencyCash=next))
+    }
     fun settleDebt(id:String,debtId:String,amount:Long,walletId:String="MAIN",note:String=""):Boolean {
         val debt = debts.find { it.id == debtId } ?: return false
         return commit(state.value.copy(entries=entries+newEntry(id,if(debt.owed) PersonalKind.REPAY else PersonalKind.RECEIVE,
@@ -401,6 +410,14 @@ class PersonalRepository(private val store: BusinessStore? = null,
             }
         }
         require(opened==definitions.keys)
+        for(m in s.currencyCash.movements) m.settlement?.let { v ->
+            val debt=definitions.getValue(v.partyId)
+            require(debt.owed==(m.kind==CurrencyCashKind.PAYMENT))
+            val divisor=if(s.currency==null)100L else 1L
+            require(v.baseAmount%divisor==0L)
+            val left=checkedSubtract(debts.getValue(v.partyId),v.baseAmount/divisor)
+            require(left>=0);debts[v.partyId]=left
+        }
         val owed=s.debts.filter{it.owed}.fold(debts.getValue("LEGACY-OWED")){sum,d->checkedAdd(sum,debts.getValue(d.id))}
         val receivable=s.debts.filterNot{it.owed}.fold(debts.getValue("LEGACY-RECEIVABLE")){sum,d->checkedAdd(sum,debts.getValue(d.id))}
         return PersonalBalances(PersonalTotals(wallets.values.fold(0L,::checkedAdd),income,expense,owed,receivable),wallets,debts)
@@ -464,3 +481,4 @@ class PersonalRepository(private val store: BusinessStore? = null,
         require(offset==payload.length);return decoded
     }
 }
+

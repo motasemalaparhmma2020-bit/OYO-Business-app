@@ -249,6 +249,7 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
                     Text(personalDate(m.at)+" • "+m.id,color=Muted,fontSize=12.sp)
                     Text("سعر الصرف: "+formatFx(m.rate,4)+" ر.ي",color=Muted,fontSize=12.sp)
                     Text("قيمة الحركة: "+formatFx(m.yerValue,2)+" ر.ي",color=Muted,fontSize=12.sp)
+                    m.settlement?.let{Text("تسوية دين",color=Muted,fontSize=12.sp)}
                 }
                 Text((if(m.kind.incoming)"+" else "−")+catalog.nativeMoney(code,m.amount),
                     color=if(m.kind.incoming)Blue else Ink,fontWeight=FontWeight.Bold)
@@ -289,3 +290,4 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
             },modifier=Modifier.testTag("cash-confirm")){Text("حفظ")}},dismissButton={TextButton({kind=null},enabled=!busy){Text("إلغاء")}})
     }
 }
+

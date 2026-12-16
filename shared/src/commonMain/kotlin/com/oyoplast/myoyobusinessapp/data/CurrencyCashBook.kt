@@ -5,16 +5,18 @@ import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 internal val defaultCashCodes = listOf("YER","SAR","USD")
 internal enum class CurrencyCashKind(val title:String,val incoming:Boolean) {
     OPENING("رصيد افتتاحي",true), CAPITAL("إيداع رأس مال",true),
-    INCOME("دخل",true), EXPENSE("مصروف",false), WITHDRAWAL("مسحوبات المالك",false)
+    INCOME("دخل",true), EXPENSE("مصروف",false), WITHDRAWAL("مسحوبات المالك",false),
+    RECEIPT("سند قبض",true), PAYMENT("سند صرف",false)
 }
 
 /** Native minor units and immutable valuation at the recorded exchange rate.
  * The carrying value released on an outgoing transaction uses weighted average.
  */
+internal data class CurrencySettlement(val partyId:String,val baseAmount:Long,val targetRevision:Int,val targetRate:Long)
 internal data class CurrencyCashMovement(
     val id:String,val code:String,val kind:CurrencyCashKind,val amount:Long,
     val revision:Int,val rate:Long,val yerValue:Long,val carrying:Long,
-    val at:Long,val note:String
+    val at:Long,val note:String,val settlement:CurrencySettlement?=null
 )
 internal data class CurrencyCashBalance(val amount:Long=0,val carrying:Long=0,val income:Long=0,val expense:Long=0)
 internal data class CurrencyCashBook(val movements:List<CurrencyCashMovement> = emptyList()) {
@@ -25,16 +27,18 @@ internal data class CurrencyCashBook(val movements:List<CurrencyCashMovement> = 
     }
     fun canOpen(code:String)=movements.none{it.code==code}
     fun append(catalog:CurrencyCatalog,base:String,id:String,code:String,kind:CurrencyCashKind,amount:Long,at:Long,note:String,
-        business:Boolean):CurrencyCashBook?=runCatching {
+        business:Boolean, settlement:CurrencySettlement?=null, voucherRate:Long?=null):CurrencyCashBook?=runCatching {
         require(code in defaultCashCodes && code!=base && id.isNotBlank() && id.length<=80 && movements.none{it.id==id})
         require(amount>0 && at in 0..253402289999999L && note.trim().length<=240)
         require(kind!=CurrencyCashKind.OPENING || canOpen(code))
         require(business || kind !in setOf(CurrencyCashKind.CAPITAL,CurrencyCashKind.WITHDRAWAL))
-        val rate=requireNotNull(catalog.rate(code))
-        val yer=historicValue(amount,code,rate.scaled,catalog)
+        val configured=requireNotNull(catalog.rate(code))
+        val rate=voucherRate?:configured.scaled
+        val revision=if(rate==configured.scaled)configured.revision else 0
+        val yer=historicValue(amount,code,rate,catalog)
         val before=balance(code)
         val carry=if(kind.incoming)yer else released(before,amount)
-        val next=copy(movements=movements+CurrencyCashMovement(id,code,kind,amount,rate.revision,rate.scaled,yer,carry,at,note.trim()))
+        val next=copy(movements=movements+CurrencyCashMovement(id,code,kind,amount,revision,rate,yer,carry,at,note.trim(),settlement))
         next.validate(catalog,base,business)
         next
     }.getOrNull()
@@ -48,14 +52,30 @@ internal data class CurrencyCashBook(val movements:List<CurrencyCashMovement> = 
             require(m.amount>0 && m.at in 0..253402289999999L && m.note.length<=240 && m.carrying>=0)
             require(business || m.kind !in setOf(CurrencyCashKind.CAPITAL,CurrencyCashKind.WITHDRAWAL))
             require(m.kind!=CurrencyCashKind.OPENING || m.code !in state)
-            val rate=requireNotNull(rates[m.code to m.revision])
-            require(rate.scaled==m.rate && m.yerValue==historicValue(m.amount,m.code,m.rate,catalog))
+            val isVoucher=m.kind==CurrencyCashKind.RECEIPT || m.kind==CurrencyCashKind.PAYMENT
+            require(isVoucher==(m.settlement!=null))
+            require(m.rate in 1..10_000_000_000L && (m.code!="YER" || m.rate==FX_RATE_SCALE))
+            if(m.revision==0)require(isVoucher && m.code!="YER")
+            else require(rates[m.code to m.revision]?.scaled==m.rate)
+            require(m.yerValue==historicValue(m.amount,m.code,m.rate,catalog))
+            m.settlement?.let { v ->
+                require(v.partyId.isNotBlank() && v.partyId.length<=120 && v.baseAmount>0)
+                require(rates[base to v.targetRevision]?.scaled==v.targetRate)
+                require(v.baseAmount==settlementValue(catalog,m.code,base,m.amount,m.rate,v.targetRate))
+            }
             val before=state[m.code]?:CurrencyCashBalance()
             require(m.carrying==if(m.kind.incoming)m.yerValue else released(before,m.amount))
             state[m.code]=apply(before,m)
         }
         return state
     }
+    fun settle(catalog:CurrencyCatalog,base:String,id:String,code:String,receipt:Boolean,amount:Long,rate:Long,party:String,at:Long,note:String,business:Boolean):CurrencyCashBook? = runCatching {
+        val target=requireNotNull(catalog.rate(base))
+        val equivalent=settlementValue(catalog,code,base,amount,rate,target.scaled)
+        val v=CurrencySettlement(party,equivalent,target.revision,target.scaled)
+        requireNotNull(append(catalog,base,id,code,if(receipt)CurrencyCashKind.RECEIPT else CurrencyCashKind.PAYMENT,
+            amount,at,note,business,v,rate))
+    }.getOrNull()
     private fun apply(b:CurrencyCashBalance,m:CurrencyCashMovement):CurrencyCashBalance {
         val n=checkedAdd(b.amount,if(m.kind.incoming)m.amount else -m.amount)
         val cost=checkedAdd(b.carrying,if(m.kind.incoming)m.carrying else -m.carrying)
@@ -70,6 +90,12 @@ internal data class CurrencyCashBook(val movements:List<CurrencyCashMovement> = 
         if(b.carrying==0L)return 0
         return roundedRatio(listOf(b.carrying,amount),listOf(b.amount)).coerceAtMost(b.carrying)
     }
+}
+internal fun settlementValue(catalog:CurrencyCatalog,code:String,base:String,amount:Long,rate:Long,targetRate:Long):Long {
+    require(amount>0 && rate in 1..10_000_000_000L && targetRate in 1..10_000_000_000L)
+    val source=catalog.currencies.first{it.code==code}
+    val target=catalog.currencies.first{it.code==base}
+    return roundedRatio(listOf(amount,rate,target.minorPerMajor.toLong()),listOf(targetRate,source.minorPerMajor.toLong())).also{require(it>0)}
 }
 internal fun historicValue(amount:Long,code:String,rate:Long,catalog:CurrencyCatalog):Long {
     val definition=catalog.currencies.first{it.code==code}
@@ -88,9 +114,10 @@ internal fun CurrencyCashBook.links(catalog:CurrencyCatalog,base:String):List<Cu
 internal object CurrencyCashCodec {
     fun encode(book:CurrencyCashBook):String=buildString {
         fun put(x:Any){val s=x.toString();append(s.length).append(':').append(s)}
-        put("CASH-FX-1");put(book.movements.size)
+        val v2=book.movements.any{it.settlement!=null};put(if(v2)"CASH-FX-2" else "CASH-FX-1");put(book.movements.size)
         book.movements.forEach{m->
             put(m.id);put(m.code);put(m.kind.name);put(m.amount);put(m.revision);put(m.rate);put(m.yerValue);put(m.carrying);put(m.at);put(m.note)
+            if(v2){put(m.settlement!=null);m.settlement?.let{put(it.partyId);put(it.baseAmount);put(it.targetRevision);put(it.targetRate)}}
         }
     }
     fun decode(data:String):CurrencyCashBook {
@@ -100,10 +127,12 @@ internal object CurrencyCashCodec {
             val size=data.substring(offset,colon).toInt();require(size in 0..data.length-colon-1)
             offset=colon+1;return data.substring(offset,offset+size).also{offset+=size}
         }
-        require(get()=="CASH-FX-1")
+        val version=get();require(version in listOf("CASH-FX-1","CASH-FX-2"))
         val count=get().toInt();require(count in 0..100000 && count<=data.length-offset)
-        val moves=List(count){CurrencyCashMovement(get(),get(),CurrencyCashKind.valueOf(get()),get().toLong(),
-            get().toInt(),get().toLong(),get().toLong(),get().toLong(),get().toLong(),get())}
+        val moves=List(count){val m=CurrencyCashMovement(get(),get(),CurrencyCashKind.valueOf(get()),get().toLong(),
+            get().toInt(),get().toLong(),get().toLong(),get().toLong(),get().toLong(),get())
+            if(version=="CASH-FX-2" && get().toBooleanStrict())m.copy(settlement=CurrencySettlement(get(),get().toLong(),get().toInt(),get().toLong())) else m}
         require(offset==data.length);return CurrencyCashBook(moves)
     }
 }
+

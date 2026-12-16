@@ -69,6 +69,20 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             true
         }
     }
+    /** Local foreign-currency debt settlement. No remote payment or double posting. */
+    internal fun postCurrencyVoucher(id:String,partyId:String,receipt:Boolean,code:String,amount:Long,rate:Long,note:String):Boolean {
+        if(!hasDurableStore || code=="YER")return false
+        return transact(if(receipt)BusinessAction.RECEIPT else BusinessAction.PAYMENT) {
+            val party=contacts.find{it.id==partyId && it.type==if(receipt)Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER}?:return@transact false
+            val next=cashFx.settle(fx,"YER",id,code,receipt,amount,rate,partyId,nowMillis(),note,true)?:return@transact false
+            val move=next.movements.last()
+            val applied=move.settlement!!.baseAmount
+            if(applied>party.balance || !ledger.postEntry(move.businessJournal()))return@transact false
+            contactRows[contacts.indexOf(party)]=party.copy(balance=party.balance-applied)
+            cashFx=next
+            true
+        }
+    }
     internal fun addCurrency(definition:CurrencyDefinition):Boolean {
         if(!hasDurableStore || demoRole!=DemoRole.OWNER)return false
         return transact(BusinessAction.BACKUP) {
@@ -575,7 +589,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (originalDebt > 0L) {
             if (contact == null) return false
             val laterIds = journal.drop(originalEntryIndex + 1).map { it.id }.toSet()
-            if (vouchers.any { it.contactId == contact.id && "JE-VCH-" + it.id in laterIds }) return false
+            if (vouchers.any { it.contactId == contact.id && "JE-VCH-" + it.id in laterIds } ||
+                cashFx.movements.any { it.settlement?.partyId == contact.id && "FXCASH-" + it.id in laterIds }) return false
         }
         val changed = mutableMapOf<Int, Product>()
         val returnedItems = mutableListOf<InvoiceItem>()
@@ -892,3 +907,4 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 }
+
