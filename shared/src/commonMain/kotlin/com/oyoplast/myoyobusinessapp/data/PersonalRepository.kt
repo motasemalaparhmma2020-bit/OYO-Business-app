@@ -23,7 +23,29 @@ data class PersonalDebt(val id: String, val name: String, val phone: String, val
     val dueDate: String, val description: String, val installment: Long = 0)
 data class PersonalBudget(val month: String, val category: String, val limit: Long)
 data class PersonalGoal(val id: String, val name: String, val target: Long, val walletId: String)
-data class PersonalProfile(val name: String = "", val phone: String = "", val notifications: Boolean = true)
+enum class PersonalOccupation(val title: String) {
+    STUDENT("طالب"), WORKER("عامل"), EMPLOYEE("موظف"), SELF_EMPLOYED("عمل حر"), MERCHANT("تاجر"), OTHER("أخرى")
+}
+internal fun localYemenPhone(value: String): String? {
+    val normalized = value.trim().map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
+        .filterNot { it == ' ' || it == '-' }
+    val local = when {
+        normalized.startsWith("+967") -> normalized.drop(4)
+        normalized.startsWith("00967") -> normalized.drop(5)
+        normalized.length == 12 && normalized.startsWith("967") -> normalized.drop(3)
+        else -> normalized
+    }
+    return local.takeIf { it.length <= 9 && it.all { c -> c in '0'..'9' } }
+}
+data class PersonalIdentity(val first: String, val second: String, val third: String, val family: String,
+    val occupation: PersonalOccupation) {
+    val name get() = listOf(first, second, third, family).joinToString(" ")
+    internal fun valid() = listOf(first, second, third, family).all {
+        it.isNotBlank() && it == it.trim() && it.length <= 29 && it.any(Char::isLetter)
+    }
+}
+data class PersonalProfile(val name: String = "", val phone: String = "", val notifications: Boolean = true,
+    val identity: PersonalIdentity? = null)
 data class PersonalInstallment(val dueDate: String, val amount: Long)
 interface PersonalAsyncStore {
     suspend fun compareAndSet(expected: String?, next: String): Boolean
@@ -95,6 +117,17 @@ class PersonalRepository(private val store: BusinessStore? = null,
         return commit(PersonalState(profile = PersonalProfile(name.trim()), currency = code, opening = opening))
     }
 
+    internal fun setup(identity: PersonalIdentity, localPhone: String, code: PersonalCurrency, opening: Long): Boolean {
+        val phone = localYemenPhone(localPhone)?.takeIf { it.length == 9 } ?: return false
+        if (!needsSetup || !durable || !identity.valid() || opening !in 0..99_999_999_999_999L) return false
+        return commit(PersonalState(profile = PersonalProfile(identity.name, "+967" + phone, identity = identity),
+            currency = code, opening = opening))
+    }
+    internal fun saveIdentity(identity: PersonalIdentity, localPhone: String): Boolean {
+        val phone = localYemenPhone(localPhone)?.takeIf { it.length == 9 } ?: return false
+        if (!identity.valid()) return false
+        return commit(state.value.copy(profile = PersonalProfile(identity.name, "+967" + phone, profile.notifications, identity)))
+    }
     // Replay once per immutable snapshot, not once for every visible wallet or debt.
     private val balances = derivedStateOf { calculate(state.value) }
     private val debtOpenings = derivedStateOf {
@@ -252,7 +285,8 @@ class PersonalRepository(private val store: BusinessStore? = null,
             wallets=wallets+PersonalWallet(wallet,"ادخار: "+name.trim())))
     }
     fun saveProfile(name:String,phone:String,notifications:Boolean):Boolean =
-        commit(state.value.copy(profile=PersonalProfile(name.trim(),phone.trim(),notifications)))
+        if (profile.identity != null && (name.trim() != profile.name || phone.trim() != profile.phone)) false
+        else commit(state.value.copy(profile=profile.copy(name=name.trim(),phone=phone.trim(),notifications=notifications)))
     fun exportBackup():String = encode(state.value)
     internal val emptyForSync get() = state.value == PersonalState()
     // Merge independent new entries only. Preserve conflicts over IDs, settings or balances.
@@ -299,6 +333,9 @@ class PersonalRepository(private val store: BusinessStore? = null,
             s.goals.all{validId(it.id)&&it.name.isNotBlank()&&it.name.length<=100&&it.target>0&&
                 it.walletId=="GOAL-"+it.id&&s.wallets.any{w->w.id==it.walletId}})
         require(s.profile.name.length<=120&&s.profile.phone.length<=40)
+        s.profile.identity?.let {
+            require(it.valid() && s.profile.name == it.name && Regex("[+]967[0-9]{9}").matches(s.profile.phone))
+        }
         val wallets=s.wallets.associate{it.id to 0L}.toMutableMap()
         require(s.opening in 0..99_999_999_999_999L)
         wallets["MAIN"] = s.opening
@@ -348,14 +385,18 @@ class PersonalRepository(private val store: BusinessStore? = null,
 
     private fun encode(s:PersonalState):String=buildString{
         fun f(value:Any){val v=value.toString();append(v.length).append(':').append(v)}
-        f(if (s.currency == null) "OYO-PERSONAL-2" else "OYO-PERSONAL-3");f(s.entries.size)
+        f(if (s.profile.identity != null) "OYO-PERSONAL-4" else if (s.currency == null) "OYO-PERSONAL-2" else "OYO-PERSONAL-3");f(s.entries.size)
         s.entries.forEach{e->f(e.id);f(e.kind.name);f(e.amount);f(e.note);f(e.timestamp);f(e.walletId);f(e.category);f(e.debtId);f(e.toWalletId)}
         f(s.wallets.size);s.wallets.forEach{f(it.id);f(it.name)}
         f(s.debts.size);s.debts.forEach{f(it.id);f(it.name);f(it.phone);f(it.owed);f(it.dueDate);f(it.description);f(it.installment)}
         f(s.budgets.size);s.budgets.forEach{f(it.month);f(it.category);f(it.limit)}
         f(s.goals.size);s.goals.forEach{f(it.id);f(it.name);f(it.target);f(it.walletId)}
         f(s.profile.name);f(s.profile.phone);f(s.profile.notifications)
-        if (s.currency != null) { f(s.currency.name); f(s.opening) }
+        if (s.profile.identity != null) {
+            f(s.currency?.name.orEmpty()); f(s.opening)
+            val i=s.profile.identity
+            f(i.first); f(i.second); f(i.third); f(i.family); f(i.occupation.name)
+        } else if (s.currency != null) { f(s.currency.name); f(s.opening) }
     }
     private fun decode(payload:String):PersonalState{
         var offset=0
@@ -365,7 +406,7 @@ class PersonalRepository(private val store: BusinessStore? = null,
             offset=colon+1;return payload.substring(offset,offset+len).also{offset+=len}
         }
         fun count(max:Int):Int=f().toInt().also{require(it in 0..max&&it<=payload.length-offset)}
-        val version=f();require(version=="OYO-PERSONAL-1"||version=="OYO-PERSONAL-2"||version=="OYO-PERSONAL-3")
+        val version=f();require(version=="OYO-PERSONAL-1"||version=="OYO-PERSONAL-2"||version=="OYO-PERSONAL-3"||version=="OYO-PERSONAL-4")
         val entries=List(count(100000)){
             val e=PersonalEntry(f(),PersonalKind.valueOf(f()),f().toLong(),f(),f().toLong())
             if(version=="OYO-PERSONAL-1")e else e.copy(walletId=f(),category=f(),debtId=f(),toWalletId=f())
@@ -378,7 +419,13 @@ class PersonalRepository(private val store: BusinessStore? = null,
             PersonalState(entries,wallets,debts,budgets,goals,PersonalProfile(f(),f(),f().toBooleanStrict()))
         }
         val decoded = if (version == "OYO-PERSONAL-3")
-            s.copy(currency = PersonalCurrency.valueOf(f()), opening = f().toLong()) else s
+            s.copy(currency = PersonalCurrency.valueOf(f()), opening = f().toLong())
+        else if (version == "OYO-PERSONAL-4") {
+            val currency = f().takeIf { it.isNotEmpty() }?.let { PersonalCurrency.valueOf(it) }
+            val opening = f().toLong()
+            val identity = PersonalIdentity(f(), f(), f(), f(), PersonalOccupation.valueOf(f()))
+            s.copy(currency=currency, opening=opening, profile=s.profile.copy(identity=identity))
+        } else s
         require(offset==payload.length);return decoded
     }
 }

@@ -346,6 +346,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     var amount by remember(kind){mutableStateOf(if(kind=="budget")repo.budgets.find{it.month==month&&it.category==initialCategory}?.limit?.let { repo.displayAmount(it,false) }.orEmpty() else "")}
     var name by remember(kind){mutableStateOf(if(kind=="profile")repo.profile.name else if(kind=="budget")initialCategory else "")}
     var phone by remember(kind){mutableStateOf(if(kind=="profile")repo.profile.phone else "")}
+    val identityDraft=remember(kind){PersonalProfileDraft(repo.profile)}
     var note by remember(kind){mutableStateOf("")}
     var due by remember(kind){mutableStateOf("")}
     var installment by remember(kind){mutableStateOf("")}
@@ -362,7 +363,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     val a=repo.parseAmount(amount)
     val scope=rememberCoroutineScope()
     fun save(targetRepo:PersonalRepository):Boolean=with(targetRepo){ when(kind){
-        "profile"->targetRepo.saveProfile(name,phone,targetRepo.profile.notifications)
+        "profile"->if(identityDraft.valid)targetRepo.saveIdentity(identityDraft.identity(),identityDraft.phone) else false
         "wallet"->targetRepo.addWallet(id,name)
         "goal"->a?.let{targetRepo.addGoal(id,name,it)}?:false
         "budget"->a?.let{value->
@@ -378,8 +379,12 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     } }
     AlertDialog(onDismissRequest={if(!repo.saving)onClose()},title={Text(title)},text={
         Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            if(kind in listOf("debt","advance","profile","wallet","goal","budget"))OutlinedTextField(name,{name=it.take(120);error=false},label={Text(if(kind=="budget")"اسم البند / التصنيف" else "الاسم")},singleLine=true,modifier=Modifier.fillMaxWidth(),readOnly=editingBudget,enabled=!repo.saving)
-            if(kind in listOf("profile","debt","advance"))OutlinedTextField(phone,{phone=it.take(40)},label={Text("رقم الهاتف")},singleLine=true)
+            if(kind=="profile") {
+                if(repo.profile.identity==null && repo.profile.name.isNotBlank()) Text("الاسم الحالي: "+repo.profile.name,color=Muted)
+                PersonalDetailsFields(identityDraft,!repo.saving,error)
+            }
+            if(kind in listOf("debt","advance","wallet","goal","budget"))OutlinedTextField(name,{name=it.take(120);error=false},label={Text(if(kind=="budget")"اسم البند / التصنيف" else "الاسم")},singleLine=true,modifier=Modifier.fillMaxWidth(),readOnly=editingBudget,enabled=!repo.saving)
+            if(kind in listOf("debt","advance"))OutlinedTextField(phone,{phone=it.take(40)},label={Text("رقم الهاتف")},singleLine=true)
             if(kind !in listOf("profile","wallet"))OutlinedTextField(amount,{amount=it.take(19);error=false},label={Text("المبلغ ("+repo.currency.symbol+")")},singleLine=true)
             if(kind=="expense"){
                 Text("التصنيف")
