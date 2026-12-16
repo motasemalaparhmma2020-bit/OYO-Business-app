@@ -1,10 +1,12 @@
 import {Buffer} from 'node:buffer'
-import {randomBytes,randomInt,createHash,randomUUID} from 'node:crypto'
+import {randomBytes,createHash,randomUUID} from 'node:crypto'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 export function check(ok,message='بيانات غير صالحة',status=400){
   if(!ok) throw Object.assign(new Error(message),{status})
 }
-const phone=x=>typeof x==='string' && /^\+[1-9]\d{7,14}$/.test(x)
+// Prototype identity: Yemen country code plus exactly nine digits. Phone ownership
+// is intentionally not verified until the product concept is validated.
+const phone=x=>typeof x==='string' && /^\+967\d{9}$/.test(x)
 const clean=(s,max)=>typeof s==='string'&&s.trim()&&s.length<=max&&!/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/.test(s)
 const money=x=>Number.isSafeInteger(x)&&x>0&&x<=1e12
 export function image(data){
@@ -13,7 +15,7 @@ export function image(data){
   check(b.length>10&&b.readUInt16BE()===65496)
   return b
 }
-export function handler({db,origin,deliver,scan,asset,edge=false,wake,listen,driveClient=''}){
+export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient=''}){
   const dev=/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
   check(dev||new URL(origin).protocol==='https:')
 
@@ -92,7 +94,7 @@ export function handler({db,origin,deliver,scan,asset,edge=false,wake,listen,dri
     check(typeof previous==='string')
     const beneficiary=method==='jaib'?q('SELECT phone FROM users WHERE id=?').get(kind==='pay'?peer:u.id).phone:null
     if(beneficiary){
-      check(b.beneficiary===beneficiary,'رقم المستفيد لا يطابق الحساب الموثق')
+      check(b.beneficiary===beneficiary,'رقم المستفيد لا يطابق الحساب المسجل')
       if(b.reading){
         const r=b.reading
         check((!r.amount||r.amount===amount)&&(!r.reference||r.reference===reference)&&
@@ -304,23 +306,11 @@ export function handler({db,origin,deliver,scan,asset,edge=false,wake,listen,dri
       try{b=JSON.parse(Buffer.concat(chunks).toString())}catch{check(false)}
       check(b&&typeof b.op==='string')
       const ok=v=>res.end(JSON.stringify(v))
-      if(b.op==='start'||b.op==='verify'){
-        check(phone(b.phone),'أدخل الرقم بمفتاح الدولة')
+      if(b.op==='login'){
+        check(phone(b.phone),'أدخل رقمًا يمنيًا من ٩ أرقام')
         const n=b.phone,now=Date.now()
-        limit('auth',100,60000)
-        if(b.op==='start'){
-          limit('daily-total',100,86400000)
-          if(edge)limit('sender:'+req.headers['cf-connecting-ip'],10,3600000)
-          limit('send'+n,1,60000);limit('day'+n,6,86400000)
-          q('DELETE FROM otp WHERE untilms<=?').run(now)
-          const code=String(randomInt(100000,1000000))
-          await deliver(n,code)
-          q('INSERT OR REPLACE INTO otp VALUES(?,?,?,0)').run(hash(n),hash(n+':'+code),Date.now()+300000)
-          return ok({sent:true})
-        }
-        const x=q('UPDATE otp SET tries=tries+1 WHERE k=? RETURNING *').get(hash(n))
-        check(x&&x.untilms>now&&x.tries<=5&&typeof b.code==='string'&&x.digest===hash(n+':'+b.code),'رمز غير صحيح أو منتهي',401)
-        q('DELETE FROM otp WHERE k=?').run(hash(n))
+        limit('login',120,60000)
+        if(edge)limit('login-ip:'+req.headers['cf-connecting-ip'],40,60000)
         let user=q('SELECT id FROM users WHERE phone=?').get(n)
         if(!user){
           check(clean(b.name,70)&&['personal','shop','supplier'].includes(b.kind))
@@ -329,8 +319,8 @@ export function handler({db,origin,deliver,scan,asset,edge=false,wake,listen,dri
         }
         const key=randomBytes(32).toString('hex')
         q('DELETE FROM sessions WHERE expires<=? OR token=?').run(now,token)
-        q('INSERT INTO sessions VALUES(?,?,?)').run(hash(key),user.id,now+43200000)
-        res.setHeader('Set-Cookie',cookie+'='+key+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=43200'+(dev?'':'; Secure'))
+        q('INSERT INTO sessions VALUES(?,?,?)').run(hash(key),user.id,now+2592000000)
+        res.setHeader('Set-Cookie',cookie+'='+key+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000'+(dev?'':'; Secure'))
         return ok({id:user.id})
       }
       check(u&&who(token),'سجّل الدخول',401)
@@ -379,7 +369,7 @@ export function handler({db,origin,deliver,scan,asset,edge=false,wake,listen,dri
         check(phone(b.phone)&&['cashier','purchaser','observer','remove'].includes(b.role))
         limit('assign'+u.id,20,60000)
         const staff=q('SELECT id FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
-        check(staff,'اختر حساب موظف موثقًا')
+        check(staff,'اختر حساب موظف مسجلًا')
         tx(()=>{
           q('DELETE FROM passes WHERE owner=? AND actor=?').run(u.id,staff.id)
           if(b.role==='remove')q('DELETE FROM members WHERE owner=? AND staff=?').run(u.id,staff.id)

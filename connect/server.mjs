@@ -1,4 +1,3 @@
-import {deliverCode} from './sms.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {createServer} from 'node:http'
 import {spawn} from 'node:child_process'
@@ -26,14 +25,14 @@ async function scan(data,crop=false){
   finally{busy=false}
 }
 
-export function service({path,origin,deliver}){
+export function service({path,origin}){
   const db=new DatabaseSync(path)
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;')
   db.atomic=fn=>{
     db.exec('BEGIN IMMEDIATE')
     try{const a=fn();db.exec('COMMIT');return a}catch(e){db.exec('ROLLBACK');throw e}
   }
-  const server=createServer(handler({db,origin,deliver,scan,asset:name=>readFileSync(new URL(name,import.meta.url))}))
+  const server=createServer(handler({db,origin,scan,asset:name=>readFileSync(new URL(name,import.meta.url))}))
   server.on('close',()=>db.close())
   return server
 }
@@ -42,5 +41,5 @@ if(import.meta.main){
   process.umask(0o077)
   const {OYO_DB:path,OYO_ORIGIN:origin,PORT}=process.env
   if(!path||new URL(origin).protocol!=='https:')throw Error('Configure HTTPS and private DB')
-  service({path,origin,deliver:(phone,code)=>deliverCode(process.env,phone,code)}).listen(Number(PORT||8787),'127.0.0.1')
+  service({path,origin}).listen(Number(PORT||8787),'127.0.0.1')
 }

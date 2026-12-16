@@ -8,7 +8,7 @@ internal class LedgerSync(
     private val network: suspend (String) -> String,
     private val seal: suspend (String,String) -> String?,
     private val open: suspend (String,String) -> String?,
-    private val automatic: Boolean = false,
+    private val automatic: Boolean = true,
     private val owner: String? = null
 ) {
     init {

@@ -2,10 +2,8 @@ import {DurableObject} from 'cloudflare:workers'
 import {Buffer} from 'node:buffer'
 import {handler,check} from './core.mjs'
 
-import {deliverCode} from './sms.mjs'
-
 // One strongly consistent coordinator for mirrored financial transactions.
-// Session, OTP and voucher state persist across object eviction.
+// Session and financial document state persist across object eviction.
 export class OyoLedger extends DurableObject {
   constructor(ctx,env){
     super(ctx,env)
@@ -26,7 +24,7 @@ export class OyoLedger extends DurableObject {
     const url=new URL(request.url)
     if(!this.handle||this.origin!==url.origin){
       this.origin=url.origin
-      this.handle=handler({db:this.db,origin:this.origin,deliver:(phone,code)=>deliverCode(this.env,phone,code),
+      this.handle=handler({db:this.db,origin:this.origin,
         edge:true,driveClient:this.env.GOOGLE_CLIENT_ID||'',
         listen:(uid,token)=>{
           const pair=new WebSocketPair()

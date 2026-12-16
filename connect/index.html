@@ -55,6 +55,7 @@ button:active{filter:brightness(.95)}
 #screen-nav svg{color:inherit;width:22px;height:22px}
 #screen-nav [aria-pressed=true]{background:#eaf2ff;color:#1167d7;font-weight:bold}
 @media(max-width:355px){#metrics button{padding:7px;gap:5px;font-size:13px}.actions button,#screen-nav button{font-size:12px}.brand{gap:6px}.brand>div{padding-inline-start:6px}.logo{width:45px}}
+@media print{body.printing *{visibility:hidden!important}body.printing .print-target,body.printing .print-target *{visibility:visible!important}body.printing .print-target{position:absolute;inset:0 auto auto 0;width:100%;box-shadow:none;border:0}body.printing .print-target button{display:none!important}}
 </style>
 <header class="brand">
 <svg class="logo" viewBox="0 0 78 50" aria-label="أويو" fill="none" stroke="currentColor" stroke-linecap="round">
@@ -66,12 +67,11 @@ button:active{filter:brightness(.95)}
 <div id="msg" role="status"></div>
 <section id="auth" hidden>
 <h2>الدخول برقم الهاتف</h2>
-<label>الهاتف مع مفتاح الدولة<input id="phone" dir="ltr" type="tel" placeholder="+967…"></label>
-<button id="start">إرسال رمز التحقق</button>
+<label>🇾🇪 +967 &nbsp; رقم الهاتف من ٩ أرقام<input id="phone" dir="ltr" type="tel" inputmode="numeric" maxlength="9" placeholder="7XXXXXXXX"></label>
 <label>الاسم عند التسجيل<input id="name" maxlength="70"></label>
 <select id="kind" aria-label="نوع الحساب"><option value="personal">فرد</option><option value="shop">نشاط تجاري</option><option value="supplier">مورد</option></select>
-<label>رمز التحقق<input id="code" inputmode="numeric" autocomplete="one-time-code"></label>
-<button class="primary" id="verify">دخول أو إنشاء حساب</button></section>
+<small>نسخة تجريبية: الرقم غير موثّق برسالة. استخدم رقمك الحقيقي.</small>
+<button class="primary" id="login">دخول أو إنشاء حساب</button></section>
 <main hidden id="home">
 <header><b id="identity"></b><button id="logout">خروج</button></header>
 
@@ -116,8 +116,8 @@ button:active{filter:brightness(.95)}
 <small>اقتراحات قد تخطئ. راجع كشف الحساب. لا ينفذ المساعد عمليات مالية.</small></details>
 </div>
 <div id="screen-lookup" data-screen="lookup" hidden>
-<section><h3>البحث برقم هاتف موثق</h3><small>يظهر الاسم ونوع الحساب فقط قبل إرسال عملية. لا يُعرض رصيد الطرف الآخر.</small>
-<label>هاتف الطرف الآخر<input id="target" dir="ltr" type="tel" placeholder="+967…"></label><button class="primary wide" id="lookup">بحث بالرقم</button>
+<section><h3>البحث برقم الهاتف المسجل</h3><small>يظهر الاسم ونوع الحساب فقط قبل إرسال عملية. لا يُعرض رصيد الطرف الآخر.</small>
+<label>🇾🇪 +967 &nbsp; رقم الطرف من ٩ أرقام<input id="target" dir="ltr" type="tel" inputmode="numeric" maxlength="9" placeholder="7XXXXXXXX"></label><button class="primary wide" id="lookup">بحث بالرقم</button>
 <div id="peer" role="status"></div>
 <button id="choose-peer" hidden class="primary wide">إنشاء سند أو فاتورة لهذا الطرف</button></section>
 <details id="compose"><summary>＋ إرسال سند أو فاتورة</summary>

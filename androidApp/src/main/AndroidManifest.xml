@@ -16,6 +16,9 @@
         <receiver android:name="com.oyoplast.myoyobusinessapp.data.PersonalReminderReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
+        <receiver android:name=".ConnectNotificationReceiver" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
+        </receiver>
         <activity android:name=".ConnectActivity" android:exported="false" />
         <activity
             android:exported="true"

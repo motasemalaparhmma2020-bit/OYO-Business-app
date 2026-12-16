@@ -5,7 +5,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.print.PrintManager
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -26,6 +29,30 @@ class ConnectActivity : Activity() {
             (if (uri.port == -1) 443 else uri.port) == (if (origin.port == -1) 443 else origin.port) &&
             uri.userInfo == null && (uri.path == "/connect/" || uri.path?.startsWith("/connect/") == true)
 
+    private inner class OyoBridge {
+        private fun safe(text: String) = text.take(12000)
+        @JavascriptInterface fun share(text: String, title: String) = runOnUiThread {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, safe(title)); putExtra(Intent.EXTRA_TEXT, safe(text))
+            }
+            startActivity(Intent.createChooser(intent, "مشاركة مستند أويو"))
+        }
+        @JavascriptInterface fun whatsapp(text: String, title: String) = runOnUiThread {
+            val uri = Uri.parse("https://wa.me/?text=" + Uri.encode(safe(text)))
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                .onFailure { Toast.makeText(this@ConnectActivity, "تعذر فتح واتساب", Toast.LENGTH_LONG).show() }
+        }
+        @JavascriptInterface fun sms(text: String, title: String) = runOnUiThread {
+            val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).putExtra("sms_body", safe(text))
+            runCatching { startActivity(intent) }
+                .onFailure { Toast.makeText(this@ConnectActivity, "لا يوجد تطبيق رسائل متاح", Toast.LENGTH_LONG).show() }
+        }
+        @JavascriptInterface fun printPage(text: String, title: String) = runOnUiThread {
+            val manager = getSystemService(PRINT_SERVICE) as PrintManager
+            manager.print(safe(title).ifBlank { "OYO-Document" }, web.createPrintDocumentAdapter(safe(title)), null)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val url = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
@@ -33,6 +60,9 @@ class ConnectActivity : Activity() {
         if (!Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?").matches(url)) { finish(); return }
         origin = Uri.parse(url)
         if (origin.host.isNullOrBlank()) { finish(); return }
+        ConnectNotificationReceiver.schedule(this, url)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 411)
         web = WebView(this)
         web.settings.apply {
             javaScriptEnabled = true
@@ -44,6 +74,7 @@ class ConnectActivity : Activity() {
             setSupportMultipleWindows(false)
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false)
+        web.addJavascriptInterface(OyoBridge(), "OyoAndroid")
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
@@ -102,5 +133,9 @@ class ConnectActivity : Activity() {
         chooser?.onReceiveValue(null); chooser = null
         if (::web.isInitialized) { web.stopLoading(); web.destroy() }
         super.onDestroy()
+    }
+    override fun onPause() {
+        CookieManager.getInstance().flush()
+        super.onPause()
     }
 }

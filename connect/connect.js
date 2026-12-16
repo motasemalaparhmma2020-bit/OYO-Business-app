@@ -2,7 +2,7 @@
 import {statementReport, statementCsv} from './statement.mjs'
 const $=id=>document.getElementById(id),val=id=>$(id).value.trim()
 const msg=s=>$('msg').textContent=s
-const yemeni=id=>{const raw=digits(val(id)).replace(/[ ()-]/g,'');return /^7[0-9]{8}$/.test(raw)?'+967'+raw:raw}
+const yemeni=id=>{const raw=digits(val(id)).replace(/[ ()-]/g,'');return /^\d{9}$/.test(raw)?'+967'+raw:raw}
 const labels={reversal:'قيد عكسي',reversal_requested:'طلب عكس',reversed:'اعتماد العكس',cancelled:'ملغى',pay:'صرف',receive:'قبض',buy:'شراء آجل',sale:'بيع آجل',accepted:'معتمد',pending:'ينتظر المراجعة',rejected:'مرفوض',edit:'طلب تعديل',waiting:'لم يصل المبلغ',cash:'نقدًا',bank:'بنك',jaib:'جيب',credit:'آجل',remittance:'حوالة'}
 const inverse={pay:'receive',receive:'pay',sale:'buy',buy:'sale'}
 const money=n=>n.toLocaleString('en-US')+' ر.ي'
@@ -28,7 +28,45 @@ function showRoute(){
 }
 function showPeer(){
   $('choose-peer').hidden=!peer
-  $('peer').textContent=peer?peer.name+' · '+({personal:'فرد',shop:'محل تجاري',supplier:'مورد'}[peer.kind]||'حساب أويو')+' · هاتف موثق':''
+  $('peer').textContent=peer?peer.name+' · '+({personal:'فرد',shop:'محل تجاري',supplier:'مورد'}[peer.kind]||'حساب أويو')+' · رقم مسجل':''
+}
+
+function documentText(d){
+  const b=d.body,received=d.peer===user.id,kind=received?inverse[b.kind]:b.kind
+  const lines=['OYO Connect',labels[kind]+' — '+labels[d.status],
+    'الطرف: '+d.name+' — '+d.phone,'المبلغ: '+money(b.amount),
+    b.reference?'المرجع: '+b.reference:'',b.note?'البيان: '+b.note:'','رقم المستند: '+d.id]
+  for(const i of b.items)lines.push(i.name+' × '+i.qty+' — '+money(i.price)+' — مجاني '+(i.free||0)+' — خصم '+money(i.discount||0))
+  return lines.filter(Boolean).join('\n')
+}
+function mobile(action,text,title='مستند أويو'){
+  if(window.OyoAndroid?.[action]){window.OyoAndroid[action](text,title);return true}
+  return false
+}
+async function shareText(text){
+  if(mobile('share',text))return
+  if(navigator.share)await navigator.share({title:'OYO Connect',text})
+  else {await navigator.clipboard.writeText(text);msg('تم نسخ المستند للمشاركة')}
+}
+function whatsapp(text){
+  if(!mobile('whatsapp',text))location.href='https://wa.me/?text='+encodeURIComponent(text)
+}
+function sms(text){
+  if(!mobile('sms',text))location.href='sms:?body='+encodeURIComponent(text)
+}
+function printElement(element,title){
+  document.querySelectorAll('.print-target').forEach(x=>x.classList.remove('print-target'))
+  element.classList.add('print-target');document.body.classList.add('printing')
+  const clean=()=>{element.classList.remove('print-target');document.body.classList.remove('printing')}
+  if(!mobile('printPage','',title)){window.addEventListener('afterprint',clean,{once:true});window.print()}
+  else setTimeout(clean,1800)
+}
+function sharingButtons(element,d){
+  const text=documentText(d)
+  button(element,'طباعة / PDF',()=>printElement(element,'OYO-'+d.id.slice(0,8)))
+  button(element,'مشاركة',()=>shareText(text))
+  button(element,'واتساب',()=>whatsapp(text))
+  button(element,'رسالة SMS',()=>sms(text))
 }
 function selectPeer(d){
   reset();peer={id:d.author===user.id?d.peer:d.author,name:d.name}
@@ -208,6 +246,10 @@ async function statement(el,d){
     a.download='OYO-statement.csv';a.href=URL.createObjectURL(new Blob([statementCsv(report)],{type:'text/csv;charset=utf-8'}))
     a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
   })
+  button(controls,'طباعة / PDF',()=>printElement(panel,'OYO-statement'))
+  button(controls,'مشاركة الكشف',()=>shareText(result.innerText))
+  button(controls,'واتساب',()=>whatsapp(result.innerText))
+  button(controls,'رسالة SMS',()=>sms(result.innerText))
   // Use an explicit busy flag for date changes; a stale report must not be exported.
   let generation=0
   const load=async()=>{
@@ -258,6 +300,7 @@ function render(){
     add(a,'h3',labels[incoming(d)?inverse[b.kind]:b.kind]+' · '+d.name+' · '+labels[d.status])
     add(a,'small',d.phone)
     describe(a,d)
+    sharingButtons(a,d)
     if(d.status!=='pending')add(a,'div',time(d.changed)+' '+d.reason)
     if(incoming(d)&&d.status==='pending'){
       button(a,'مراجعة واعتماد',()=>{
@@ -358,10 +401,9 @@ async function enter(){
   }
   await flush();await refresh();await loadTeam()
 }
-on('start',async()=>{await api('start',{phone:yemeni('phone')});msg('أدخل الرمز خلال خمس دقائق')})
-on('verify',async()=>{
-  await api('verify',{phone:yemeni('phone'),code:digits(val('code')),name:val('name'),kind:val('kind')})
-  $('code').value='';await enter()
+on('login',async()=>{
+  await api('login',{phone:yemeni('phone'),name:val('name'),kind:val('kind')})
+  await enter()
 })
 on('logout',async()=>{await api('logout');stream.close();location.reload()})
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})

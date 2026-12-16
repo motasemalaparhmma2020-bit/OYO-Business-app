@@ -1,4 +1,3 @@
-import {deliverCode} from './sms.mjs'
 import {service} from './server.mjs'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
@@ -8,10 +7,10 @@ import {tmpdir} from 'node:os'
 import {mkdtempSync,rmSync} from 'node:fs'
 const dir=mkdtempSync(tmpdir()+'/oyo-')
 const edge=process.argv.includes('--edge')
-const origin=edge?'https://test.invalid':'http://127.0.0.1:18787',codes=new Map()
-const worker=edge?await (await import('./worker-test.mjs')).createFixture(codes):null
+const origin=edge?'https://test.invalid':'http://127.0.0.1:18787'
+const worker=edge?await (await import('./worker-test.mjs')).createFixture():null
 const send=worker?worker.dispatchFetch.bind(worker):fetch
-const start=()=>service({path:dir+'/test.sqlite',origin,deliver:async(n,c)=>codes.set(n,c)}).listen(18787,'127.0.0.1')
+const start=()=>service({path:dir+'/test.sqlite',origin}).listen(18787,'127.0.0.1')
 let server=edge?null:start()
 function client(){
   let cookie='',uid
@@ -20,28 +19,19 @@ function client(){
     const r=await send(origin+'/connect/api',{method:'POST',headers:{connection:'close',cookie,origin,'content-type':'application/json'},body:JSON.stringify({uid,op,...data})})
     const v=await r.json()
     assert.equal(r.status,expected,op+' '+JSON.stringify(v))
-    if(r.headers.has('set-cookie')&&op==='verify'){cookie=r.headers.get('set-cookie').split(';')[0];uid=v.id}
+    if(r.headers.has('set-cookie')&&op==='login'){cookie=r.headers.get('set-cookie').split(';')[0];uid=v.id}
     return v
   }
 }
 try{
-  await assert.rejects(deliverCode({},'+967700000001','123456'),{status:503})
-  await deliverCode({TWILIO_ACCOUNT_SID:'AC'+'a'.repeat(32),TWILIO_AUTH_TOKEN:'test',TWILIO_FROM:'OYO'},
-    '+967700000001','123456',async(url,req)=>{
-      assert.ok(url.startsWith('https://api.twilio.com/'))
-      assert.equal(new URLSearchParams(req.body).get('To'),'+967700000001')
-      assert.ok(new URLSearchParams(req.body).get('Body').includes('123456'))
-      return Response.json({sid:'mock',status:'queued'})
-    })
   const a=client(),b=client(),c=client()
   await a('list',{},401)
   for(const [i,call] of [a,b,c].entries()){
     const phone='+96770000000'+i
-    await call('start',{phone})
-    await call('verify',{phone,code:'wrong'},401)
-    const creds={phone,code:codes.get(phone),name:'اختبار '+i,kind:['shop','personal','supplier'][i]}
-    await call('verify',creds);await call('verify',creds,401)
+    const creds={phone,name:'اختبار '+i,kind:['shop','personal','supplier'][i]}
+    await call('login',creds)
   }
+  await client()('login',{phone:'+966700000001',name:'خارج اليمن',kind:'personal'},400)
   const {id:peer}=await a('lookup',{phone:'+967700000001'})
   const author=(await a('me')).id
   const doc={id:randomUUID(),peer,kind:'pay',method:'jaib',beneficiary:'+967700000001',reference:'123456789',amount:25000}

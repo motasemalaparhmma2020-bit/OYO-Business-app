@@ -164,7 +164,7 @@ class LedgerSyncTest {
                 "feed"->feed
                 else -> error("unexpected")
             }
-        },{plain,_->plain},{cipher,_->cipher},automatic=true)
+        },{plain,_->plain},{cipher,_->cipher})
         repeat(3){sync.tick(org,p)}
         assertEquals(75000L,p.debtBalance("debt"))
         assertEquals(35000L,p.totals.cash)
