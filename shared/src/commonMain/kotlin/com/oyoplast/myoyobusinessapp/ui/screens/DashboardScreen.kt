@@ -59,6 +59,12 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit) {
                 Figure("صافي الربح",profit){open(5)}
             }
         }
+        Panel(Modifier.fillMaxWidth()) {
+            MenuRow("حسابات العملات","coins",{open(16)})
+            repository.currencyLinks().filter{it.cashCode!=null}.forEach{a->
+                Row(Modifier.fillMaxWidth()){Text(a.name,Modifier.weight(1f),color=Muted);Text(a.balance,color=Blue,fontWeight=FontWeight.Bold)}
+            }
+        }
         Heading("إجراءات سريعة")
         QuickActions(listOf(
             OyoAction("فاتورة بيع","cart","sale"){open(1)},

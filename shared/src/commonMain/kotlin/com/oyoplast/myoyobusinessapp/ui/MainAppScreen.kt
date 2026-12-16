@@ -259,7 +259,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             CurrencyManagement(repository.currencyCatalog,repository.currencyLinks(),
                                                 repository.hasDurableStore && repository.demoRole==DemoRole.OWNER,
                                                 { definition -> repository.addCurrency(definition) },
-                                                { code,rate -> repository.updateCurrencyRate(code,rate) })
+                                                { code,rate -> repository.updateCurrencyRate(code,rate) },
+                                                repository.currencyCash,true,repository.hasDurableStore&&repository.canPerform(BusinessAction.FUNDS),
+                                                { id,code,kind,amount,note -> repository.postCurrencyCash(id,code,kind,amount,note) },
+                                                initialTab=2,onBase={open(7)})
                                         }
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> InvoiceControlsScreen(repository,when(tab){

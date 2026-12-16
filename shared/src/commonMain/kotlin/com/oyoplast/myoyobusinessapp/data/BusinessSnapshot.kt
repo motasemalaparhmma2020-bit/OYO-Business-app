@@ -11,7 +11,8 @@ internal data class BusinessSnapshot(
     val closedThrough: Long = -1L,
     val warehouses: List<Warehouse> = emptyList(),
     val stockTransfers: List<StockTransfer> = emptyList(),
-    val fx: CurrencyCatalog = CurrencyCatalog()
+    val fx: CurrencyCatalog = CurrencyCatalog(),
+    val currencyCash: CurrencyCashBook = CurrencyCashBook()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -20,7 +21,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put(if(state.fx==CurrencyCatalog()) "OYO-BUSINESS-3" else "OYO-BUSINESS-4")
+        put(if(state.currencyCash.movements.isNotEmpty()) "OYO-BUSINESS-5" else if(state.fx==CurrencyCatalog()) "OYO-BUSINESS-3" else "OYO-BUSINESS-4")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -46,12 +47,13 @@ internal object BusinessSnapshotCodec {
         put(state.closedThrough)
         list(state.warehouses) { w -> put(w.id); put(w.name) }
         list(state.stockTransfers) { t -> put(t.id); put(t.productId); put(t.fromId); put(t.toId); put(t.quantityMilli); put(t.timestamp); put(t.reason) }
-        if(state.fx!=CurrencyCatalog()) put(CurrencyCatalogCodec.encode(state.fx))
+        if(state.fx!=CurrencyCatalog() || state.currencyCash.movements.isNotEmpty()) put(CurrencyCatalogCodec.encode(state.fx))
+        if(state.currencyCash.movements.isNotEmpty()) put(CurrencyCashCodec.encode(state.currencyCash))
     }.finish()
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
         val version = get()
-        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4")) { "Unsupported business snapshot schema" }
+        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4", "OYO-BUSINESS-5")) { "Unsupported business snapshot schema" }
         val products = list { Product(get(), get(), get(), long(), long(), double(), get(), get(), long()) }
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
         val invoices = list {
@@ -70,11 +72,12 @@ internal object BusinessSnapshotCodec {
         }
         val closedThrough = if (version != "OYO-BUSINESS-1") long() else -1L
         require(closedThrough >= -1L)
-        val warehouses = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4")) list { Warehouse(get(), get()) } else emptyList()
-        val transfers = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4")) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
-        val fx=if(version=="OYO-BUSINESS-4") CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
+        val warehouses = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5")) list { Warehouse(get(), get()) } else emptyList()
+        val transfers = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5")) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
+        val fx=if(version in listOf("OYO-BUSINESS-4","OYO-BUSINESS-5")) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
+        val currencyCash=if(version=="OYO-BUSINESS-5") CurrencyCashCodec.decode(get()) else CurrencyCashBook()
         require(done()) { "Trailing snapshot data" }
-        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx)
+        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash)
     }
 
     private class Writer {

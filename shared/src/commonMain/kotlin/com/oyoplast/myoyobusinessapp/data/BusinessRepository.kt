@@ -54,9 +54,20 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         private set
 
     private var fx by androidx.compose.runtime.mutableStateOf(CurrencyCatalog())
+    private var cashFx by androidx.compose.runtime.mutableStateOf(CurrencyCashBook())
+    internal val currencyCash get() = cashFx
     internal val currencyCatalog get() = fx
     internal fun currencyLinks()=FundsAccount.entries.map {
         CurrencyAccountLink("YER",it.title,formatFx(fundsBalance(it),2)+" ر.ي")
+    } + cashFx.links(fx,"YER")
+    internal fun postCurrencyCash(id:String,code:String,kind:CurrencyCashKind,amount:Long,note:String):Boolean {
+        if(!hasDurableStore)return false
+        return transact(BusinessAction.FUNDS) {
+            val next=cashFx.append(fx,"YER",id,code,kind,amount,nowMillis(),note,true)?:return@transact false
+            if(!ledger.postEntry(next.movements.last().businessJournal()))return@transact false
+            cashFx=next
+            true
+        }
     }
     internal fun addCurrency(definition:CurrencyDefinition):Boolean {
         if(!hasDurableStore || demoRole!=DemoRole.OWNER)return false
@@ -84,14 +95,19 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
-        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),fx)
+        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),fx,cashFx)
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
+        val cashBalances=state.currencyCash.validate(state.fx,"YER",true)
+        validateCurrencyJournal(state)
         val restored = AccountingEngine()
         require(state.journal.isEmpty() || restored.postEntries(state.journal)) { "Invalid saved journal" }
         val accounts = restored.getAccounts().associateBy { it.id }
         fun balance(id: String) = accounts.getValue(id).balance
+        for(code in listOf("SAR","USD")) require(balance(foreignCashAccount(code))==(cashBalances[code]?.carrying?:0L)) {
+            "Foreign cash does not reconcile"
+        }
         require(state.products.map { it.id }.distinct().size == state.products.size)
         require(state.contacts.map { it.id }.distinct().size == state.contacts.size)
         require(state.invoices.map { it.id }.distinct().size == state.invoices.size)
@@ -122,6 +138,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             warehouseRows.clear(); warehouseRows.addAll(state.warehouses)
             transferRows.clear(); transferRows.addAll(state.stockTransfers)
             fx = state.fx
+            cashFx = state.currencyCash
         }
     }
 
@@ -136,7 +153,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             staged.install(before)
             if (!staged.action()) return false
             val state = staged.snapshot()
-            if (!state.fx.extends(before.fx) || state.closedThrough < before.closedThrough ||
+            if (!state.currencyCash.extends(before.currencyCash) || !state.fx.extends(before.fx) || state.closedThrough < before.closedThrough ||
                 state.journal.take(before.journal.size) != before.journal ||
                 state.invoices.take(before.invoices.size) != before.invoices ||
                 state.vouchers.take(before.vouchers.size) != before.vouchers ||
@@ -174,7 +191,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     internal val emptyForSync get() = products.isEmpty() && contacts.isEmpty() && invoices.isEmpty() &&
         vouchers.isEmpty() && ledger.getJournalEntries().isEmpty() && closedThrough < 0L &&
-        warehouseRows.isEmpty() && transferRows.isEmpty() && fx==CurrencyCatalog()
+        warehouseRows.isEmpty() && transferRows.isEmpty() && fx==CurrencyCatalog() && cashFx.movements.isEmpty()
 
     internal fun acceptSync(expected: String, payload: String, initial: Boolean): Boolean {
         if (!canPerform(BusinessAction.BACKUP) || expected != exportBusinessBackup() ||
@@ -189,7 +206,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return try {
             val state = BusinessSnapshotCodec.decode(payload)
             val old = snapshot()
-            if (!state.fx.extends(old.fx) || state.closedThrough < old.closedThrough ||
+            if (!state.currencyCash.extends(old.currencyCash) || !state.fx.extends(old.fx) || state.closedThrough < old.closedThrough ||
                 state.journal.take(old.journal.size) != old.journal ||
                 state.vouchers.take(old.vouchers.size) != old.vouchers ||
                 state.invoices.take(old.invoices.size) != old.invoices ||

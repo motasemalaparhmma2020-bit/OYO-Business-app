@@ -23,6 +23,10 @@ class AccountingEngine(
         const val ACC_CASH = "101"         // الصندوق والخزينة
         const val ACC_INVENTORY = "102"    // المخزون والبضائع
         const val ACC_WALLET = "104" // المحفظة الإلكترونية
+        const val ACC_CASH_SAR = "106" // رصيد نقدي سعودي بقيمة دفترية يمنية
+        const val ACC_CASH_USD = "107" // رصيد نقدي دولار بقيمة دفترية يمنية
+        const val ACC_FX_GAIN = "403"
+        const val ACC_FX_LOSS = "503"
         const val ACC_BANK = "105" // الحساب البنكي
         const val ACC_CUSTOMERS = "103"    // العملاء والمدينون
         const val ACC_SUPPLIERS = "201"    // الموردون والدائنون
@@ -38,14 +42,18 @@ class AccountingEngine(
             Account(ACC_INVENTORY, "المخزون والبضائع", Account.AccountType.ASSET, 0L),
             Account(ACC_WALLET, "المحفظة الإلكترونية", Account.AccountType.ASSET, 0L),
             Account(ACC_BANK, "الحساب البنكي", Account.AccountType.ASSET, 0L),
+            Account(ACC_CASH_SAR, "النقدية بالريال السعودي (قيمة دفترية)", Account.AccountType.ASSET, 0L),
+            Account(ACC_CASH_USD, "النقدية بالدولار (قيمة دفترية)", Account.AccountType.ASSET, 0L),
             Account(ACC_CUSTOMERS, "العملاء والمدينون", Account.AccountType.ASSET, 0L),
             Account(ACC_SUPPLIERS, "الموردون والدائنون", Account.AccountType.LIABILITY, 0L),
             Account(ACC_CAPITAL, "رأس المال", Account.AccountType.EQUITY, 0L),
             Account(ACC_RETAINED_EARNINGS, "الأرباح والخسائر المرحلة", Account.AccountType.EQUITY, 0L),
             Account(ACC_SALES, "إيرادات المبيعات", Account.AccountType.REVENUE, 0L),
             Account(ACC_OTHER_INCOME, "إيرادات أخرى", Account.AccountType.REVENUE, 0L),
+            Account(ACC_FX_GAIN, "فروق صرف محققة - أرباح", Account.AccountType.REVENUE, 0L),
             Account(ACC_PURCHASES, "تكلفة المشتريات والمبيعات", Account.AccountType.EXPENSE, 0L),
-            Account(ACC_EXPENSES, "المصروفات التشغيلية", Account.AccountType.EXPENSE, 0L)
+            Account(ACC_EXPENSES, "المصروفات التشغيلية", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_FX_LOSS, "فروق صرف محققة - خسائر", Account.AccountType.EXPENSE, 0L)
         )
     }
 

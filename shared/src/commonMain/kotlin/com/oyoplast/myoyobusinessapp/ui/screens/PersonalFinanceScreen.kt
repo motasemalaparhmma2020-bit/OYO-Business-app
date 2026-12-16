@@ -138,7 +138,8 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Metric("دخل الشهر",monthlyIncome,"coins",Green,Modifier.weight(1f));Metric("مصروف الشهر",monthlyExpense,"cart",Red,Modifier.weight(1f))}
                                 MonthPicker(month){month=it}
                                 Metric("صافي الدخل",monthlyIncome-monthlyExpense,"chart",Blue,Modifier.fillMaxWidth())
-                                Text("الرصيد الفعلي لجميع المحافظ: "+money(totals.cash),color=Muted)
+                                Text("رصيد محافظ "+repository.currency.title+": "+money(totals.cash),color=Muted)
+                                TextButton({showPage("حسابات العملات")}){Text("كشوف الحسابات بالعملات الأخرى")}
                             }
                             Panel(Modifier.fillMaxWidth()){
                                 val visible=repository.entries.asReversed().filter { e ->
@@ -175,11 +176,16 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             Secondary("تعديل البيانات",{openForm("profile")},Modifier.fillMaxWidth())
                         }
                         "المحافظ والحسابات"->{
-                            Panel(Modifier.fillMaxWidth()){Heading("إجمالي المحافظ");Text(money(totals.cash),color=Green,fontSize=22.sp)
+                            Panel(Modifier.fillMaxWidth()){Heading("محافظ "+repository.currency.title);Text(money(totals.cash),color=Green,fontSize=22.sp)
                                 repository.wallets.forEach{w->MenuRow(w.name,"wallet",{openTransfer(source=w.id)},money(repository.walletBalance(w.id)));HorizontalDivider()}}
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 Secondary("إضافة محفظة",{openForm("wallet")},Modifier.weight(1f))
                                 Primary("تحويل",{openTransfer()},Modifier.weight(1f))
+                            }
+                            Panel(Modifier.fillMaxWidth()) { MenuRow("حسابات العملات","coins",{showPage("حسابات العملات")})
+                                repository.currencyCash.links(repository.currencyCatalog,repository.currency.name).forEach{a->
+                                    Text(a.name+" • "+a.balance,color=Ink)
+                                }
                             }
                         }
                         "الأهداف والادخار"->{
@@ -192,9 +198,12 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             }}
                             Primary("إضافة هدف",{openForm("goal")},Modifier.fillMaxWidth())
                         }
-                        "العملات"->CurrencyManagement(repository.currencyCatalog,repository.currencyLinks(),repository.durable&&!repository.saving,
+                        "العملات","حسابات العملات"->CurrencyManagement(repository.currencyCatalog,repository.currencyLinks(),repository.durable&&!repository.saving,
                             {definition->repository.perform {addCurrency(definition)}},
-                            {code,rate->repository.perform {updateCurrencyRate(code,rate)}})
+                            {code,rate->repository.perform {updateCurrencyRate(code,rate)}},
+                            repository.currencyCash,false,repository.durable&&!repository.saving,
+                            {id,code,kind,amount,note->repository.perform {postCurrencyCash(id,code,kind,amount,note)}},
+                            initialTab=if(page=="حسابات العملات")2 else 0,onBase={showPage("المحافظ والحسابات")})
                         "النسخ الاحتياطي والاستعادة"->PersonalBackup(repository)
                         "الإعدادات"->Panel(Modifier.fillMaxWidth()){
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("التنبيهات داخل التطبيق",Modifier.weight(1f));Switch(repository.profile.notifications,{ enabled -> scope.launch { settingsError = !repository.perform { saveProfile(profile.name,profile.phone,enabled) } } },enabled=!repository.saving)}
@@ -212,12 +221,18 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                 } else when(tab){
                     0->{
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            Metric("الرصيد الحالي",totals.cash,"wallet",Green,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
+                            Metric("رصيد الدفتر "+repository.currency.name,totals.cash,"wallet",Green,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
                             Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",Red,Modifier.weight(1f)){month=repository.month;showPage("مصروفي هذا الشهر")}
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Metric("ديوني عليّ",totals.owed,"hand",Red,Modifier.weight(1f)){debtPage(true)}
                             Metric("ديون الناس لي",totals.receivable,"hand",Green,Modifier.weight(1f)){debtPage(false)}
+                        }
+                        Panel(Modifier.fillMaxWidth()) {
+                            MenuRow("حسابات العملات","coins",{showPage("حسابات العملات")})
+                            repository.currencyCash.links(repository.currencyCatalog,repository.currency.name).forEach{a->
+                                Row(Modifier.fillMaxWidth()){Text(a.name,Modifier.weight(1f),color=Muted);Text(a.balance,color=Blue,fontWeight=FontWeight.Bold)}
+                            }
                         }
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Heading("إجراءات سريعة")
@@ -231,7 +246,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             OyoAction("تسجيل سلفة","hand","advance"){owed=true;openForm("advance")}
                         ),"personal")
                         Panel(Modifier.fillMaxWidth()){
-                            Row(verticalAlignment=Alignment.CenterVertically){Heading("آخر الحركات");Spacer(Modifier.weight(1f));TextButton({showPage("آخر الحركات")}){Text("عرض الكل")}}
+                            Row(verticalAlignment=Alignment.CenterVertically){Heading("حركات "+repository.currency.name);Spacer(Modifier.weight(1f));TextButton({showPage("آخر الحركات")}){Text("عرض الكل")}}
                             if(repository.entries.isEmpty())Text("لا توجد حركات مسجلة بعد.",color=Muted)
                             repository.entries.asReversed().take(4).forEachIndexed{i,e->if(i>0)HorizontalDivider();MovementRow(e){entry=e;showPage("تفاصيل العملية")}}
                         }

@@ -20,8 +20,11 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyAccountLink>, writable:Boolean,
-    add:suspend (CurrencyDefinition)->Boolean, changeRate:suspend (String,Long)->Boolean) {
-    var tab by remember { mutableStateOf(0) }
+    add:suspend (CurrencyDefinition)->Boolean, changeRate:suspend (String,Long)->Boolean,
+    cashBook:CurrencyCashBook, business:Boolean, canPost:Boolean,
+    post:suspend (String,String,CurrencyCashKind,Long,String)->Boolean, initialTab:Int=0, onBase:(()->Unit)?=null) {
+    var tab by remember { mutableStateOf(initialTab) }
+    var cashCode by remember { mutableStateOf<String?>(null) }
     var newCurrency by remember { mutableStateOf(false) }
     var editRate by remember { mutableStateOf<String?>(null) }
     var historyCode by remember { mutableStateOf<String?>(null) }
@@ -29,6 +32,10 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
     var message by remember { mutableStateOf("") }
     val scope=rememberCoroutineScope()
     val titles=listOf("العملات","أسعار الصرف","الحسابات")
+    cashCode?.let { code ->
+        CurrencyCashDetails(catalog,cashBook,code,business,canPost,post) { cashCode=null }
+        return
+    }
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             titles.forEachIndexed { i,title ->
@@ -107,10 +114,16 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
                             Text(account.name,Modifier.weight(1f),color=Ink)
                             Text(account.balance,color=Blue,fontWeight=FontWeight.Bold)
                         }
+                        if(account.cashCode!=null) {
+                            OutlinedButton({cashCode=account.cashCode},Modifier.fillMaxWidth().testTag("fx-cash-"+account.cashCode)) {Text("فتح الحساب")}
+                        }
+                    }
+                    if(onBase!=null && linked.any{it.cashCode==null}) {
+                        TextButton(onBase,Modifier.fillMaxWidth()) {Text(if(business)"إدارة الصناديق" else "إدارة المحافظ")}
                     }
                 }
             }
-            Text("إنشاء الحسابات الأجنبية وإتاحة تسجيل الحركات بها سيأتي بعد ربط محرك الترحيل.",color=Muted,fontSize=13.sp)
+            Text("الأرصدة منفصلة حسب العملة. افتح الحساب لتسجيل الحركات وعرض كشفه.",color=Muted,fontSize=13.sp)
         }
     }
     if(message.isNotBlank()) Text(message,color=Ink,fontSize=14.sp,modifier=Modifier.testTag("fx-message"))
@@ -176,5 +189,103 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
                 }
             }
         },confirmButton={TextButton({historyCode=null}){Text("إغلاق")}})
+    }
+}
+
+@Composable private fun CurrencyCashDetails(catalog:CurrencyCatalog,book:CurrencyCashBook,code:String,business:Boolean,
+    canPost:Boolean,post:suspend (String,String,CurrencyCashKind,Long,String)->Boolean,back:()->Unit) {
+    val definition=catalog.currencies.first{it.code==code}
+    val balance=book.balance(code)
+    var kind by remember(code){mutableStateOf<CurrencyCashKind?>(null)}
+    var busy by remember(code){mutableStateOf(false)}
+    var feedback by remember(code){mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Heading("حساب "+definition.name)
+        Spacer(Modifier.weight(1f))
+        TextButton(back){Text("رجوع")}
+    }
+    Surface(color=Blue,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text("الرصيد الفعلي • "+code,color=Color.White,fontSize=14.sp)
+            Text(catalog.nativeMoney(code,balance.amount),color=Color.White,fontWeight=FontWeight.Bold,fontSize=30.sp)
+            if(business)Text("القيمة الدفترية: "+formatFx(balance.carrying,2)+" ر.ي",color=Color.White,fontSize=13.sp)
+        }
+    }
+    Panel(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f)) {
+                Text("إجمالي الدخل",color=Muted,fontSize=13.sp)
+                Text(catalog.nativeMoney(code,balance.income),color=Blue,fontWeight=FontWeight.Bold)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("إجمالي المصروف",color=Muted,fontSize=13.sp)
+                Text(catalog.nativeMoney(code,balance.expense),color=Ink,fontWeight=FontWeight.Bold)
+            }
+        }
+        if(book.canOpen(code))OutlinedButton({kind=CurrencyCashKind.OPENING},Modifier.fillMaxWidth().testTag("cash-opening"),enabled=canPost&&!busy) {
+            Text("تسجيل رصيد افتتاحي")
+        }
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button({kind=CurrencyCashKind.INCOME},Modifier.weight(1f).testTag("cash-income"),enabled=canPost&&!busy){Text("إضافة دخل")}
+            OutlinedButton({kind=CurrencyCashKind.EXPENSE},Modifier.weight(1f).testTag("cash-expense"),enabled=canPost&&!busy){Text("إضافة مصروف")}
+        }
+        if(business)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            OutlinedButton({kind=CurrencyCashKind.CAPITAL},Modifier.weight(1f),enabled=canPost&&!busy){Text("إيداع رأس مال")}
+            OutlinedButton({kind=CurrencyCashKind.WITHDRAWAL},Modifier.weight(1f),enabled=canPost&&!busy){Text("مسحوبات المالك")}
+        }
+    }
+    if(feedback.isNotBlank())Text(feedback,color=Ink)
+    Panel(Modifier.fillMaxWidth()) {
+        Heading("كشف الحساب")
+        val moves=book.movements.filter{it.code==code}.asReversed()
+        if(moves.isEmpty())Text("لا توجد حركات بعد.",color=Muted)
+        moves.forEach { m->
+            HorizontalDivider(color=Border)
+            Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f)) {
+                    Text(m.kind.title,fontWeight=FontWeight.Bold,color=Ink)
+                    if(m.note.isNotBlank())Text(m.note,color=Muted,fontSize=13.sp)
+                    Text(personalDate(m.at)+" • "+m.id,color=Muted,fontSize=12.sp)
+                    Text("سعر الصرف: "+formatFx(m.rate,4)+" ر.ي",color=Muted,fontSize=12.sp)
+                    Text("قيمة الحركة: "+formatFx(m.yerValue,2)+" ر.ي",color=Muted,fontSize=12.sp)
+                }
+                Text((if(m.kind.incoming)"+" else "−")+catalog.nativeMoney(code,m.amount),
+                    color=if(m.kind.incoming)Blue else Ink,fontWeight=FontWeight.Bold)
+            }
+        }
+    }
+    kind?.let { operation ->
+        var amount by remember(operation){mutableStateOf("")}
+        var note by remember(operation){mutableStateOf("")}
+        var attempted by remember(operation){mutableStateOf(false)}
+        val parsed=parseFxDecimal(amount,decimalPlaces(definition.minorPerMajor))?.takeIf{it>0}
+        val quote=parsed?.let{catalog.quote(it,code,"YER")}
+        val valid=quote!=null && (operation.incoming || parsed!!<=balance.amount)
+        AlertDialog(containerColor=Color.White,titleContentColor=Ink,textContentColor=Ink,
+            onDismissRequest={if(!busy)kind=null},title={Text(operation.title+" • "+code)},text={
+                Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(amount,{amount=it.take(18)},label={Text("المبلغ ("+definition.symbol+")")},
+                        singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),
+                        modifier=Modifier.testTag("cash-amount"))
+                    OutlinedTextField(note,{note=it.take(240)},label={Text("البيان")},enabled=!busy,modifier=Modifier.testTag("cash-note"))
+                    quote?.let {
+                        Text("سعر الصرف: "+formatFx(it.sourceRate.scaled,4)+" ر.ي",color=Muted,fontSize=13.sp)
+                        Text("القيمة بالريال اليمني: "+formatFx(it.targetMinor,2),color=Blue,fontWeight=FontWeight.Bold)
+                    }
+                    if(operation==CurrencyCashKind.OPENING)Text("يسجّل مرة واحدة ولا يعتبر دخلًا.",color=Muted,fontSize=13.sp)
+                    if(attempted&&!valid)Text("تحقق من المبلغ والرصيد وسعر الصرف.",color=Ink,fontSize=13.sp)
+                }
+            },confirmButton={TextButton(enabled=!busy&&canPost,onClick={
+                attempted=true
+                if(valid)scope.launch {
+                    busy=true
+                    try {
+                        val ok=post(book.nextId(),code,operation,parsed!!,note.trim())
+                        feedback=if(ok)"تم حفظ الحركة." else "تعذر الحفظ. راجع البيانات وأعد المحاولة."
+                        if(ok)kind=null
+                    }finally{busy=false}
+                }
+            },modifier=Modifier.testTag("cash-confirm")){Text("حفظ")}},dismissButton={TextButton({kind=null},enabled=!busy){Text("إلغاء")}})
     }
 }

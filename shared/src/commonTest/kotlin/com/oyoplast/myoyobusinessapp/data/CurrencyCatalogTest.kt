@@ -127,6 +127,6 @@ class CurrencyCatalogTest {
         assertTrue(restored.restoreBusinessBackupIntoEmpty(reopened.exportBusinessBackup()))
         assertEquals(reopened.currencyCatalog,restored.currencyCatalog)
         assertEquals(reopened.cashBalance,restored.cashBalance)
-        assertEquals(3,restored.currencyLinks().size)
+        assertEquals(5,restored.currencyLinks().size)
     }
 }

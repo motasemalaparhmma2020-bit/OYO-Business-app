@@ -28,8 +28,15 @@ object LocalInsights {
                 it.name + " • " + repo.money(repo.walletBalance(it.walletId)) + " من " + repo.money(it.target)
             }.ifEmpty { "لم تسجل أهدافًا بعد" }
             intent=="income" || "دخل" in q || "مصروف" in q || "ميزاني" in q ->
-                "شهر $month • الدخل ${repo.money(income)} • المصروف ${repo.money(expense)} • الصافي ${repo.money(income-expense)}"
-            intent=="wallet" || "رصيد" in q -> "إجمالي المحافظ بما فيها الادخار ${repo.money(repo.totals.cash)}"
+                "شهر $month • الدخل ${repo.money(income)} • المصروف ${repo.money(expense)} • الصافي ${repo.money(income-expense)}" +
+                    repo.currencyCash.links(repo.currencyCatalog,repo.currency.name).joinToString(""){a->
+                        val moves=repo.currencyCash.movements.filter{it.code==a.code && personalDate(it.at).startsWith(month)}
+                        val received=moves.filter{it.kind==CurrencyCashKind.INCOME}.fold(0L){n,m->com.oyoplast.myoyobusinessapp.engine.checkedAdd(n,m.amount)}
+                        val spent=moves.filter{it.kind==CurrencyCashKind.EXPENSE}.fold(0L){n,m->com.oyoplast.myoyobusinessapp.engine.checkedAdd(n,m.amount)}
+                        "\n"+a.code+" • الدخل "+repo.currencyCatalog.nativeMoney(a.code,received)+" • المصروف "+repo.currencyCatalog.nativeMoney(a.code,spent)
+                    }
+            intent=="wallet" || "رصيد" in q -> "إجمالي محافظ ${repo.currency.name} بما فيها الادخار ${repo.money(repo.totals.cash)}" +
+                repo.currencyCash.links(repo.currencyCatalog,repo.currency.name).joinToString(""){"\n"+it.name+" • "+it.balance}
             else -> repo.debts.filter { intent=="debt" || "ديون" in q || q in normalize(it.name) || q in it.phone }
                 .take(20).joinToString("\n") { it.name + (if (it.owed) " • عليّ " else " • لي ") + repo.money(repo.debtBalance(it.id)) }
                 .ifEmpty { "لم أجد دينًا مطابقًا" }
@@ -63,7 +70,7 @@ object LocalInsights {
                 val r = repo.accountingEngine.financialReport()
                 "منذ آخر إقفال • الإيرادات ${r.revenue.toFormattedMoney()} • الصافي ${r.netProfit.toFormattedMoney()}"
             }
-            intent=="wallet" || "صندوق" in q -> "النقدية " + repo.cashBalance.toFormattedMoney()
+            intent=="wallet" || "صندوق" in q || "رصيد" in q -> repo.currencyLinks().joinToString("\n"){it.name+" • "+it.balance}
             else -> {
                 val people = repo.contacts.filter { q in normalize(it.name) || q in it.phone }.take(20).map {
                     it.name + (if (it.type == Contact.ContactType.CUSTOMER) " • لنا " else " • علينا ") + it.balance.toFormattedMoney()

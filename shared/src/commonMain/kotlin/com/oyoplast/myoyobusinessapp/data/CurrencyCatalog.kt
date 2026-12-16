@@ -78,7 +78,7 @@ private fun multiply(a:Long,b:Long):Long {
     require(a>0 && b>0 && a<=Long.MAX_VALUE/b) { "Currency calculation exceeds exact range" }
     return a*b
 }
-private fun roundedRatio(numerator:List<Long>,denominator:List<Long>):Long {
+internal fun roundedRatio(numerator:List<Long>,denominator:List<Long>):Long {
     val top=numerator.toMutableList();val bottom=denominator.toMutableList()
     for(i in top.indices) for(j in bottom.indices) {
         val g=gcd(top[i],bottom[j]);top[i]/=g;bottom[j]/=g
@@ -102,7 +102,7 @@ internal fun formatFx(value:Long, places:Int):String {
     val fractional=digits.takeLast(places).trimEnd('0')
     return (if(value<0)"-" else "")+digits.dropLast(places)+(if(fractional.isEmpty())"" else ".$fractional")
 }
-internal data class CurrencyAccountLink(val code:String,val name:String,val balance:String)
+internal data class CurrencyAccountLink(val code:String,val name:String,val balance:String,val cashCode:String?=null)
 
 /** Length-prefixed strings keep Arabic and exact Long amounts intact on Android and Wasm. */
 internal object CurrencyCatalogCodec {

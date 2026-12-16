@@ -51,9 +51,11 @@ fun ReportsScreen(repository: BusinessRepository) {
             when (tab) {
                 0 -> item {
                     ReportCard("قائمة الدخل") {
-                        ReportLine("الإيرادات", report.revenue)
+                        ReportLine("الإيرادات (شاملة فروق الصرف)", report.revenue)
+                        ReportLine("منها أرباح فروق الصرف", ledger.getAccounts().first{it.id==com.oyoplast.myoyobusinessapp.engine.AccountingEngine.ACC_FX_GAIN}.balance)
                         ReportLine("تكلفة المبيعات", report.costOfSales)
-                        ReportLine("المصروفات التشغيلية", report.operatingExpenses)
+                        ReportLine("المصروفات (شاملة فروق الصرف)", report.operatingExpenses)
+                        ReportLine("منها خسائر فروق الصرف", ledger.getAccounts().first{it.id==com.oyoplast.myoyobusinessapp.engine.AccountingEngine.ACC_FX_LOSS}.balance)
                         HorizontalDivider()
                         ReportLine("صافي الربح / الخسارة", report.netProfit)
                     }
