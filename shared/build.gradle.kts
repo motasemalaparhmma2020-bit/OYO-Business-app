@@ -44,6 +44,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation(libs.zxing.embedded)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
@@ -76,3 +77,4 @@ dependencies {
 compose.resources {
     packageOfResClass = "com.oyoplast.myoyobusinessapp.resources"
 }
+

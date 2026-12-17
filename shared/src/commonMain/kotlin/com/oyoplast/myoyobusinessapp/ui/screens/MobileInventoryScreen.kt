@@ -322,7 +322,12 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
             OutlinedTextField(minimumStock, { minimumStock = it }, Modifier.fillMaxWidth(), label = { Text("حد تنبيه المخزون") }, singleLine = true)
             OutlinedTextField(imageUrls, { imageUrls = it }, Modifier.fillMaxWidth(),
                 label = { Text("روابط الصور — رابط في كل سطر") }, minLines = 2, maxLines = 4)
-            Text("التقاط الصور ورفعها مباشرة سيُربط في OYO-05.2.", style = MaterialTheme.typography.bodySmall)
+            val currentImages = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            ProductMediaEditor(
+                imageRefs = currentImages,
+                onImageRefsChanged = { imageUrls = it.joinToString("\n") },
+                onBarcodeScanned = { code = it }
+            )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("نشر المنتج في المتجر", fontWeight = FontWeight.Medium)
@@ -391,4 +396,5 @@ private fun parseInventoryMoney(raw: String): Long? {
     if (fraction.length > 2 || fraction.any { it !in '0'..'9' }) return null
     return try { checkedAdd(whole * 100, fraction.padEnd(2, '0').toLong()) } catch (_: ArithmeticException) { null }
 }
+
 
