@@ -72,7 +72,7 @@ export default {
       const r=new Response(asset.body,asset)
       r.headers.set('Cache-Control','no-store')
       r.headers.set('X-Content-Type-Options','nosniff')
-      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: https://www.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: https://www.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       return r
     }
     if(!url.pathname.startsWith('/connect/')&&url.pathname!=='/store/api')return env.ASSETS.fetch(request)
@@ -84,4 +84,5 @@ export default {
     return env.LEDGER.get(id).fetch(request)
   }
 }
+
 

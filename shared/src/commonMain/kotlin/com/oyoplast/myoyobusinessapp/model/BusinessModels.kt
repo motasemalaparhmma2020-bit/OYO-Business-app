@@ -122,11 +122,12 @@ data class StoreOrder(
     val status: Status = Status.PENDING,
     val invoiceId: String? = null
 ) {
-    enum class Status { PENDING, COMPLETED, REJECTED }
+    enum class Status { PENDING, COMPLETED, DELIVERED, REJECTED, CANCELLED }
 }
 
 // Locations within one legal entity. Quantity is measured in thousandths of the base unit.
 data class Warehouse(val id: String, val name: String)
 data class StockTransfer(val id: String, val productId: String, val fromId: String, val toId: String,
     val quantityMilli: Long, val timestamp: Long, val reason: String)
+
 

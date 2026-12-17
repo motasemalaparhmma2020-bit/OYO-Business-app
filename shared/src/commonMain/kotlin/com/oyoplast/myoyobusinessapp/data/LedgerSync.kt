@@ -82,13 +82,16 @@ internal class LedgerSync(
     private suspend fun syncStore(business: BusinessRepository): String {
         val published=network("$key|business|store-publish|0|${business.storeCatalogEnvelope()}")
         if(!published.startsWith("store|"))return " • المتجر بانتظار الاتصال"
+        val statusReply=network("$key|business|store-status|0|${business.storeStatusEnvelope()}")
+        if(!statusReply.startsWith("status|"))return " • تعذر تحديث حالات الطلبات"
+        val conflictCount=statusReply.removePrefix("status|").split(',').count { it.isNotBlank() }
         val feed=network("$key|business|store-feed|$storeCursor|").split('\n')
         if(feed.firstOrNull()!="store")return " • تعذر جلب طلبات المتجر"
         var imported=0
         for(line in feed.drop(2)){
             val f=line.split('\t')
             val seq=f.getOrNull(1)?.toLongOrNull()
-            if(f.size!=7 || f[0]!="SO1" || seq==null || seq<=storeCursor)break
+            if(f.size!=8 || f[0]!="SO2" || seq==null || seq<=storeCursor)break
             val items=if(f[6].isBlank()) emptyList() else f[6].split(',').mapNotNull { item ->
                 val p=item.split(':')
                 if(p.size!=3)null else {
@@ -96,12 +99,15 @@ internal class LedgerSync(
                     if(quantity==null||price==null)null else BusinessRepository.RemoteStoreLine(p[0],quantity,price)
                 }
             }
-            if(items.isEmpty() || !business.receiveStoreOrder(f[2],f[3],f[4],f[5],items))break
-            storeCursor=seq;imported++
+            val existed=business.storeOrders.any { it.id==f[2] }
+            if(!existed && (items.isEmpty() || !business.receiveStoreOrder(f[2],f[3],f[4],f[5],items)))break
+            if(!business.applyRemoteStoreStatus(f[2],f[7]))break
+            storeCursor=seq;if(!existed)imported++
         }
-        if(imported==0)return " • المتجر متصل"
+        val conflictNotice=if(conflictCount>0)" • $conflictCount إلغاء يحتاج مراجعة" else ""
+        if(imported==0)return " • المتجر متصل$conflictNotice"
         val saved=exchange(business,null)
-        return " • وصل $imported طلب متجر • $saved"
+        return " • وصل $imported طلب متجر • $saved$conflictNotice"
     }
     private suspend fun exchange(business: BusinessRepository, personal: PersonalRepository?):String {
         blocked?.let { return it }
@@ -178,4 +184,5 @@ internal fun unboxArchive(payload:String,scope:String):String {
     val parts=payload.split('|',limit=4)
     return if(parts.size==4 && parts[1]==scope && (parts[2].toLongOrNull() ?: 0L)>0L)parts[3] else ""
 }
+
 

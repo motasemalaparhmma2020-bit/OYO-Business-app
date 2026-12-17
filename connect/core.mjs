@@ -51,6 +51,12 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE TABLE IF NOT EXISTS store_orders(seq INTEGER PRIMARY KEY,id TEXT UNIQUE,owner TEXT REFERENCES users,
       customer_phone TEXT,customer_name TEXT,note TEXT,items TEXT,created INTEGER);
     CREATE INDEX IF NOT EXISTS store_orders_owner ON store_orders(owner,seq);
+    CREATE TABLE IF NOT EXISTS store_order_status(id TEXT PRIMARY KEY REFERENCES store_orders(id),status TEXT,changed INTEGER);
+    CREATE TABLE IF NOT EXISTS store_order_events(seq INTEGER PRIMARY KEY,order_id TEXT REFERENCES store_orders(id),status TEXT,changed INTEGER);
+    CREATE UNIQUE INDEX IF NOT EXISTS store_event_once ON store_order_events(order_id,status);
+    INSERT OR IGNORE INTO store_order_events(order_id,status,changed)
+      SELECT o.id,COALESCE(s.status,'pending'),COALESCE(s.changed,o.created) FROM store_orders o
+      LEFT JOIN store_order_status s ON s.id=o.id;
   `)
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
@@ -81,11 +87,13 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     for(const line of lines){
       if(!line)continue
       const f=line.split('\t')
-      check(f.length===7&&f[0]==='P'&&/^[A-Za-z0-9._-]{1,100}$/.test(f[1])&&!ids.has(f[1]))
+      check((f.length===7||f.length===8)&&f[0]==='P'&&/^[A-Za-z0-9._-]{1,100}$/.test(f[1])&&!ids.has(f[1]))
       check(clean(f[2],160)&&(f[3]===''||clean(f[3],1000))&&clean(f[4],100))
       const price=Number(f[5]),stock=Number(f[6])
       check(money(price)&&Number.isSafeInteger(stock)&&stock>=0&&stock<=1e9)
-      ids.add(f[1]);products.push({id:f[1],name:f[2],description:f[3],category:f[4],price,stock})
+      const image=f[7]||''
+      check(image===''||(image.length<=1000&&/^https:\/\//.test(image)))
+      ids.add(f[1]);products.push({id:f[1],name:f[2],description:f[3],category:f[4],price,stock,image})
     }
     return products
   }
@@ -97,6 +105,24 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       const row=q('SELECT c.revision,c.body,u.name,u.phone FROM store_catalogs c JOIN users u ON u.id=c.owner WHERE u.phone=?').get(b.phone)
       check(row,'المتجر غير متاح',404)
       return {name:row.name,phone:row.phone,revision:row.revision,products:catalog(row.body)}
+    }
+    if(b.op==='track'){
+      check(typeof b.id==='string'&&phone(b.customerPhone))
+      const row=q(`SELECT o.id,o.created,COALESCE(t.changed,o.created) AS changed,s.name,COALESCE(t.status,'pending') AS status
+        FROM store_orders o JOIN users s ON s.id=o.owner LEFT JOIN store_order_status t ON t.id=o.id
+        WHERE o.id=? AND o.customer_phone=?`).get(b.id,b.customerPhone)
+      check(row,'الطلب غير موجود',404);return row
+    }
+    if(b.op==='cancel'){
+      check(typeof b.id==='string'&&phone(b.customerPhone))
+      const row=q(`SELECT o.owner,COALESCE(t.status,'pending') AS status FROM store_orders o
+        LEFT JOIN store_order_status t ON t.id=o.id WHERE o.id=? AND o.customer_phone=?`).get(b.id,b.customerPhone)
+      check(row,'الطلب غير موجود',404)
+      if(row.status==='cancelled')return {id:b.id,status:'cancelled'}
+      check(row.status==='pending','بدأ المتجر معالجة الطلب؛ تواصل معه للإلغاء',409)
+      q("INSERT OR REPLACE INTO store_order_status VALUES(?,'cancelled',?)").run(b.id,Date.now())
+      q("INSERT OR IGNORE INTO store_order_events(order_id,status,changed) VALUES(?,'cancelled',?)").run(b.id,Date.now())
+      notify(row.owner);return {id:b.id,status:'cancelled'}
     }
     check(b.op==='order'&&phone(b.storePhone)&&phone(b.customerPhone)&&clean(b.customerName,160))
     check(typeof b.id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(b.id))
@@ -123,6 +149,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     limit('store-order:'+b.customerPhone,8,60000)
     q('INSERT INTO store_orders(id,owner,customer_phone,customer_name,note,items,created) VALUES(?,?,?,?,?,?,?)')
       .run(b.id,row.owner,b.customerPhone,b.customerName.trim(),(b.note||'').trim(),packed,Date.now())
+    q("INSERT INTO store_order_status VALUES(?,'pending',?)").run(b.id,Date.now())
+    q("INSERT INTO store_order_events(order_id,status,changed) VALUES(?,'pending',?)").run(b.id,Date.now())
     notify(row.owner)
     return {id:b.id,status:'pending'}
   }
@@ -289,10 +317,34 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     }
     if(mode==='store-feed'){
       check(scope==='business')
-      const rows=q('SELECT seq,id,customer_phone,customer_name,note,items FROM store_orders WHERE owner=? AND seq>? ORDER BY seq LIMIT 20')
+      const rows=q(`SELECT e.seq,o.id,o.customer_phone,o.customer_name,o.note,o.items,e.status
+        FROM store_order_events e JOIN store_orders o ON o.id=e.order_id
+        WHERE o.owner=? AND e.seq>? ORDER BY e.seq LIMIT 40`)
         .all(uid,Number(version))
       return ['store',rows.at(-1)?.seq||version,...rows.map(r=>
-        ['SO1',r.seq,r.id,r.customer_name,r.customer_phone.slice(4),r.note,r.items].join('\t'))].join('\n')
+        ['SO2',r.seq,r.id,r.customer_name,r.customer_phone.slice(4),r.note,r.items,r.status].join('\t'))].join('\n')
+    }
+    if(mode==='store-status'){
+      check(scope==='business'&&(envelope==='SS1'||envelope.startsWith('SS1\n')))
+      const conflicts=[]
+      for(const line of envelope.split('\n').slice(1)){
+        if(!line)continue
+        const [id,status,...rest]=line.split('\t')
+        check(!rest.length&&/^[0-9a-f-]{36}$/.test(id)&&['accepted','rejected','delivered'].includes(status))
+        const row=q(`SELECT o.owner,COALESCE(s.status,'pending') AS current FROM store_orders o
+          LEFT JOIN store_order_status s ON s.id=o.id WHERE o.id=?`).get(id)
+        check(row&&row.owner===uid,'طلب غير مصرح',403)
+        if(row.current==='cancelled'){conflicts.push(id);continue}
+        const allowed=(row.current==='pending'&&['accepted','rejected'].includes(status))||
+          (row.current==='accepted'&&status==='delivered')||row.current===status
+        check(allowed,'انتقال حالة غير صالح',409)
+        if(row.current!==status){
+          const now=Date.now()
+          q('INSERT OR REPLACE INTO store_order_status VALUES(?,?,?)').run(id,status,now)
+          q('INSERT OR IGNORE INTO store_order_events(order_id,status,changed) VALUES(?,?,?)').run(id,status,now)
+        }
+      }
+      return 'status|'+conflicts.join(',')
     }
     if(mode==='feed'){
       const owner=who(device.session)
@@ -552,4 +604,5 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     }catch(e){res.statusCode=e.status||500;res.end(JSON.stringify({error:e.status?e.message:'تعذر إكمال الطلب'}))}
   }
 }
+
 

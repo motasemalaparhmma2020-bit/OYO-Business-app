@@ -424,12 +424,14 @@ private fun StoreOrdersScreen(repository: BusinessRepository) {
                         Text(order.customerName, fontWeight = FontWeight.Bold)
                         Text(when (order.status) {
                             StoreOrder.Status.PENDING -> "معلق"
-                            StoreOrder.Status.COMPLETED -> "تمت الفوترة"
+                            StoreOrder.Status.COMPLETED -> "قيد التجهيز"
+                            StoreOrder.Status.DELIVERED -> "تم التسليم"
                             StoreOrder.Status.REJECTED -> "مرفوض"
+                            StoreOrder.Status.CANCELLED -> "ألغاه العميل"
                         }, color = when (order.status) {
                             StoreOrder.Status.PENDING -> Color(0xFFD97706)
-                            StoreOrder.Status.COMPLETED -> Color(0xFF16803D)
-                            StoreOrder.Status.REJECTED -> MaterialTheme.colorScheme.error
+                            StoreOrder.Status.COMPLETED, StoreOrder.Status.DELIVERED -> Color(0xFF16803D)
+                            StoreOrder.Status.REJECTED, StoreOrder.Status.CANCELLED -> MaterialTheme.colorScheme.error
                         })
                     }
                     Text("🇾🇪 +967 ${order.customerPhone}", style = MaterialTheme.typography.bodySmall)
@@ -453,6 +455,12 @@ private fun StoreOrdersScreen(repository: BusinessRepository) {
                                 else "تعذر القبول؛ تحقق من المخزون وبيانات الطلب."
                             }, Modifier.weight(1f)) { Text("قبول وفوترة") }
                         }
+                    }
+                    if (order.status == StoreOrder.Status.COMPLETED) {
+                        Button(onClick = {
+                            message = if(repository.deliverStoreOrder(order.id)) "تم تسجيل تسليم الطلب للعميل."
+                            else "تعذر تحديث حالة التسليم."
+                        }, Modifier.fillMaxWidth()) { Text("تأكيد التسليم") }
                     }
                 }
             }
@@ -629,5 +637,6 @@ private fun parseInventoryMoney(raw: String): Long? {
     if (fraction.length > 2 || fraction.any { it !in '0'..'9' }) return null
     return try { checkedAdd(whole * 100, fraction.padEnd(2, '0').toLong()) } catch (_: ArithmeticException) { null }
 }
+
 
 

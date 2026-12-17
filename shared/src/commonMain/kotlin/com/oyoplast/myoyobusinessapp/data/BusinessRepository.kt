@@ -422,9 +422,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val old = before[index]
             val next = after[index]
             if (old == next) continue
-            if (old.status != StoreOrder.Status.PENDING ||
-                next.status !in setOf(StoreOrder.Status.COMPLETED, StoreOrder.Status.REJECTED) ||
-                orderPayload(old) != orderPayload(next)) return false
+            val allowed = (old.status == StoreOrder.Status.PENDING && next.status in setOf(
+                StoreOrder.Status.COMPLETED, StoreOrder.Status.REJECTED, StoreOrder.Status.CANCELLED)) ||
+                (old.status == StoreOrder.Status.COMPLETED && next.status == StoreOrder.Status.DELIVERED)
+            if (!allowed || orderPayload(old) != orderPayload(next)) return false
         }
         return true
     }
@@ -452,8 +453,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 StoreOrder.Status.PENDING -> {
                     require(order.invoiceId == null)
                 }
-                StoreOrder.Status.REJECTED -> require(order.invoiceId == null)
-                StoreOrder.Status.COMPLETED -> {
+                StoreOrder.Status.REJECTED, StoreOrder.Status.CANCELLED -> require(order.invoiceId == null)
+                StoreOrder.Status.COMPLETED, StoreOrder.Status.DELIVERED -> {
                     val invoice = invoices.getValue(requireNotNull(order.invoiceId))
                     require(invoice.type == Invoice.InvoiceType.SALE &&
                         invoice.status == Invoice.InvoiceStatus.COMPLETED &&
@@ -515,6 +516,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             append('\n').append("P\t").append(product.id).append('\t').append(name).append('\t')
                 .append(storeField(product.description, 1000)).append('\t').append(category).append('\t')
                 .append(product.sellPrice).append('\t').append(product.stockQuantity.toLong().coerceAtMost(1_000_000_000L))
+                .append('\t').append(product.imageUrls.firstOrNull { Regex("https://[^\\s|]{1,990}").matches(it) }.orEmpty())
         }
     }
 
@@ -540,6 +542,40 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val old = storeOrders.find { it.id == id }
         if (old != null) return orderPayload(old).copy(timestamp = 0L) == incoming.copy(timestamp = 0L)
         return transact(BusinessAction.SALE) { storeOrderRows.add(incoming); true }
+    }
+
+    internal fun applyRemoteStoreStatus(orderId: String, remoteStatus: String): Boolean {
+        val index = storeOrders.indexOfFirst { it.id == orderId }
+        if (index < 0) return false
+        val order = storeOrders[index]
+        if (remoteStatus == "pending") return true
+        if (remoteStatus == "cancelled") {
+            if (order.status == StoreOrder.Status.CANCELLED) return true
+            if (order.status != StoreOrder.Status.PENDING) return false
+            return transact(BusinessAction.SALE) {
+                storeOrderRows[index] = order.copy(status = StoreOrder.Status.CANCELLED); true
+            }
+        }
+        return when(remoteStatus) {
+            "accepted" -> order.status in setOf(StoreOrder.Status.COMPLETED, StoreOrder.Status.DELIVERED)
+            "rejected" -> order.status == StoreOrder.Status.REJECTED
+            "delivered" -> order.status == StoreOrder.Status.DELIVERED
+            else -> false
+        }
+    }
+
+    internal fun storeStatusEnvelope(): String = buildString {
+        append("SS1")
+        for (order in storeOrders) {
+            val status = when(order.status) {
+                StoreOrder.Status.PENDING, StoreOrder.Status.CANCELLED -> null
+                StoreOrder.Status.COMPLETED -> "accepted"
+                StoreOrder.Status.DELIVERED -> "delivered"
+                StoreOrder.Status.REJECTED -> "rejected"
+            }
+            if(status != null && Regex("[0-9a-f-]{36}").matches(order.id))
+                append('\n').append(order.id).append('\t').append(status)
+        }
     }
 
     fun rejectStoreOrder(orderId: String): Boolean = transact(BusinessAction.SALE) {
@@ -572,6 +608,13 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (!processSaleInternal(customer.id, customer.name, items, 0L, 0L, FundsAccount.CASH, invoiceId))
             return@transact false
         storeOrderRows[orderIndex] = order.copy(status = StoreOrder.Status.COMPLETED, invoiceId = invoiceId)
+        true
+    }
+
+    fun deliverStoreOrder(orderId: String): Boolean = transact(BusinessAction.SALE) {
+        val index = storeOrders.indexOfFirst { it.id == orderId }
+        if(index < 0 || storeOrders[index].status != StoreOrder.Status.COMPLETED) return@transact false
+        storeOrderRows[index] = storeOrders[index].copy(status = StoreOrder.Status.DELIVERED)
         true
     }
 
@@ -1142,6 +1185,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 }
+
 
 
 
