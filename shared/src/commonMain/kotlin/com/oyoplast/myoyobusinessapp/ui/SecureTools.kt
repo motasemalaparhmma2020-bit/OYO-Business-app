@@ -28,8 +28,6 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
     val open = connectLauncher()
     var dialog by remember { mutableStateOf(false) }
 
-    var query by remember { mutableStateOf("") }
-    var answer by remember { mutableStateOf("") }
     var unavailable by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Heading(if(individual)"خدمات الحساب الشخصي" else "خدمات النشاط التجاري")
@@ -45,25 +43,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             SyncPanel(individual,link)
         }
     }
-    if (dialog) {
-        fun close() { dialog = false; query = ""; answer = "" }
-        AlertDialog(onDismissRequest = { close() },
-            title = { Text("بحث وتحليل محلي") },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    Text(if(individual)"الإجابات من دفتر الأفراد على هذا الجهاز" else "الإجابات من دفتر النشاط على هذا الجهاز")
-                    OutlinedTextField(query, { query = it.take(100); answer = "" },
-                        label = { Text(if (individual) "مصروفاتي، الادخار، الديون" else "ربح اليوم، الصندوق، اسم أو رقم") })
-                    Button(onClick = {
-                        answer = runCatching {
-                            if (!individual) LocalInsights.business(business, query)
-                            else personal?.let { LocalInsights.personal(it, query) } ?: "البيانات الشخصية غير متاحة"
-                        }.getOrDefault("تعذر حساب النتيجة، راجع البيانات")
-                    }) { Text("بحث") }
-                    Text(answer)
-                }
-            }, confirmButton = { TextButton(onClick = { close() }) { Text("إغلاق") } })
-    }
+    if (dialog) OyoAssistantChat(business, personal, individual) { dialog = false }
 }
 
 @Composable

@@ -311,6 +311,17 @@ def main():
                 open_personal(page,args.url);visible(page,"680 ر.ي")
                 tab(page,3);visible(page,"QA-person")
             step("profile edit and final reload",profile)
+            def assistant():
+                tab(page,3);click(page,"مساعد أويو","button")
+                visible(page,"مساعد أويو")
+                click(page,"خطة شهرية")
+                visible(page,"خطة مقترحة")
+                click(page,"المحاسب")
+                field(page,"اكتب سؤالك","رصيدي")
+                click(page,"إرسال")
+                visible(page,"إجمالي النقد")
+                click(page,"إغلاق")
+            step("assistant chat with agents answers from the local book",assistant)
             # Raw reference values differ; no automated claim of pixel-perfect.
         except Exception as e:
             report["blocked_or_failed"]=str(e)[:1800]

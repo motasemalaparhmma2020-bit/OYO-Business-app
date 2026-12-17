@@ -1,0 +1,355 @@
+package com.oyoplast.myoyobusinessapp.data
+
+import com.oyoplast.myoyobusinessapp.engine.financialReport
+import com.oyoplast.myoyobusinessapp.engine.periodIncome
+import com.oyoplast.myoyobusinessapp.model.Contact
+import com.oyoplast.myoyobusinessapp.model.Invoice
+import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
+import kotlin.time.Clock
+import kotlin.time.ExperimentalTime
+
+/** Five local agents over the device's own books. No network call, no data leaves the device. */
+enum class AssistantAgent(val title: String, val icon: String, val hint: String) {
+    ACCOUNTANT("المحاسب", "receipt", "كشف حساب طرف أو سند أو ربح اليوم"),
+    INVENTORY("المخزون", "box", "أصناف ناقصة أو راكدة وقيمة المخزون"),
+    SALES("المبيعات", "cart", "مبيعات اليوم والعملاء الآجلون والأكثر بيعًا"),
+    ADVISOR("المستشار", "chart", "تحليل الربح والخطة الشهرية والنصائح"),
+    SUPPORT("الدعم", "info", "كيف تستخدم أويو وحل المشكلات"),
+}
+
+data class AssistantContext(
+    val business: BusinessRepository? = null,
+    val personal: PersonalRepository? = null,
+    val nowMillis: Long = 0L,
+)
+
+data class AssistantReply(val text: String, val suggestions: List<String> = emptyList())
+
+/** Deterministic Arabic-first intent routing; works offline and inside the Wasm web build. */
+object OyoAssistant {
+    private fun normalize(value: String) = value.trim().lowercase().map {
+        when (it) {
+            'أ', 'إ', 'آ' -> 'ا'
+            'ى' -> 'ي'
+            'ة' -> 'ه'
+            in '٠'..'٩' -> '0' + (it - '٠')
+            else -> it
+        }
+    }.joinToString("").filterNot { it in setOf('ً', 'ٌ', 'ٍ', 'َ', 'ُ', 'ِ', 'ّ', 'ْ') }
+
+    private fun dayStart(now: Long) = now - (now + 10800000L) % 86400000L
+    private fun counts(query: String, vararg words: String) = words.any { normalize(it) in query }
+
+    fun suggestions(agent: AssistantAgent, ctx: AssistantContext): List<String> = when (agent) {
+        AssistantAgent.ACCOUNTANT -> listOf("ربح اليوم", "كشف حساب أحمد", "أرصدة الصناديق", "السندات رقم 1001")
+        AssistantAgent.INVENTORY -> listOf("أصناف ناقصة", "أصناف راكدة", "قيمة المخزون", "صنف أكياس")
+        AssistantAgent.SALES -> listOf("مبيعات اليوم", "العملاء الآجلون", "الأكثر بيعًا")
+        AssistantAgent.ADVISOR -> listOf("حلل الربح", "خطة شهرية", "نصائح لتوفير المصروف")
+        AssistantAgent.SUPPORT -> listOf("كيف أنسخ بياناتي", "كيف تعمل المزامنة", "قفل جهاز الكاشير", "مشكلة في المتجر")
+    }
+
+    fun greet(agent: AssistantAgent, ctx: AssistantContext): AssistantReply {
+        val who = when {
+            ctx.business != null -> "دفتر النشاط"
+            ctx.personal != null -> "الدفتر الشخصي"
+            else -> "دون دفتر مفتوح"
+        }
+        return AssistantReply(
+            "أنا وكيل ${agent.title} في مساعد أويو، أعمل على $who داخل جهازك دون إنترنت. " + agent.hint + ".",
+            suggestions(agent, ctx),
+        )
+    }
+
+    @OptIn(ExperimentalTime::class)
+    fun ask(agent: AssistantAgent, raw: String, ctx: AssistantContext): AssistantReply {
+        val q = normalize(raw)
+        if (q.isEmpty()) return greet(agent, ctx)
+        val now = if (ctx.nowMillis > 0) ctx.nowMillis else Clock.System.now().toEpochMilliseconds()
+        return try {
+            when (agent) {
+                AssistantAgent.ACCOUNTANT -> accountant(q, ctx, now)
+                AssistantAgent.INVENTORY -> inventory(q, ctx)
+                AssistantAgent.SALES -> sales(q, ctx, now)
+                AssistantAgent.ADVISOR -> advisor(q, ctx, now)
+                AssistantAgent.SUPPORT -> support(q)
+            }
+        } catch (_: Exception) {
+            AssistantReply("تعذر حساب الإجابة ضمن حدود القيم المالية. راجع البيانات أو جرّب سؤالًا آخر.",
+                suggestions(agent, ctx))
+        }
+    }
+
+    private fun accountant(q: String, ctx: AssistantContext, now: Long): AssistantReply {
+        val business = ctx.business
+        val personal = ctx.personal
+        if (business != null) {
+            val contact = business.contacts.find { normalize(it.name) in q || (it.phone.length >= 5 && it.phone in q) }
+            if (contact != null) {
+                val invoices = business.invoices.filter { it.contactId == contact.id }
+                val vouchers = business.vouchers.filter { it.contactId == contact.id }
+                val type = if (contact.type == Contact.ContactType.CUSTOMER) "عميل (له علينا أو علينا له)" else "مورد"
+                val last = (invoices.map { it.id + " " + it.totalAmount.toFormattedMoney() } +
+                    vouchers.map { it.id + " " + it.amount.toFormattedMoney() }).takeLast(5)
+                return AssistantReply(
+                    "كشف ${contact.name} ($type • ${contact.phone.ifBlank { "بلا رقم" }})\n" +
+                        "الرصيد: ${contact.balance.toFormattedMoney()}\n" +
+                        "فواتير: ${invoices.size} • سندات: ${vouchers.size}\n" +
+                        (if (last.isEmpty()) "لا حركات بعد." else "آخر الحركات:\n" + last.joinToString("\n")),
+                    listOf("مبيعات اليوم", "أرصدة الصناديق", "خطة شهرية"),
+                )
+            }
+            val digits = q.filter { it.isDigit() }
+            if (digits.isNotEmpty()) {
+                val invoice = business.invoices.find { normalize(it.id).contains(digits) }
+                if (invoice != null) return AssistantReply(
+                    "الفاتورة ${invoice.id} • ${invoice.type.name} • ${invoice.status.name}\n" +
+                        "الطرف: ${invoice.contactName ?: "عميل نقدي"}\n" +
+                        "الإجمالي: ${invoice.totalAmount.toFormattedMoney()} • المدفوع: ${invoice.paidAmount.toFormattedMoney()} • الخصم: ${invoice.discount.toFormattedMoney()}\n" +
+                        invoice.items.joinToString("\n") { "• ${it.productName} × ${it.quantity} = ${it.total.toFormattedMoney()}" },
+                    listOf("أرصدة الصناديق", "ربح اليوم"),
+                )
+                val voucher = business.vouchers.find { normalize(it.id).contains(digits) }
+                if (voucher != null) return AssistantReply(
+                    "السند ${voucher.id} • ${voucher.type.name}\nالطرف: ${voucher.contactName ?: "غير محدد"}\nالمبلغ: ${voucher.amount.toFormattedMoney()}\n${voucher.notes}",
+                    listOf("أرصدة الصناديق"),
+                )
+            }
+            if (counts(q, "ربح", "خساره", "ارباح", "نتيجه")) {
+                val start = if (counts(q, "اليوم")) dayStart(now) else 0L
+                val revenue: Long
+                val netProfit: Long
+                if (start > 0) {
+                    val report = business.accountingEngine.periodIncome(start, now)
+                    revenue = report.revenue; netProfit = report.netProfit
+                } else {
+                    val report = business.accountingEngine.financialReport()
+                    revenue = report.revenue; netProfit = report.netProfit
+                }
+                val label = if (start > 0) "اليوم" else "منذ آخر إقفال"
+                val advice = if (netProfit < 0) "تنبيه: النتيجة خسارة. راجع المصروفات والمرتجعات." else "استمر — النتيجة موجبة."
+                return AssistantReply(
+                    "النتيجة $label\nالإيرادات: ${revenue.toFormattedMoney()}\nالصافي: ${netProfit.toFormattedMoney()}\n$advice",
+                    listOf("مبيعات اليوم", "أصناف راكدة", "خطة شهرية"),
+                )
+            }
+            if (counts(q, "صندوق", "صناديق", "رصيد", "ارصده", "محفظه", "محافظ", "بنك", "بنوك", "نقد", "نقود")) {
+                val funds = BusinessRepository.FundsAccount.entries.joinToString("\n") {
+                    it.title + ": " + business.fundsBalance(it).toFormattedMoney()
+                }
+                val currencies = business.currencyLinks().joinToString("\n") { it.name + ": " + it.balance }
+                return AssistantReply("أرصدة الحسابات:\n$funds\n$currencies", listOf("ربح اليوم", "كشف حساب أحمد"))
+            }
+            if (counts(q, "متاخر", "مديون", "مستحق")) {
+                val rows = business.contacts.filter { it.balance != 0L }
+                    .sortedByDescending { kotlin.math.abs(it.balance) }.take(10)
+                return AssistantReply(
+                    if (rows.isEmpty()) "لا توجد أرصدة مستحقة على الأطراف."
+                    else "الأرصدة المستحقة:\n" + rows.joinToString("\n") {
+                        it.name + " • " + it.balance.toFormattedMoney() + (if (it.type == Contact.ContactType.CUSTOMER) " لنا" else " علينا")
+                    },
+                    listOf("مبيعات اليوم", "خطة شهرية"),
+                )
+            }
+        }
+        if (personal != null) {
+            val debt = personal.debts.find { normalize(it.name) in q || (it.phone.length >= 5 && it.phone in q) }
+            if (debt != null) return AssistantReply(
+                "الدين ${debt.name} • ${if (debt.owed) "عليّ" else "لي"}\n" +
+                    "المتبقي: ${personal.money(personal.debtBalance(debt.id))}\n" +
+                    "الأصل: ${personal.money(personal.debtOriginal(debt.id))}\n" +
+                    (if (debt.dueDate.isBlank()) "بلا تاريخ استحقاق." else "الاستحقاق: ${debt.dueDate}"),
+                listOf("مصروفاتي", "رصيدي", "الادخار"),
+            )
+            if (counts(q, "ربح", "خساره", "صافي", "دخل", "مصروف")) {
+                val insight = LocalInsights.personal(personal, "مصروفاتي")
+                return AssistantReply(insight, listOf("الادخار", "ديوني", "خطة شهرية"))
+            }
+            if (counts(q, "رصيد", "محفظه", "نقد")) return AssistantReply(
+                "إجمالي النقد: ${personal.money(personal.totals.cash)}\n" +
+                    personal.wallets.joinToString("\n") { it.name + ": " + personal.money(personal.walletBalance(it.id)) },
+                listOf("مصروفاتي", "الادخار"),
+            )
+            if (counts(q, "دين", "ديون")) return AssistantReply(
+                "عليّ: ${personal.money(personal.totals.owed)} • لي: ${personal.money(personal.totals.receivable)}",
+                listOf("مصروفاتي", "الادخار"),
+            )
+            if (counts(q, "ادخار", "هدف")) return AssistantReply(
+                LocalInsights.personal(personal, "الادخار"), listOf("مصروفاتي", "رصيدي"),
+            )
+        }
+        return AssistantReply("لم أجد طرفًا أو مستندًا مطابقًا. جرّب اسمًا أو رقم هاتف أو رقم سند.",
+            suggestions(AssistantAgent.ACCOUNTANT, ctx))
+    }
+
+    private fun inventory(q: String, ctx: AssistantContext): AssistantReply {
+        val business = ctx.business
+            ?: return AssistantReply("المخزون متاح داخل حساب النشاط التجاري.", listOf("كيف أفتح حساب النشاط"))
+        if (counts(q, "قيمه", "تكلفه")) return AssistantReply(
+            "قيمة المخزون بالتكلفة: ${business.products.sumOf { it.inventoryValue }.toFormattedMoney()}\n" +
+                "عدد الأصناف: ${business.products.size}",
+            listOf("أصناف ناقصة", "أصناف راكدة"),
+        )
+        val movedRecently = business.invoices.flatMap { it.items }.map { it.productId }.toSet()
+        if (counts(q, "راكد", "راكده", "بطيء", "بطيئه")) {
+            val stagnant = business.products.filter { it.id !in movedRecently }
+            return AssistantReply(
+                if (stagnant.isEmpty()) "كل الأصناف تحرّكت في الفواتير الأخيرة."
+                else "أصناف راكدة (بلا حركة في الفواتير):\n" + stagnant.take(15).joinToString("\n") {
+                    "• " + it.name + " • " + it.stockQuantity + " " + it.unit + " • " + it.sellPrice.toFormattedMoney()
+                },
+                listOf("أصناف ناقصة", "قيمة المخزون"),
+            )
+        }
+        if (counts(q, "ناقص", "ناقصه", "نفد", "منتهي", "منتهيه", "قليل", "حد التنبيه")) {
+            val low = business.products.filter { it.stockQuantity <= it.minimumStock || it.stockQuantity <= 0.0 }
+            return AssistantReply(
+                if (low.isEmpty()) "لا توجد أصناف عند حد التنبيه أو نافدة."
+                else "أصناف تحتاج شراء:\n" + low.take(15).joinToString("\n") {
+                    "• " + it.name + " • المتاح " + it.stockQuantity + " " + it.unit + " • حد التنبيه " + it.minimumStock
+                },
+                listOf("أصناف راكدة", "قيمة المخزون"),
+            )
+        }
+        val product = business.products.find { normalize(it.name) in q || (it.barcode.isNotBlank() && it.barcode in q) }
+        if (product != null) return AssistantReply(
+            "${product.name} • ${product.category}\nالمتاح: ${product.stockQuantity} ${product.unit}\n" +
+                "الشراء: ${product.buyPrice.toFormattedMoney()} • التجزئة: ${product.sellPrice.toFormattedMoney()}\n" +
+                "الجملة: ${product.wholesalePrice.toFormattedMoney()} • نصف الجملة: ${product.semiWholesalePrice.toFormattedMoney()}\n" +
+                "الباركود: ${product.barcode.ifBlank { "بلا باركود" }} • حد التنبيه: ${product.minimumStock}",
+            listOf("أصناف ناقصة", "قيمة المخزون"),
+        )
+        return AssistantReply("اسألني عن صنف بالاسم أو الباركود، أو عن الناقص والراكد وقيمة المخزون.",
+            suggestions(AssistantAgent.INVENTORY, ctx))
+    }
+
+    private fun sales(q: String, ctx: AssistantContext, now: Long): AssistantReply {
+        val business = ctx.business
+            ?: return AssistantReply("المبيعات متاحة داخل حساب النشاط التجاري.", listOf("كيف أفتح حساب النشاط"))
+        // Best sellers first: "الأكثر بيعًا" contains "بيع" and would otherwise be
+        // swallowed by the today branch.
+        if (counts(q, "افضل", "اكثر", "الاعلي")) {
+            val counts = mutableMapOf<String, Double>()
+            for (invoice in business.invoices.filter { it.type == Invoice.InvoiceType.SALE }) {
+                for (item in invoice.items) counts[item.productName] = (counts[item.productName] ?: 0.0) + item.quantity
+            }
+            val top = counts.entries.sortedByDescending { it.value }.take(10)
+            return AssistantReply(
+                if (top.isEmpty()) "لا توجد مبيعات بعد."
+                else "الأكثر بيعًا:\n" + top.joinToString("\n") { "• " + it.key + " • " + it.value },
+                listOf("مبيعات اليوم", "أصناف راكدة"),
+            )
+        }
+        if (counts(q, "اليوم", "مبيعات", "بيع")) {
+            val start = dayStart(now)
+            val today = business.invoices.filter { it.timestamp in start..now && it.status == Invoice.InvoiceStatus.COMPLETED }
+            val sales = today.filter { it.type == Invoice.InvoiceType.SALE }
+            val returns = today.filter { it.type == Invoice.InvoiceType.SALE_RETURN }
+            val total = sales.fold(0L) { sum, invoice -> sum + invoice.totalAmount }
+            val ret = returns.fold(0L) { sum, invoice -> sum + invoice.totalAmount }
+            return AssistantReply(
+                "مبيعات اليوم: ${sales.size} فاتورة • ${total.toFormattedMoney()}\n" +
+                    "المرتجعات: ${returns.size} • ${ret.toFormattedMoney()}\n" +
+                    "الصافي: ${(total - ret).toFormattedMoney()}",
+                listOf("العملاء الآجلون", "الأكثر بيعًا", "ربح اليوم"),
+            )
+        }
+        if (counts(q, "اجل", "عملاء", "مديونين")) {
+            val rows = business.contacts.filter { it.type == Contact.ContactType.CUSTOMER && it.balance > 0 }
+                .sortedByDescending { it.balance }
+            return AssistantReply(
+                if (rows.isEmpty()) "لا توجد مبيعات آجلة مفتوحة."
+                else "عملاء عليهم أرصدة:\n" + rows.take(15).joinToString("\n") { "• " + it.name + " • " + it.balance.toFormattedMoney() },
+                listOf("مبيعات اليوم", "خطة شهرية"),
+            )
+        }
+        return AssistantReply("اسألني عن مبيعات اليوم أو العملاء الآجلين أو الأكثر بيعًا.",
+            suggestions(AssistantAgent.SALES, ctx))
+    }
+
+    private fun advisor(q: String, ctx: AssistantContext, now: Long): AssistantReply {
+        val business = ctx.business
+        val personal = ctx.personal
+        if (counts(q, "خطه", "خطة", "شهري", "اسبوعي", "سنوي")) {
+            val base = business?.accountingEngine?.financialReport()?.netProfit
+                ?: personal?.let { it.monthAmount(it.month, PersonalKind.INCOME) - it.monthAmount(it.month, PersonalKind.EXPENSE) }
+                ?: 0L
+            return AssistantReply(
+                "خطة مقترحة (بناءً على الصافي الحالي):\n" +
+                    "• أسبوعيًا: راجع المصروفات وسدّد أقرب استحقاق دين.\n" +
+                    "• شهريًا: خصص 50% تشغيلًا، 30% التزامات، 20% ادخارًا — واحتفظ بأي فائض احتياطيًا.\n" +
+                    "• سنويًا: راجع الأصناف الراكدة والأسعار وحوّل الادخار إلى هدف محدد.\n" +
+                    "الصافي الحالي: ${if (business != null) base.toFormattedMoney() else personal?.money(base) ?: "0"}",
+                listOf("حلل الربح", "أصناف راكدة", "اقتراح ميزانية"),
+            )
+        }
+        if (counts(q, "ميزانيه", "اقترح", "توفير", "مصروف")) {
+            val lines = mutableListOf<String>()
+            if (personal != null) {
+                val income = personal.monthAmount(personal.month, PersonalKind.INCOME)
+                val expense = personal.monthAmount(personal.month, PersonalKind.EXPENSE)
+                lines += "الدخل: ${personal.money(income)} • المصروف: ${personal.money(expense)}"
+                if (income > 0) lines += "نسبة المصروف: ${(expense * 100 / income)}% من الدخل."
+                val over = personal.budgets.filter { b -> personal.monthAmount(b.month, PersonalKind.EXPENSE, b.category) > b.limit }
+                if (over.isNotEmpty()) lines += "تجاوزت: " + over.joinToString("، ") { it.category }
+                personal.debts.filter { it.dueDate.isNotBlank() && it.dueDate < personal.today && personal.debtBalance(it.id) > 0 }
+                    .take(5).forEach { lines += "دين متأخر: ${it.name} ${personal.money(personal.debtBalance(it.id))} استحقاق ${it.dueDate}" }
+            }
+            if (business != null) {
+                val report = business.accountingEngine.financialReport()
+                lines += "الإيرادات: ${report.revenue.toFormattedMoney()} • الصافي: ${report.netProfit.toFormattedMoney()}"
+                if (report.revenue > 0) lines += "هامش الصافي: ${(report.netProfit * 100 / report.revenue)}%."
+            }
+            if (lines.isEmpty()) lines += "افتح دفتر النشاط أو الدفتر الشخصي لأحسب لك تحليلًا."
+            return AssistantReply(lines.joinToString("\n"), listOf("خطة شهرية", "أصناف ناقصة"))
+        }
+        if (counts(q, "ربح", "حلل", "تحليل", "خساره")) {
+            if (business != null) {
+                val report = business.accountingEngine.financialReport()
+                val verdict = when {
+                    report.netProfit < 0 -> "النتيجة خسارة الآن: أوقف المصروفات غير الضرورية وراجع المرتجعات والأسعار."
+                    report.revenue > 0 && report.netProfit * 100 / report.revenue < 10 -> "الهامش منخفض (أقل من 10%): ارفع الأسعار قليلًا أو قلّل تكلفة الشراء."
+                    else -> "الأداء جيد: استمر وراجع المخزون الراكد لتحسين السيولة."
+                }
+                return AssistantReply(
+                    "الإيرادات: ${report.revenue.toFormattedMoney()}\nالصافي: ${report.netProfit.toFormattedMoney()}\n$verdict",
+                    listOf("خطة شهرية", "الأكثر بيعًا", "أصناف راكدة"),
+                )
+            }
+            if (personal != null) return AssistantReply(
+                "الصافي هذا الشهر: " + personal.money(personal.monthAmount(personal.month, PersonalKind.INCOME) -
+                    personal.monthAmount(personal.month, PersonalKind.EXPENSE)) +
+                    "\nحافظ على نسبة ادخار لا تقل عن 10% من الدخل.",
+                listOf("خطة شهرية", "الادخار"),
+            )
+        }
+        return AssistantReply("أطلب تحليل ربح أو خطة شهرية أو اقتراح ميزانية.",
+            suggestions(AssistantAgent.ADVISOR, ctx))
+    }
+
+    private fun support(q: String): AssistantReply {
+        if (counts(q, "نسخ", "احتياط", "استعاده")) return AssistantReply(
+            "النسخ الاحتياطي: حسابي ← النسخ الاحتياطي والاستعادة. اختر كلمة مرور 12 حرفًا على الأقل، ثم «تجهيز نسخة مشفرة» و«حفظ ملف النسخة». الاستعادة تُقبل في دفتر فارغ فقط. احفظ كلمة المرور خارج الجهاز.",
+            listOf("كيف تعمل المزامنة", "مشكلة في المتجر"),
+        )
+        if (counts(q, "مزامنه", "مزامنة", "انترنت", "اتصال")) return AssistantReply(
+            "المزامنة تعمل تلقائيًا عند توفر الإنترنت: من «حسابي» ← «مزامنة الدفتر» تربط الجهاز برمز، ثم تُزامن الكتابات تلقائيًا وتُحفظ محليًا عند الانقطاع وتُعاد عند العودة. لا تُغلق التطبيق أثناء أول ربط.",
+            listOf("كيف أنسخ بياناتي", "مشكلة في المتجر"),
+        )
+        if (counts(q, "قفل", "كاشير", "دخول", "صلاحيات", "موظف")) return AssistantReply(
+            "للتسليم لموظف: حسابي ← صلاحيات الجهاز ← «ربط جهاز المحل بالمالك». بعد الربط يمكنك القفل والفتح، والأدوار (كاشير/أمين مخزن/محاسب/مراجع) تحدّ ما يمكنه فعله. الأدوار ليست مصادقة قوية — احمِ الجهاز برمز قفل النظام.",
+            listOf("كيف تعمل المزامنة", "كيف أنسخ بياناتي"),
+        )
+        if (counts(q, "متجر", "طلب", "طلب شراء")) return AssistantReply(
+            "المتجر: العميل يدخل رقم هاتف المحل على صفحة المتجر، يتصفح المنتجات ويرسل طلبًا. في التطبيق: المخزون ← «متجر المحل» لنشر المنتجات، و«طلبات المتجر» لقبول الطلب أو رفضه، ثم اعتماد الفاتورة والتسليم من دورة البيع.",
+            listOf("كيف تعمل المزامنة", "كيف أنسخ بياناتي"),
+        )
+        if (counts(q, "نقاط البيع", "بيع", "فاتوره")) return AssistantReply(
+            "نقاط البيع: تبويب «البيع» ← أضف الصنف إلى السلة ← «متابعة البيع» ← «متابعة للدفع» ← اختر طريقة الدفع (مدفوع/آجل/جزئي) وحساب الاستلام ← «تأكيد البيع». الفاتورة تُحفظ في السجل وتُخصم من المخزون.",
+            listOf("كيف أنسخ بياناتي", "كيف تعمل المزامنة"),
+        )
+        return AssistantReply(
+            "يمكنني شرح: النسخ الاحتياطي، المزامنة، قفل جهاز الكاشير، المتجر وطلباته، ونقاط البيع. اسأل بأي صياغة.",
+            suggestions(AssistantAgent.SUPPORT, AssistantContext()),
+        )
+    }
+}
