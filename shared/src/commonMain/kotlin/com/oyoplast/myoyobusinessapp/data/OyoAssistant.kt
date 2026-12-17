@@ -21,6 +21,7 @@ data class AssistantContext(
     val business: BusinessRepository? = null,
     val personal: PersonalRepository? = null,
     val nowMillis: Long = 0L,
+    val individual: Boolean = false,
 )
 
 data class AssistantReply(val text: String, val suggestions: List<String> = emptyList())
@@ -50,6 +51,7 @@ object OyoAssistant {
 
     fun greet(agent: AssistantAgent, ctx: AssistantContext): AssistantReply {
         val who = when {
+            ctx.individual && ctx.personal != null -> "الدفتر الشخصي"
             ctx.business != null -> "دفتر النشاط"
             ctx.personal != null -> "الدفتر الشخصي"
             else -> "دون دفتر مفتوح"
@@ -82,6 +84,7 @@ object OyoAssistant {
     private fun accountant(q: String, ctx: AssistantContext, now: Long): AssistantReply {
         val business = ctx.business
         val personal = ctx.personal
+        if (ctx.individual && personal != null) personalAnswer(q, personal)?.let { return it }
         if (business != null) {
             val contact = business.contacts.find { normalize(it.name) in q || (it.phone.length >= 5 && it.phone in q) }
             if (contact != null) {
@@ -151,34 +154,34 @@ object OyoAssistant {
                 )
             }
         }
-        if (personal != null) {
-            val debt = personal.debts.find { normalize(it.name) in q || (it.phone.length >= 5 && it.phone in q) }
-            if (debt != null) return AssistantReply(
-                "الدين ${debt.name} • ${if (debt.owed) "عليّ" else "لي"}\n" +
-                    "المتبقي: ${personal.money(personal.debtBalance(debt.id))}\n" +
-                    "الأصل: ${personal.money(personal.debtOriginal(debt.id))}\n" +
-                    (if (debt.dueDate.isBlank()) "بلا تاريخ استحقاق." else "الاستحقاق: ${debt.dueDate}"),
-                listOf("مصروفاتي", "رصيدي", "الادخار"),
-            )
-            if (counts(q, "ربح", "خساره", "صافي", "دخل", "مصروف")) {
-                val insight = LocalInsights.personal(personal, "مصروفاتي")
-                return AssistantReply(insight, listOf("الادخار", "ديوني", "خطة شهرية"))
-            }
-            if (counts(q, "رصيد", "محفظه", "نقد")) return AssistantReply(
-                "إجمالي النقد: ${personal.money(personal.totals.cash)}\n" +
-                    personal.wallets.joinToString("\n") { it.name + ": " + personal.money(personal.walletBalance(it.id)) },
-                listOf("مصروفاتي", "الادخار"),
-            )
-            if (counts(q, "دين", "ديون")) return AssistantReply(
-                "عليّ: ${personal.money(personal.totals.owed)} • لي: ${personal.money(personal.totals.receivable)}",
-                listOf("مصروفاتي", "الادخار"),
-            )
-            if (counts(q, "ادخار", "هدف")) return AssistantReply(
-                LocalInsights.personal(personal, "الادخار"), listOf("مصروفاتي", "رصيدي"),
-            )
-        }
+        if (personal != null) personalAnswer(q, personal)?.let { return it }
         return AssistantReply("لم أجد طرفًا أو مستندًا مطابقًا. جرّب اسمًا أو رقم هاتف أو رقم سند.",
             suggestions(AssistantAgent.ACCOUNTANT, ctx))
+    }
+
+    private fun personalAnswer(q: String, personal: PersonalRepository): AssistantReply? {
+        val debt = personal.debts.find { normalize(it.name) in q || (it.phone.length >= 5 && it.phone in q) }
+        if (debt != null) return AssistantReply(
+            "الدين ${debt.name} • ${if (debt.owed) "عليّ" else "لي"}\n" +
+                "المتبقي: ${personal.money(personal.debtBalance(debt.id))}\n" +
+                "الأصل: ${personal.money(personal.debtOriginal(debt.id))}\n" +
+                (if (debt.dueDate.isBlank()) "بلا تاريخ استحقاق." else "الاستحقاق: ${debt.dueDate}"),
+            listOf("مصروفاتي", "رصيدي", "الادخار"),
+        )
+        if (counts(q, "ربح", "خساره", "صافي", "دخل", "مصروف")) return AssistantReply(
+            LocalInsights.personal(personal, "مصروفاتي"), listOf("الادخار", "ديوني", "خطة شهرية"))
+        if (counts(q, "رصيد", "محفظه", "نقد")) return AssistantReply(
+            "إجمالي النقد: ${personal.money(personal.totals.cash)}\n" +
+                personal.wallets.joinToString("\n") { it.name + ": " + personal.money(personal.walletBalance(it.id)) },
+            listOf("مصروفاتي", "الادخار"),
+        )
+        if (counts(q, "دين", "ديون")) return AssistantReply(
+            "عليّ: ${personal.money(personal.totals.owed)} • لي: ${personal.money(personal.totals.receivable)}",
+            listOf("مصروفاتي", "الادخار"),
+        )
+        if (counts(q, "ادخار", "هدف")) return AssistantReply(
+            LocalInsights.personal(personal, "الادخار"), listOf("مصروفاتي", "رصيدي"))
+        return null
     }
 
     private fun inventory(q: String, ctx: AssistantContext): AssistantReply {

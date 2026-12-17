@@ -31,7 +31,9 @@ private data class ChatLine(val fromUser: Boolean, val text: String)
 @Composable
 internal fun OyoAssistantChat(business: BusinessRepository, personal: PersonalRepository?,
     individual: Boolean, close: () -> Unit) {
-    val context = remember(business, personal) { AssistantContext(business = business, personal = personal) }
+    val context = remember(business, personal, individual) {
+        AssistantContext(business = business, personal = personal, individual = individual)
+    }
     var agent by remember { mutableStateOf(if (individual) AssistantAgent.ADVISOR else AssistantAgent.ACCOUNTANT) }
     val messages = remember { mutableStateListOf<ChatLine>() }
     var suggestions by remember { mutableStateOf(OyoAssistant.suggestions(agent, context)) }
