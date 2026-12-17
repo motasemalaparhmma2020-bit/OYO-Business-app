@@ -23,7 +23,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 private enum class InventoryPage(val title: String) {
     HOME("المخزون"), LIST("الأصناف"), ADD("إضافة صنف"), DETAIL("تفاصيل الصنف"),
     EDIT("تعديل الصنف"), BARCODE("البحث بالباركود"), WAREHOUSES("المخازن"),
-    STORE("متجر المحل")
+    STORE("متجر المحل"), ORDERS("طلبات المتجر")
 }
 
 @Composable
@@ -86,6 +86,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 item {
                     Panel(Modifier.fillMaxWidth()){
                         MenuRow("متجر المحل","store",{navigate(InventoryPage.STORE)},"المنتجات المنشورة والسلة")
+                        MenuRow("طلبات المتجر","list",{navigate(InventoryPage.ORDERS)},"قبول الطلبات أو رفضها")
                         MenuRow("المخازن والتحويلات","transfer",{navigate(InventoryPage.WAREHOUSES)},"نقل البضاعة بين المخازن")
                     }
                 }
@@ -189,7 +190,8 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 }
             }
             InventoryPage.WAREHOUSES -> WarehouseScreen(repository)
-            InventoryPage.STORE -> ProductStorefront(products, cart)
+            InventoryPage.STORE -> ProductStorefront(repository, cart)
+            InventoryPage.ORDERS -> StoreOrdersScreen(repository)
             InventoryPage.BARCODE -> Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("أدخل الباركود للبحث في المخزون المحلي.")
                 OutlinedTextField(barcode, { barcode = it; message = null }, Modifier.fillMaxWidth(),
@@ -253,11 +255,15 @@ internal fun storefrontCartTotal(products: List<Product>, cart: Map<String, Int>
 }.getOrNull()
 
 @Composable
-private fun ProductStorefront(products: List<Product>, cart: MutableMap<String, Int>) {
+private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<String, Int>) {
+    val products = repository.products
     var search by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("الكل") }
     var showCart by remember { mutableStateOf(false) }
     var cartMessage by remember { mutableStateOf<String?>(null) }
+    var customerName by remember { mutableStateOf("") }
+    var customerPhone by remember { mutableStateOf("") }
+    var orderNote by remember { mutableStateOf("") }
     val published = products.filter { it.published && it.stockQuantity > 0.0 }
     LaunchedEffect(products.map { Triple(it.id, it.published, it.stockQuantity) }) {
         cart.keys.toList().forEach { id ->
@@ -361,16 +367,98 @@ private fun ProductStorefront(products: List<Product>, cart: MutableMap<String, 
                     HorizontalDivider()
                     InventoryLine("الإجمالي", cartTotal?.rials() ?: "تعذّر الحساب")
                 }
+                item {
+                    OutlinedTextField(customerName, { customerName = it.take(160) }, Modifier.fillMaxWidth(),
+                        label = { Text("اسم العميل") }, singleLine = true)
+                }
+                item {
+                    OutlinedTextField(customerPhone, {
+                        customerPhone = it.mapNotNull { char -> char.digitToIntOrNull()?.digitToChar() }
+                            .joinToString("").take(9)
+                    }, Modifier.fillMaxWidth(), label = { Text("رقم الهاتف") },
+                        leadingIcon = { Text("🇾🇪 +967") }, singleLine = true)
+                }
+                item {
+                    OutlinedTextField(orderNote, { orderNote = it.take(500) }, Modifier.fillMaxWidth(),
+                        label = { Text("ملاحظة الطلب — اختياري") }, maxLines = 3)
+                }
+                cartMessage?.let { notice -> item { Text(notice, color = MaterialTheme.colorScheme.error) } }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                showCart = false
-                cartMessage = "السلة جاهزة. إرسال الطلب وربطه بالمحل سيُنفذ في OYO-05.4."
-            }) { Text("تجهيز الطلب") }
+                if (customerName.isBlank() || customerPhone.length != 9 || cartTotal == null) {
+                    cartMessage = "أدخل اسم العميل ورقمًا يمنيًا من 9 أرقام."
+                } else if (repository.submitStoreOrder(customerName, customerPhone, cart.toMap(), orderNote)) {
+                    cart.clear()
+                    showCart = false
+                    orderNote = ""
+                    cartMessage = "تم إرسال الطلب إلى قائمة طلبات المحل."
+                } else {
+                    cartMessage = "تعذر إرسال الطلب؛ تحقق من المخزون أو وجود طلب مطابق معلق."
+                }
+            }) { Text("إرسال الطلب") }
         },
         dismissButton = { TextButton(onClick = { showCart = false }) { Text("متابعة التسوق") } }
     )
+}
+
+@Composable
+private fun StoreOrdersScreen(repository: BusinessRepository) {
+    var message by remember { mutableStateOf<String?>(null) }
+    val orders = repository.storeOrders.asReversed()
+    LazyColumn(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            val pending = orders.count { it.status == StoreOrder.Status.PENDING }
+            AmountBanner("طلبات بانتظار المراجعة", pending.toString(), "list", {})
+        }
+        if (orders.isEmpty()) item {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Text("لا توجد طلبات متجر حتى الآن.", Modifier.fillMaxWidth().padding(16.dp))
+            }
+        }
+        items(orders, key = { it.id }) { order ->
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(order.customerName, fontWeight = FontWeight.Bold)
+                        Text(when (order.status) {
+                            StoreOrder.Status.PENDING -> "معلق"
+                            StoreOrder.Status.COMPLETED -> "تمت الفوترة"
+                            StoreOrder.Status.REJECTED -> "مرفوض"
+                        }, color = when (order.status) {
+                            StoreOrder.Status.PENDING -> Color(0xFFD97706)
+                            StoreOrder.Status.COMPLETED -> Color(0xFF16803D)
+                            StoreOrder.Status.REJECTED -> MaterialTheme.colorScheme.error
+                        })
+                    }
+                    Text("🇾🇪 +967 ${order.customerPhone}", style = MaterialTheme.typography.bodySmall)
+                    order.lines.forEach { line ->
+                        InventoryLine("${line.productName} × ${line.quantity}", line.total.rials())
+                    }
+                    HorizontalDivider()
+                    InventoryLine("إجمالي الطلب", order.totalAmount.rials())
+                    if (order.note.isNotBlank()) Text("ملاحظة: " + order.note,
+                        style = MaterialTheme.typography.bodySmall)
+                    order.invoiceId?.let { Text("الفاتورة: $it", style = MaterialTheme.typography.labelSmall) }
+                    if (order.status == StoreOrder.Status.PENDING) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                message = if (repository.rejectStoreOrder(order.id)) "تم رفض الطلب دون قيد مالي."
+                                else "تعذر رفض الطلب."
+                            }, Modifier.weight(1f)) { Text("رفض") }
+                            Button(onClick = {
+                                message = if (repository.approveStoreOrder(order.id))
+                                    "تم إنشاء فاتورة مبيعات وخصم المخزون مرة واحدة."
+                                else "تعذر القبول؛ تحقق من المخزون وبيانات الطلب."
+                            }, Modifier.weight(1f)) { Text("قبول وفوترة") }
+                        }
+                    }
+                }
+            }
+        }
+        message?.let { item { Text(it, style = MaterialTheme.typography.bodySmall) } }
+    }
 }
 
 @Composable

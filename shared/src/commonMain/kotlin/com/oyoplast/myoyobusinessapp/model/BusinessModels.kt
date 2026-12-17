@@ -103,6 +103,28 @@ data class Voucher(
     enum class VoucherType { RECEIPT, PAYMENT }
 }
 
+data class StoreOrderLine(
+    val productId: String,
+    val productName: String,
+    val quantity: Int,
+    val unitPrice: Money,
+    val total: Money
+)
+
+data class StoreOrder(
+    val id: String,
+    val customerName: String,
+    val customerPhone: String,
+    val lines: List<StoreOrderLine>,
+    val totalAmount: Money,
+    val timestamp: Long,
+    val note: String = "",
+    val status: Status = Status.PENDING,
+    val invoiceId: String? = null
+) {
+    enum class Status { PENDING, COMPLETED, REJECTED }
+}
+
 // Locations within one legal entity. Quantity is measured in thousandths of the base unit.
 data class Warehouse(val id: String, val name: String)
 data class StockTransfer(val id: String, val productId: String, val fromId: String, val toId: String,

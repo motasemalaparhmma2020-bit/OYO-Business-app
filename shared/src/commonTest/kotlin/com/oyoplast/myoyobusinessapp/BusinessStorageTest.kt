@@ -161,6 +161,63 @@ class BusinessStorageTest {
         assertFalse(product.published)
         assertTrue(product.imageUrls.isEmpty())
     }
+
+    @Test fun versionSevenBackupStillOpensWithEmptyOrders() {
+        val current = setup(MemoryStore()).exportBusinessBackup()
+        assertTrue(current.startsWith("14:OYO-BUSINESS-8"))
+        val versionSeven = current.replaceFirst("OYO-BUSINESS-8", "OYO-BUSINESS-7").dropLast(3)
+        val reopened = BusinessRepository(MemoryStore().apply { value = versionSeven })
+        assertEquals(1, reopened.products.size)
+        assertTrue(reopened.storeOrders.isEmpty())
+    }
+
+    @Test fun storeOrderApprovalCreatesOneInvoiceAndOneStockPost() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        assertTrue(repo.editProduct(repo.products.single().copy(published = true)))
+        val stockBefore = repo.products.single().stockQuantity
+        assertTrue(repo.submitStoreOrder("أحمد علي", "777123456", mapOf("p" to 2), "توصيل"))
+        assertEquals(stockBefore, repo.products.single().stockQuantity)
+        assertTrue(repo.invoices.isEmpty())
+        assertFalse(repo.submitStoreOrder("أحمد علي", "777123456", mapOf("p" to 2)))
+        val order = repo.storeOrders.single()
+        assertEquals(StoreOrder.Status.PENDING, order.status)
+        assertTrue(repo.approveStoreOrder(order.id))
+        assertFalse(repo.approveStoreOrder(order.id))
+        val completed = repo.storeOrders.single()
+        assertEquals(StoreOrder.Status.COMPLETED, completed.status)
+        assertEquals(completed.invoiceId, repo.invoices.single().id)
+        assertEquals(8.0, repo.products.single().stockQuantity)
+        val customer = repo.contacts.single { it.phone == "777123456" }
+        assertEquals(600L, customer.balance)
+        val reopened = BusinessRepository(store)
+        assertEquals(repo.storeOrders, reopened.storeOrders)
+        assertEquals(repo.invoices, reopened.invoices)
+        assertFalse(reopened.approveStoreOrder(order.id))
+    }
+
+    @Test fun rejectedOrUnavailableStoreOrderNeverPostsFinancially() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        assertTrue(repo.editProduct(repo.products.single().copy(published = true)))
+        assertTrue(repo.submitStoreOrder("عميل", "711111111", mapOf("p" to 1)))
+        val rejected = repo.storeOrders.single().id
+        assertTrue(repo.rejectStoreOrder(rejected))
+        assertFalse(repo.rejectStoreOrder(rejected))
+        assertTrue(repo.invoices.isEmpty())
+        assertEquals(10.0, repo.products.single().stockQuantity)
+
+        assertTrue(repo.submitStoreOrder("عميل", "711111111", mapOf("p" to 10)))
+        assertTrue(repo.processSale("c", "عميل", listOf(InvoiceItem("p", "صنف", 1.0, 300, 300)), 0, 0))
+        val pending = repo.storeOrders.single { it.status == StoreOrder.Status.PENDING }
+        val invoiceCount = repo.invoices.size
+        val contactCount = repo.contacts.size
+        assertFalse(repo.approveStoreOrder(pending.id))
+        assertEquals(StoreOrder.Status.PENDING, repo.storeOrders.single { it.id == pending.id }.status)
+        assertEquals(invoiceCount, repo.invoices.size)
+        assertEquals(contactCount, repo.contacts.size)
+        assertEquals(9.0, repo.products.single().stockQuantity)
+    }
     @Test fun backupRoundTripAndNoOverwrite() {
         val source = setup(MemoryStore())
         assertTrue(source.processSale("c", "عميل", listOf(InvoiceItem("p", "صنف", 2.0, 300, 600)), 0, 0))

@@ -40,12 +40,14 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val voucherRows = mutableStateListOf<Voucher>()
     private val warehouseRows = mutableStateListOf<Warehouse>()
     private val transferRows = mutableStateListOf<StockTransfer>()
+    private val storeOrderRows = mutableStateListOf<StoreOrder>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows.toList()
     val contacts: List<Contact> get() = contactRows.toList()
     val invoices: List<Invoice> get() = invoiceRows.toList()
     val vouchers: List<Voucher> get() = voucherRows.toList()
+    val storeOrders: List<StoreOrder> get() = storeOrderRows.toList()
 
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
@@ -152,7 +154,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
-        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),fx,cashFx,invoiceFxRows)
+        vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
+        fx,cashFx,invoiceFxRows,storeOrders.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -169,6 +172,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.contacts.map { it.id }.distinct().size == state.contacts.size)
         require(state.invoices.map { it.id }.distinct().size == state.invoices.size)
         require(state.vouchers.map { it.id }.distinct().size == state.vouchers.size)
+        validateStoreOrders(state)
         require(state.closedThrough >= -1L)
         require(state.invoices.all { invoice -> invoice.items.all { it.postedCost == null || it.postedCost >= 0L } })
         require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null && validProductProfile(it) })
@@ -197,6 +201,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             fx = state.fx
             cashFx = state.currencyCash
             invoiceFxRows=state.fxInvoices
+            storeOrderRows.clear(); storeOrderRows.addAll(state.storeOrders)
         }
     }
 
@@ -215,6 +220,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 state.journal.take(before.journal.size) != before.journal ||
                 state.invoices.take(before.invoices.size) != before.invoices ||
                 state.vouchers.take(before.vouchers.size) != before.vouchers ||
+                !validStoreOrderEvolution(before.storeOrders, state.storeOrders) ||
                 state.journal.drop(before.journal.size).any { it.timestamp <= before.closedThrough } ||
                 state.stockTransfers.take(before.stockTransfers.size) != before.stockTransfers ||
                 state.stockTransfers.drop(before.stockTransfers.size).any { it.timestamp <= before.closedThrough }) return false
@@ -248,7 +254,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     internal val emptyForSync get() = products.isEmpty() && contacts.isEmpty() && invoices.isEmpty() &&
-        vouchers.isEmpty() && ledger.getJournalEntries().isEmpty() && closedThrough < 0L &&
+        vouchers.isEmpty() && storeOrders.isEmpty() && ledger.getJournalEntries().isEmpty() && closedThrough < 0L &&
         warehouseRows.isEmpty() && transferRows.isEmpty() && fx==CurrencyCatalog() && cashFx.movements.isEmpty()
 
     internal fun acceptSync(expected: String, payload: String, initial: Boolean): Boolean {
@@ -268,6 +274,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 state.journal.take(old.journal.size) != old.journal ||
                 state.vouchers.take(old.vouchers.size) != old.vouchers ||
                 state.invoices.take(old.invoices.size) != old.invoices ||
+                !validStoreOrderEvolution(old.storeOrders, state.storeOrders) ||
                 state.stockTransfers.take(old.stockTransfers.size) != old.stockTransfers) return false
             staged.install(state)
             validateBackupVouchers(state)
@@ -401,6 +408,131 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 true
             }
         }
+
+    private fun normalizeStorePhone(raw: String): String {
+        val digits = raw.trim().mapNotNull { it.digitToIntOrNull()?.digitToChar() }.joinToString("")
+        return if (digits.length == 12 && digits.startsWith("967")) digits.drop(3) else digits
+    }
+
+    private fun orderPayload(order: StoreOrder) = order.copy(status = StoreOrder.Status.PENDING, invoiceId = null)
+
+    private fun validStoreOrderEvolution(before: List<StoreOrder>, after: List<StoreOrder>): Boolean {
+        if (after.size < before.size) return false
+        for (index in before.indices) {
+            val old = before[index]
+            val next = after[index]
+            if (old == next) continue
+            if (old.status != StoreOrder.Status.PENDING ||
+                next.status !in setOf(StoreOrder.Status.COMPLETED, StoreOrder.Status.REJECTED) ||
+                orderPayload(old) != orderPayload(next)) return false
+        }
+        return true
+    }
+
+    private fun validateStoreOrders(state: BusinessSnapshot) {
+        require(state.storeOrders.map { it.id }.distinct().size == state.storeOrders.size)
+        val invoices = state.invoices.associateBy { it.id }
+        val contacts = state.contacts.associateBy { it.id }
+        val pendingKeys = mutableSetOf<String>()
+        for (order in state.storeOrders) {
+            require(order.id.isNotBlank() && order.id.length <= 140)
+            require(order.customerName.isNotBlank() && order.customerName.length <= 160)
+            require(normalizeStorePhone(order.customerPhone).length == 9)
+            require(order.note.length <= 500 && order.timestamp >= 0L)
+            require(order.lines.isNotEmpty() && order.lines.map { it.productId }.distinct().size == order.lines.size)
+            var total = 0L
+            for (line in order.lines) {
+                require(line.productId.isNotBlank() && line.productName.isNotBlank())
+                require(line.quantity in 1..999 && line.unitPrice > 0L &&
+                    line.unitPrice <= Long.MAX_VALUE / line.quantity &&
+                    line.total == line.unitPrice * line.quantity)
+                total = checkedAdd(total, line.total)
+            }
+            require(total == order.totalAmount)
+            when (order.status) {
+                StoreOrder.Status.PENDING -> {
+                    require(order.invoiceId == null)
+                    val key = order.customerPhone + "|" + order.lines.joinToString(";") { it.productId + ":" + it.quantity }
+                    require(pendingKeys.add(key))
+                }
+                StoreOrder.Status.REJECTED -> require(order.invoiceId == null)
+                StoreOrder.Status.COMPLETED -> {
+                    val invoice = invoices.getValue(requireNotNull(order.invoiceId))
+                    require(invoice.type == Invoice.InvoiceType.SALE &&
+                        invoice.status == Invoice.InvoiceStatus.COMPLETED &&
+                        invoice.totalAmount == order.totalAmount && invoice.paidAmount == 0L &&
+                        invoice.discount == 0L && invoice.items.size == order.lines.size)
+                    require(invoice.items.zip(order.lines).all { (item, line) ->
+                        item.productId == line.productId && item.productName == line.productName &&
+                            item.quantity == line.quantity.toDouble() && item.unitPrice == line.unitPrice &&
+                            item.total == line.total
+                    })
+                    val contact = contacts.getValue(requireNotNull(invoice.contactId))
+                    require(contact.type == Contact.ContactType.CUSTOMER &&
+                        normalizeStorePhone(contact.phone) == order.customerPhone)
+                }
+            }
+        }
+    }
+
+    fun submitStoreOrder(customerName: String, customerPhone: String, quantities: Map<String, Int>,
+                         note: String = ""): Boolean = transact(BusinessAction.SALE) {
+        val name = customerName.trim()
+        val phone = normalizeStorePhone(customerPhone)
+        if (name.isBlank() || name.length > 160 || phone.length != 9 ||
+            note.length > 500 || quantities.isEmpty()) return@transact false
+        val lines = mutableListOf<StoreOrderLine>()
+        var total = 0L
+        for ((productId, quantity) in quantities.toSortedMap()) {
+            val product = products.find { it.id == productId && it.published } ?: return@transact false
+            if (quantity !in 1..999 || quantity > product.stockQuantity ||
+                product.sellPrice <= 0L || product.sellPrice > Long.MAX_VALUE / quantity) return@transact false
+            val lineTotal = product.sellPrice * quantity
+            total = try { checkedAdd(total, lineTotal) } catch (_: ArithmeticException) { return@transact false }
+            lines.add(StoreOrderLine(product.id, product.name, quantity, product.sellPrice, lineTotal))
+        }
+        if (storeOrders.any { it.status == StoreOrder.Status.PENDING && it.customerPhone == phone &&
+                it.lines.map { line -> line.productId to line.quantity } ==
+                lines.map { line -> line.productId to line.quantity } }) return@transact false
+        var suffix = storeOrders.size + 1
+        var id = "ORDER-" + nowMillis() + "-" + suffix
+        while (storeOrders.any { it.id == id }) { suffix += 1; id = "ORDER-" + nowMillis() + "-" + suffix }
+        storeOrderRows.add(StoreOrder(id, name, phone, lines, total, nowMillis(), note.trim()))
+        true
+    }
+
+    fun rejectStoreOrder(orderId: String): Boolean = transact(BusinessAction.SALE) {
+        val index = storeOrders.indexOfFirst { it.id == orderId }
+        if (index < 0 || storeOrders[index].status != StoreOrder.Status.PENDING) return@transact false
+        storeOrderRows[index] = storeOrders[index].copy(status = StoreOrder.Status.REJECTED)
+        true
+    }
+
+    fun approveStoreOrder(orderId: String): Boolean = transact(BusinessAction.SALE) {
+        val orderIndex = storeOrders.indexOfFirst { it.id == orderId }
+        if (orderIndex < 0) return@transact false
+        val order = storeOrders[orderIndex]
+        if (order.status != StoreOrder.Status.PENDING) return@transact false
+        val phone = normalizeStorePhone(order.customerPhone)
+        var customer = contacts.find {
+            it.type == Contact.ContactType.CUSTOMER && normalizeStorePhone(it.phone) == phone
+        }
+        if (customer == null) {
+            var contactId = "CUS-" + phone
+            var suffix = 1
+            while (contacts.any { it.id == contactId }) { suffix += 1; contactId = "CUS-" + phone + "-" + suffix }
+            customer = Contact(contactId, order.customerName, phone, Contact.ContactType.CUSTOMER, 0L)
+            contactRows.add(customer)
+        }
+        val items = order.lines.map {
+            InvoiceItem(it.productId, it.productName, it.quantity.toDouble(), it.unitPrice, it.total)
+        }
+        val invoiceId = "STORE-" + order.id
+        if (!processSaleInternal(customer.id, customer.name, items, 0L, 0L, FundsAccount.CASH, invoiceId))
+            return@transact false
+        storeOrderRows[orderIndex] = order.copy(status = StoreOrder.Status.COMPLETED, invoiceId = invoiceId)
+        true
+    }
 
     fun addContact(contact: Contact): Boolean = transact(BusinessAction.CONTACT) { addContactInternal(contact) }
 
