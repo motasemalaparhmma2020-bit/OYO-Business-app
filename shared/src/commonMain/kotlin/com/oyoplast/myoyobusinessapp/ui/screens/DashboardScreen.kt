@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -46,13 +47,13 @@ private fun Long.amountText(): String = rials().substringBefore(" ")
 // ---------------------------------------------------------------------------
 @Composable
 private fun HeroFigure(label: String, icon: String, value: Long?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Column(modifier.clickable(role = Role.Button, onClick = onClick).heightIn(min = 44.dp)) {
+    Column(modifier.oyoTap(onClick).heightIn(min = 44.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Glyph(icon, Color.White, Modifier.size(13.dp))
+            Glyph(icon, Color.White, Modifier.size(14.dp))
             Text(label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f), maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        Text(value?.rials() ?: "غير متاح", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White,
+        Text(value?.rials() ?: "غير متاح", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -62,7 +63,7 @@ private fun heroAmountSize(text: String) = when {
     text.length > 14 -> 20.sp
     text.length > 11 -> 24.sp
     text.length > 8 -> 28.sp
-    else -> 32.sp
+    else -> 34.sp
 }
 
 @Composable
@@ -76,17 +77,17 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
         .padding(16.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Row(Modifier.clickable(role = Role.Button, onClick = onSales),
+                Row(Modifier.oyoTap(onSales),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Glyph("store", white, Modifier.size(18.dp))
                     Text("مبيعات اليوم", fontSize = 13.sp, color = white.copy(alpha = 0.9f))
                 }
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.Bottom) {
-                    Text(salesText, fontSize = heroAmountSize(salesText), lineHeight = 38.sp,
+                    Text(salesText, fontSize = heroAmountSize(salesText), lineHeight = 40.sp,
                         fontWeight = FontWeight.Bold, color = white, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.width(4.dp))
                     Text("ر.ي", fontSize = 14.sp, color = white.copy(alpha = 0.9f),
-                        modifier = Modifier.padding(bottom = 5.dp))
+                        modifier = Modifier.padding(bottom = 6.dp))
                 }
                 HorizontalDivider(Modifier.padding(vertical = 10.dp), color = white.copy(alpha = 0.28f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -97,14 +98,14 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
                 }
             }
             Column(Modifier.width(94.dp).padding(start = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("مقارنة بالأمس", fontSize = 10.sp, color = white.copy(alpha = 0.9f), textAlign = TextAlign.Center,
+                Text("مقارنة بالأمس", fontSize = 11.sp, color = white.copy(alpha = 0.9f), textAlign = TextAlign.Center,
                     maxLines = 1)
                 Spacer(Modifier.height(5.dp))
                 if (change != null) {
                     val up = change >= 0
                     Row(Modifier.clip(OyoRadius.pillShape).background(white.copy(alpha = 0.15f))
                         .border(1.dp, white.copy(alpha = 0.5f), OyoRadius.pillShape)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         Glyph(if (up) "arrowUp" else "arrowDown", white, Modifier.size(11.dp))
                         Text((if (up) "+" else "") + change + "%", fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -115,7 +116,7 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
                         color = white.copy(alpha = 0.85f), textAlign = TextAlign.Center)
                 }
                 Spacer(Modifier.height(8.dp))
-                MiniSparkline(series, Modifier.fillMaxWidth().height(38.dp))
+                MiniSparkline(series, Modifier.fillMaxWidth().height(44.dp))
             }
         }
     }
@@ -128,30 +129,29 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
 private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, open: () -> Unit) {
     val change = if (currentWeek != null && previousWeek != null && previousWeek > 0)
         (((currentWeek - previousWeek) * 100) / previousWeek).toInt() else null
-    Panel(Modifier.fillMaxWidth(), onClick = open) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("أداء متجرك هذا الأسبوع", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("المبيعات", fontSize = OyoType.caption, color = Muted, maxLines = 1)
-                    if (change != null) {
-                        Text((if (change >= 0) "↑ " else "↓ ") + (if (change >= 0) change else -change) + "%",
-                            fontSize = OyoType.caption, fontWeight = FontWeight.Bold,
-                            color = if (change >= 0) Green else Red, maxLines = 1)
-                        Text("مقارنة بالأسبوع الماضي", fontSize = OyoType.caption, color = Muted,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    } else {
-                        Text("سجّل مبيعاتك لمقارنة الأداء", fontSize = OyoType.caption, color = Muted,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+    Row(Modifier.fillMaxWidth().oyoTap(open).oyoCard().padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("أداء متجرك هذا الأسبوع", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("المبيعات", fontSize = OyoType.caption, color = Muted, maxLines = 1)
+                if (change != null) {
+                    Text((if (change >= 0) "↑ " else "↓ ") + (if (change >= 0) change else -change) + "%",
+                        fontSize = OyoType.caption, fontWeight = FontWeight.Bold,
+                        color = if (change >= 0) Green else Red, maxLines = 1)
+                    Text("مقارنة بالأسبوع الماضي", fontSize = OyoType.caption, color = Muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else {
+                    Text("سجّل مبيعاتك لمقارنة الأداء", fontSize = OyoType.caption, color = Muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Pale), contentAlignment = Alignment.Center) {
-                Glyph("trend", Blue, Modifier.size(26.dp))
-            }
-            Glyph("back", Muted, Modifier.size(16.dp))
         }
+        Box(Modifier.size(52.dp).clip(CircleShape).background(Pale), contentAlignment = Alignment.Center) {
+            Glyph("trend", Blue, Modifier.size(26.dp))
+        }
+        Glyph("back", Muted, Modifier.size(16.dp))
     }
 }
 
@@ -161,19 +161,19 @@ private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, open: () -> Unit
 @Composable
 private fun HomeServices(open: (Int) -> Unit) {
     SectionTitle("خدماتي", action = {
-        Row(Modifier.clip(OyoRadius.pillShape).clickable(role = Role.Button) { open(15) }
+        Row(Modifier.clip(OyoRadius.pillShape).oyoTap({ open(15) })
             .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("الكل", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue)
             Glyph("chevronLeft", Blue, Modifier.size(14.dp))
         }
     })
     val services = listOf(
-        Triple("نقطة البيع", "cart", 1),
-        Triple("فاتورة شراء", "receipt", 3),
-        Triple("سند قبض", "hand", 13),
-        Triple("سند صرف", "transfer", 14),
-        Triple("المخزون", "box", 2),
-        Triple("التقارير", "chart", 5)
+        Triple("المشتريات", "cart", 3),
+        Triple("العملاء", "person", 4),
+        Triple("التقارير", "chart", 5),
+        Triple("نقطة البيع", "calculator", 1),
+        Triple("التحصيل", "hand", 13),
+        Triple("المبيعات", "trend", 11)
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         services.chunked(3).forEach { row ->
@@ -193,7 +193,7 @@ private fun HomeServices(open: (Int) -> Unit) {
 @Composable
 private fun RecentEntries(entries: List<JournalEntry>, openAll: () -> Unit, openEntry: (JournalEntry) -> Unit) {
     SectionTitle("آخر العمليات", action = {
-        Row(Modifier.clip(OyoRadius.pillShape).clickable(role = Role.Button, onClick = openAll)
+        Row(Modifier.clip(OyoRadius.pillShape).oyoTap(openAll)
             .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("عرض الكل", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue)
             Glyph("chevronLeft", Blue, Modifier.size(14.dp))
@@ -250,8 +250,8 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit) {
     val history=repository.accountingEngine.getJournalEntries().asReversed()
     var details by remember { mutableStateOf<JournalEntry?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)){
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)){
         HeroCard(salesToday,cash,receivables,change,series,
             onSales={open(11)},onCash={open(7)},onReceivables={open(4)})
         WeeklyCard(currentWeek,previousWeek){open(5)}
@@ -266,21 +266,21 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit) {
     val funds=BusinessRepository.FundsAccount.entries.map { it.accountId }
     val cash=entry.lines.filter { it.accountId in funds }.fold(0L){s,line -> checkedAdd(s,line.debit-line.credit)}
     val amount=if(cash!=0L)cash else entry.lines.fold(0L){s,line->checkedAdd(s,line.debit)}
-    Row(Modifier.fillMaxWidth().testTag("journal-"+entry.id).clickable(role=Role.Button,onClick=open)
-        .heightIn(min=53.dp).padding(vertical = 3.dp),verticalAlignment=Alignment.CenterVertically,
-        horizontalArrangement=Arrangement.spacedBy(9.dp)){
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Pale),contentAlignment=Alignment.Center){
+    Row(Modifier.fillMaxWidth().testTag("journal-"+entry.id).oyoTap(open)
+        .heightIn(min=60.dp).padding(vertical = 4.dp),verticalAlignment=Alignment.CenterVertically,
+        horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Pale),contentAlignment=Alignment.Center){
             Glyph(if(cash==0L)"receipt" else "wallet",OyoPrimaryDeep,Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)){
             Text(entry.description.ifBlank { "قيد يومية" },fontSize=14.sp,fontWeight=FontWeight.SemiBold,
                 color=Ink,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Text(if(cash==0L)"قيمة القيد" else "صافي النقدية",color=Muted,fontSize=11.sp)
+            Text(if(cash==0L)"قيمة القيد" else "صافي النقدية",color=Muted,fontSize=12.sp)
         }
         Column(horizontalAlignment=Alignment.End){
-            Text((if(cash>0)"+" else "")+amount.rials(),fontWeight=FontWeight.Bold,fontSize=13.sp,
+            Text((if(cash>0)"+" else "")+amount.rials(),fontWeight=FontWeight.Bold,fontSize=14.sp,
                 color=if(cash>0)Green else if(cash<0)Red else Blue,maxLines=1)
-            Text(personalDate(entry.timestamp),color=Muted,fontSize=11.sp)
+            Text(personalDate(entry.timestamp),color=Muted,fontSize=12.sp)
         }
     }
 }

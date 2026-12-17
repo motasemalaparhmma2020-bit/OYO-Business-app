@@ -1,8 +1,12 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -22,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -60,6 +65,39 @@ internal fun Modifier.oyoCard(
     .background(color, shape)
     .clip(shape)
 
+/**
+ * Press feedback matching the reference app: a quick scale-down while pressed.
+ * The reference has no Material ripple, so [oyoTap] also disables the indication.
+ */
+@Composable
+internal fun Modifier.pressScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.98f,
+    durationMillis: Int = 90,
+): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = tween(durationMillis),
+        label = "press-scale",
+    )
+    return graphicsLayer { scaleX = scale; scaleY = scale }
+}
+
+/** Clickable with the reference press motion instead of the Material ripple. */
+@Composable
+internal fun Modifier.oyoTap(
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+    role: Role = Role.Button,
+    pressedScale: Float = 0.98f,
+    durationMillis: Int = 90,
+): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return pressScale(interaction, pressedScale, durationMillis)
+        .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = role, onClick = onClick)
+}
+
 // ---------------------------------------------------------------------------
 // Vector glyph set (no screenshots used as interactive UI).
 // ---------------------------------------------------------------------------
@@ -90,6 +128,7 @@ internal fun Glyph(kind: String, color: Color = Blue, modifier: Modifier = Modif
             "coins" -> { for ((x, y) in listOf(4f to 10f, 13f to 3f)) { drawOval(color, p(x, y), Size(9 * u, 5 * u), style = Stroke(w)); line(x, y + 2, x, y + 10); line(x + 9, y + 2, x + 9, y + 10); drawArc(color, 0f, 180f, false, p(x, y + 7), Size(9 * u, 5 * u), style = Stroke(w)) } }
             "wallet" -> { rect(2f, 5f, 20f, 15f, 3f); line(4f, 5f, 16f, 2f); rect(15f, 10f, 7f, 5f); dot(18f, 12.5f, 0.9f) }
             "cart" -> { poly(1f, 3f, 4f, 3f, 7f, 16f, 20f, 16f, 23f, 6f, 5f, 6f); circle(9f, 20f, 1.5f); circle(19f, 20f, 1.5f) }
+            "calculator" -> { rect(5f, 2f, 14f, 20f, 2.5f); line(9f, 7f, 15f, 7f); for (x in listOf(9f, 12f, 15f)) for (y in listOf(11f, 14.5f, 18f)) dot(x, y, 0.8f) }
             "plus" -> { rect(3f, 3f, 18f, 18f, 4f); line(12f, 7f, 12f, 17f); line(7f, 12f, 17f, 12f) }
             "bell" -> { poly(4f, 18f, 7f, 14f, 7f, 8f, 9f, 5f, 15f, 5f, 17f, 8f, 17f, 14f, 20f, 18f, close = true); drawArc(color, 0f, 180f, false, p(9f, 18f), Size(6 * u, 5 * u), style = Stroke(w)) }
             "calendar" -> { rect(3f, 4f, 18f, 18f); line(3f, 10f, 21f, 10f); line(8f, 2f, 8f, 7f); line(16f, 2f, 16f, 7f); for (x in listOf(8f, 12f, 16f)) for (y in listOf(13f, 17f)) dot(x, y) }
@@ -216,6 +255,7 @@ internal fun BigButton(
 ) {
     val shape = OyoRadius.buttonShape
     val base = modifier.fillMaxWidth().heightIn(min = 52.dp)
+        .oyoTap(onClick, enabled = enabled, pressedScale = 0.99f, durationMillis = 150)
     val m = when (variant) {
         OyoButtonVariant.Primary -> base
             .shadow(if (enabled) OyoElevation.fab else 0.dp, shape, clip = false, spotColor = OyoPrimary)
@@ -223,7 +263,7 @@ internal fun BigButton(
             .clip(shape)
         OyoButtonVariant.Outline -> base.oyoCard(shape)
     }
-    Row(m.clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 16.dp),
+    Row(m.padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides
@@ -273,11 +313,12 @@ internal fun OyoPill(label: String, tone: OyoTone = OyoTone.Neutral, icon: Strin
 @Composable
 private fun HeaderIcon(actionIcon: String, actionName: String, tag: String, badge: Boolean, onAction: () -> Unit) {
     val shape = RoundedCornerShape(OyoRadius.xl)
-    Box(Modifier.size(44.dp).shadow(2.dp, shape, clip = false).background(Color.White, shape).clip(shape)
-        .testTag(tag).semantics { contentDescription = actionName }
-        .clickable(role = Role.Button, onClick = onAction), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).oyoTap(onAction, pressedScale = 0.95f)
+        .shadow(2.dp, shape, clip = false).background(Color.White, shape).clip(shape)
+        .testTag(tag).semantics { contentDescription = actionName },
+        contentAlignment = Alignment.Center) {
         Glyph(actionIcon, Ink, Modifier.size(20.dp))
-        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).background(Blue, CircleShape))
+        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).background(Red, CircleShape))
     }
 }
 
@@ -322,12 +363,12 @@ internal fun OyoHeader(
 @Composable
 internal fun ServiceTile(icon: String, label: String, onClick: () -> Unit, compact: Boolean = false, modifier: Modifier = Modifier) {
     Column(
-        modifier.oyoCard().clickable(role = Role.Button, onClick = onClick)
+        modifier.oyoTap(onClick).oyoCard()
             .padding(vertical = if (compact) 10.dp else 16.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Glyph(icon, OyoPrimaryDeep, Modifier.size(if (compact) 24.dp else 30.dp))
-        Text(label, fontSize = if (compact) OyoType.micro else 13.sp, fontWeight = FontWeight.SemiBold,
+        Text(label, fontSize = if (compact) OyoType.micro else OyoType.body, fontWeight = FontWeight.SemiBold,
             color = Ink, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth())
     }
@@ -373,7 +414,7 @@ internal data class OyoTab(val id: Int, val label: String, val icon: String)
 @Composable
 internal fun OyoNavigation(items: List<OyoTab>, current: Int, prefix: String, select: (Int) -> Unit,
     onQuickAdd: (() -> Unit)? = null) {
-    val topShape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val topShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     Box(Modifier.fillMaxWidth().shadow(OyoElevation.nav, topShape, clip = false).background(Color.White, topShape)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             val split = if (onQuickAdd != null) 2 else items.size
@@ -381,10 +422,10 @@ internal fun OyoNavigation(items: List<OyoTab>, current: Int, prefix: String, se
             if (onQuickAdd != null) {
                 Box(Modifier.width(66.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.offset(y = (-18).dp).size(56.dp)
+                        .oyoTap(onQuickAdd, pressedScale = 0.95f)
                         .shadow(OyoElevation.fab, CircleShape, clip = false, spotColor = OyoPrimary)
-                        .background(OyoGradientBrush, CircleShape)
-                        .semantics { contentDescription = "العمليات السريعة" }
-                        .clickable(role = Role.Button, onClick = onQuickAdd),
+                        .background(OyoPrimary, CircleShape)
+                        .semantics { contentDescription = "العمليات السريعة" },
                         contentAlignment = Alignment.Center) {
                         Glyph("plus", Color.White, Modifier.size(24.dp))
                     }
