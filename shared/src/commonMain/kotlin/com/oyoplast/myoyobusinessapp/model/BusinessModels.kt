@@ -19,7 +19,17 @@ data class Product(
     val category: String,
     val unit: String,
     // Book value in minor currency units; assigned by the repository.
-    val inventoryValue: Money = 0L
+    val inventoryValue: Money = 0L,
+    val description: String = "",
+    val imageUrls: List<String> = emptyList(),
+    val packageUnit: String = "باكت",
+    val unitsPerPackage: Int = 1,
+    val cartonUnit: String = "كرتون",
+    val unitsPerCarton: Int = 1,
+    val wholesalePrice: Money = sellPrice,
+    val semiWholesalePrice: Money = sellPrice,
+    val minimumStock: Double = 0.0,
+    val published: Boolean = false
 )
 
 data class Contact(
@@ -97,3 +107,4 @@ data class Voucher(
 data class Warehouse(val id: String, val name: String)
 data class StockTransfer(val id: String, val productId: String, val fromId: String, val toId: String,
     val quantityMilli: Long, val timestamp: Long, val reason: String)
+

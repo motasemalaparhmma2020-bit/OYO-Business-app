@@ -171,7 +171,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.vouchers.map { it.id }.distinct().size == state.vouchers.size)
         require(state.closedThrough >= -1L)
         require(state.invoices.all { invoice -> invoice.items.all { it.postedCost == null || it.postedCost >= 0L } })
-        require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null })
+        require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null && validProductProfile(it) })
         require(state.contacts.all { it.balance >= 0 })
         validateWarehouseState(state)
         require(state.products.fold(0L) { acc, p -> checkedAdd(acc, p.inventoryValue) } ==
@@ -335,26 +335,69 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     fun addProduct(product: Product): Boolean = transact(BusinessAction.PRODUCT) { addProductInternal(product) }
 
+    private fun validProductProfile(product: Product): Boolean {
+        if (product.id.isBlank() || product.id.length > 100 ||
+            product.name.isBlank() || product.name.length > 160 ||
+            product.barcode.length > 100 || product.category.length > 100 ||
+            product.unit.isBlank() || product.unit.length > 40 ||
+            product.description.length > 1000 ||
+            product.imageUrls.size > 6 || product.imageUrls.any { it.isBlank() || it.length > 2048 } ||
+            product.packageUnit.isBlank() || product.packageUnit.length > 40 ||
+            product.cartonUnit.isBlank() || product.cartonUnit.length > 40 ||
+            product.unitsPerPackage !in 1..1_000_000 ||
+            product.unitsPerCarton !in product.unitsPerPackage..1_000_000 ||
+            product.buyPrice < 0L || product.wholesalePrice <= 0L ||
+            product.semiWholesalePrice < product.wholesalePrice ||
+            product.sellPrice < product.semiWholesalePrice ||
+            units(product.minimumStock) == null) return false
+        return true
+    }
+
+    private fun cleanProductProfile(product: Product): Product = product.copy(
+        id = product.id.trim(),
+        name = product.name.trim(),
+        barcode = product.barcode.trim(),
+        category = product.category.trim().ifBlank { "عام" },
+        unit = product.unit.trim(),
+        description = product.description.trim(),
+        imageUrls = product.imageUrls.map { it.trim() }.distinct(),
+        packageUnit = product.packageUnit.trim(),
+        cartonUnit = product.cartonUnit.trim()
+    )
+
     private fun addProductInternal(product: Product): Boolean {
-        if (product.id.isBlank() || product.name.isBlank() || product.buyPrice < 0L || product.sellPrice <= 0L ||
-            products.any { it.id == product.id || (product.barcode.isNotBlank() && it.barcode == product.barcode) }) return false
-        val quantity = units(product.stockQuantity) ?: return false
-        val value = prorate(product.buyPrice, quantity, 1000L) ?: return false
+        val clean = cleanProductProfile(product)
+        if (!validProductProfile(clean) ||
+            products.any { it.id == clean.id || (clean.barcode.isNotBlank() && it.barcode == clean.barcode) }) return false
+        val quantity = units(clean.stockQuantity) ?: return false
+        val value = prorate(clean.buyPrice, quantity, 1000L) ?: return false
         if (quantity > 0L && value == 0L) return false
-        if (!openingEntry("OPEN-P-" + product.id, AccountingEngine.ACC_INVENTORY, value, true)) return false
-        productRows.add(product.copy(stockQuantity = quantity / 1000.0, inventoryValue = value))
+        if (!openingEntry("OPEN-P-" + clean.id, AccountingEngine.ACC_INVENTORY, value, true)) return false
+        productRows.add(clean.copy(stockQuantity = quantity / 1000.0, inventoryValue = value))
         return true
     }
 
     // Metadata edits never alter cost, stock quantity, or historical invoice lines.
     fun editProduct(id: String, name: String, barcode: String, sellPrice: Money, category: String): Boolean =
+        products.find { it.id == id }?.let {
+            editProduct(it.copy(name = name, barcode = barcode, sellPrice = sellPrice,
+                wholesalePrice = minOf(it.wholesalePrice, sellPrice),
+                semiWholesalePrice = minOf(it.semiWholesalePrice, sellPrice), category = category))
+        } ?: false
+
+    fun editProduct(product: Product): Boolean =
         transact(BusinessAction.PRODUCT) {
-            val index = products.indexOfFirst { it.id == id }
-            if (index < 0 || name.isBlank() || sellPrice <= 0L ||
-                products.any { it.id != id && barcode.isNotBlank() && it.barcode == barcode }) false
+            val index = products.indexOfFirst { it.id == product.id }
+            val clean = cleanProductProfile(product)
+            if (index < 0 || !validProductProfile(clean) ||
+                products.any { it.id != clean.id && clean.barcode.isNotBlank() && it.barcode == clean.barcode }) false
             else {
-                productRows[index] = products[index].copy(name = name.trim(), barcode = barcode.trim(),
-                    sellPrice = sellPrice, category = category.trim().ifBlank { "عام" })
+                val old = products[index]
+                productRows[index] = clean.copy(
+                    buyPrice = old.buyPrice,
+                    stockQuantity = old.stockQuantity,
+                    inventoryValue = old.inventoryValue
+                )
                 true
             }
         }
@@ -926,5 +969,6 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 }
+
 
 

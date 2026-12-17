@@ -22,10 +22,15 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put(if(state.fxInvoices.isNotEmpty()) "OYO-BUSINESS-6" else if(state.currencyCash.movements.isNotEmpty()) "OYO-BUSINESS-5" else if(state.fx==CurrencyCatalog()) "OYO-BUSINESS-3" else "OYO-BUSINESS-4")
+        put("OYO-BUSINESS-7")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
+            put(p.description); list(p.imageUrls) { put(it) }
+            put(p.packageUnit); put(p.unitsPerPackage.toLong())
+            put(p.cartonUnit); put(p.unitsPerCarton.toLong())
+            put(p.wholesalePrice); put(p.semiWholesalePrice)
+            put(p.minimumStock); put(if (p.published) 1L else 0L)
         }
         list(state.contacts) { c ->
             put(c.id); put(c.name); put(c.phone); put(c.type.name); put(c.balance)
@@ -48,15 +53,29 @@ internal object BusinessSnapshotCodec {
         put(state.closedThrough)
         list(state.warehouses) { w -> put(w.id); put(w.name) }
         list(state.stockTransfers) { t -> put(t.id); put(t.productId); put(t.fromId); put(t.toId); put(t.quantityMilli); put(t.timestamp); put(t.reason) }
-        if(state.fxInvoices.isNotEmpty()||state.fx!=CurrencyCatalog() || state.currencyCash.movements.isNotEmpty()) put(CurrencyCatalogCodec.encode(state.fx))
-        if(state.fxInvoices.isNotEmpty()||state.currencyCash.movements.isNotEmpty()) put(CurrencyCashCodec.encode(state.currencyCash))
-        if(state.fxInvoices.isNotEmpty())list(state.fxInvoices){t->put(t.id);put(t.code);put(t.rate);put(t.discount);put(t.paid);list(t.lines){l->put(l.productId);put(l.unitPrice);put(l.total)}}
+        put(CurrencyCatalogCodec.encode(state.fx))
+        put(CurrencyCashCodec.encode(state.currencyCash))
+        list(state.fxInvoices){t->put(t.id);put(t.code);put(t.rate);put(t.discount);put(t.paid);list(t.lines){l->put(l.productId);put(l.unitPrice);put(l.total)}}
     }.finish()
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
         val version = get()
-        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4", "OYO-BUSINESS-5","OYO-BUSINESS-6")) { "Unsupported business snapshot schema" }
-        val products = list { Product(get(), get(), get(), long(), long(), double(), get(), get(), long()) }
+        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4", "OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7")) { "Unsupported business snapshot schema" }
+        val products = list {
+            val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
+            if (version == "OYO-BUSINESS-7") base.copy(
+                description = get(),
+                imageUrls = list { get() },
+                packageUnit = get(),
+                unitsPerPackage = long().toInt(),
+                cartonUnit = get(),
+                unitsPerCarton = long().toInt(),
+                wholesalePrice = long(),
+                semiWholesalePrice = long(),
+                minimumStock = double(),
+                published = long() == 1L
+            ) else base
+        }
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
         val invoices = list {
             val id = get(); val type = Invoice.InvoiceType.valueOf(get())
@@ -74,11 +93,11 @@ internal object BusinessSnapshotCodec {
         }
         val closedThrough = if (version != "OYO-BUSINESS-1") long() else -1L
         require(closedThrough >= -1L)
-        val warehouses = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6")) list { Warehouse(get(), get()) } else emptyList()
-        val transfers = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6")) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
-        val fx=if(version in listOf("OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6")) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
-        val currencyCash=if(version in listOf("OYO-BUSINESS-5","OYO-BUSINESS-6")) CurrencyCashCodec.decode(get()) else CurrencyCashBook()
-        val fxInvoices=if(version=="OYO-BUSINESS-6")list{
+        val warehouses = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7")) list { Warehouse(get(), get()) } else emptyList()
+        val transfers = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7")) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
+        val fx=if(version in listOf("OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7")) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
+        val currencyCash=if(version in listOf("OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7")) CurrencyCashCodec.decode(get()) else CurrencyCashBook()
+        val fxInvoices=if(version in listOf("OYO-BUSINESS-6","OYO-BUSINESS-7"))list{
             val id=get();val code=get();val rate=long();val discount=long();val paid=long()
             InvoiceFx(id,code,rate,list{NativeInvoiceLine(get(),long(),long())},discount,paid)
         }else emptyList()
@@ -121,4 +140,5 @@ internal object BusinessSnapshotCodec {
         fun done() = offset == text.length
     }
 }
+
 

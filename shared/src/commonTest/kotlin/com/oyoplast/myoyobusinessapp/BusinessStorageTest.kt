@@ -91,6 +91,76 @@ class BusinessStorageTest {
         assertFalse(reopened.editProduct("p", "رفض", "777", 500, "عام"))
         assertEquals(updated, reopened.products.single())
     }
+    @Test fun completeProductCardSurvivesReloadAndKeepsLedgerStable() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        val journal = repo.accountingEngine.getJournalEntries()
+        val original = repo.products.single()
+        val card = original.copy(
+            name = "أكياس تغليف",
+            description = "مقاس كبير مناسب للمحلات",
+            imageUrls = listOf("https://cdn.example/main.jpg", "https://cdn.example/side.jpg"),
+            packageUnit = "ربطة",
+            unitsPerPackage = 25,
+            cartonUnit = "كرتون",
+            unitsPerCarton = 200,
+            wholesalePrice = 250,
+            semiWholesalePrice = 275,
+            sellPrice = 300,
+            minimumStock = 12.5,
+            published = true
+        )
+        assertTrue(repo.editProduct(card))
+        val reopened = BusinessRepository(store)
+        val saved = reopened.products.single()
+        assertEquals(card.description, saved.description)
+        assertEquals(card.imageUrls, saved.imageUrls)
+        assertEquals(25, saved.unitsPerPackage)
+        assertEquals(200, saved.unitsPerCarton)
+        assertEquals(250L, saved.wholesalePrice)
+        assertEquals(275L, saved.semiWholesalePrice)
+        assertEquals(12.5, saved.minimumStock)
+        assertTrue(saved.published)
+        assertEquals(original.buyPrice, saved.buyPrice)
+        assertEquals(original.stockQuantity, saved.stockQuantity)
+        assertEquals(original.inventoryValue, saved.inventoryValue)
+        assertEquals(journal, reopened.accountingEngine.getJournalEntries())
+    }
+
+    @Test fun invalidProductCardIsRejectedWithoutPartialSave() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        val before = repo.products.single()
+        assertFalse(repo.editProduct(before.copy(wholesalePrice = 500, semiWholesalePrice = 400, sellPrice = 300)))
+        assertFalse(repo.editProduct(before.copy(unitsPerPackage = 20, unitsPerCarton = 10)))
+        assertFalse(repo.editProduct(before.copy(minimumStock = Double.NaN)))
+        assertFalse(repo.editProduct(before.copy(imageUrls = List(7) { "https://example.com/$it" })))
+        assertEquals(before, repo.products.single())
+        assertEquals(before, BusinessRepository(store).products.single())
+    }
+
+    @Test fun oldSnapshotReceivesSafeProductCardDefaults() {
+        fun token(value: Any): String {
+            val text = value.toString()
+            return "${text.length}:$text"
+        }
+        val old = buildString {
+            append(token("OYO-BUSINESS-3"))
+            append(token(1))
+            listOf("old", "منتج قديم", "", 0, 300, 0.0, "عام", "قطعة", 0).forEach { append(token(it)) }
+            repeat(4) { append(token(0)) }
+            append(token(-1))
+            append(token(0))
+            append(token(0))
+        }
+        val repo = BusinessRepository(MemoryStore().apply { value = old })
+        val product = repo.products.single()
+        assertEquals(300L, product.wholesalePrice)
+        assertEquals(300L, product.semiWholesalePrice)
+        assertEquals(0.0, product.minimumStock)
+        assertFalse(product.published)
+        assertTrue(product.imageUrls.isEmpty())
+    }
     @Test fun backupRoundTripAndNoOverwrite() {
         val source = setup(MemoryStore())
         assertTrue(source.processSale("c", "عميل", listOf(InvoiceItem("p", "صنف", 2.0, 300, 600)), 0, 0))
@@ -123,3 +193,4 @@ class BusinessStorageTest {
         assertEquals("other", BusinessRepository(store).contacts.single().id)
     }
 }
+

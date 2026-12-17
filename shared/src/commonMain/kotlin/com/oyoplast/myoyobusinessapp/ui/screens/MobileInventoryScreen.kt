@@ -36,6 +36,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
     val products = repository.products
     val selected = products.find { it.id == selectedId }
     val empty = products.filter { it.stockQuantity == 0.0 }
+    val low = products.filter { it.stockQuantity <= it.minimumStock }
     fun open(product: Product) { selectedId = product.id; message = null; page = InventoryPage.DETAIL }
     fun navigate(target: InventoryPage) { message = null; page = target }
 
@@ -86,12 +87,12 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 }
                 item {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("تنبيهات نفاد المخزون", Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                        Text("تنبيهات انخفاض المخزون", Modifier.weight(1f), fontWeight = FontWeight.Bold)
                         TextButton(onClick = { filter = 2; query = ""; navigate(InventoryPage.LIST) }) { Text("عرض الكل") }
                     }
                 }
-                if (empty.isEmpty()) item { Text("لا توجد أصناف نافدة حالياً.") }
-                items(empty.take(5), key = { it.id }) { InventoryItemCard(it) { open(it) } }
+                if (low.isEmpty()) item { Text("لا توجد أصناف وصلت إلى حد التنبيه.") }
+                items(low.take(5), key = { "low-" + it.id }) { InventoryItemCard(it) { open(it) } }
                 if(products.isNotEmpty()) {
                     item { Heading("أصناف من المخزون") }
                     items(products.take(4),key={"preview-"+it.id}){ InventoryItemCard(it){open(it)} }
@@ -119,10 +120,12 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
             InventoryPage.ADD, InventoryPage.EDIT -> {
                 val editing = if (page == InventoryPage.EDIT) selected else null
                 key(page, editing?.id) {
-                    InventoryProductForm(editing, onSave = { name, code, buy, sell, quantity, category, unit ->
-                        val saved = if (editing == null) repository.addProduct(Product(
-                            "p-${products.size + 1}", name, code, buy, sell, quantity, category, unit
-                        )) else repository.editProduct(editing.id, name, code, sell, category)
+                    InventoryProductForm(editing, onSave = { draft ->
+                        var nextId = products.size + 1
+                        while (products.any { it.id == "p-$nextId" }) nextId += 1
+                        val saved = if (editing == null) repository.addProduct(draft.copy(
+                            id = "p-$nextId"
+                        )) else repository.editProduct(draft.copy(id = editing.id))
                         if (saved) navigate(if (editing == null) InventoryPage.LIST else InventoryPage.DETAIL)
                         saved
                     })
@@ -142,8 +145,20 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                                     InventoryLine("المتاح في المخزن الرئيسي", repository.warehouseQuantity(p.id, "MAIN").toString())
                                     InventoryLine("التصنيف", p.category)
                                     InventoryLine("سعر الشراء المتوسط", p.buyPrice.rials())
-                                    InventoryLine("سعر البيع", p.sellPrice.rials())
+                                    InventoryLine("سعر الجملة", p.wholesalePrice.rials())
+                                    InventoryLine("سعر نصف الجملة", p.semiWholesalePrice.rials())
+                                    InventoryLine("سعر التجزئة", p.sellPrice.rials())
+                                    InventoryLine("وحدة الباكت", "${p.packageUnit} = ${p.unitsPerPackage} ${p.unit}")
+                                    InventoryLine("وحدة الكرتون", "${p.cartonUnit} = ${p.unitsPerCarton} ${p.unit}")
+                                    InventoryLine("حد تنبيه المخزون", p.minimumStock.toString())
+                                    InventoryLine("حالة المتجر", if (p.published) "منشور" else "مخفي")
+                                    InventoryLine("عدد الصور", p.imageUrls.size.toString())
                                     InventoryLine("القيمة الدفترية", p.inventoryValue.rials())
+                                    if (p.description.isNotBlank()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text("الوصف", color = Color(0xFF64748B))
+                                        Text(p.description)
+                                    }
                                 }
                             }
                         }
@@ -234,8 +249,13 @@ private fun InventoryItemCard(p: Product, onClick: (() -> Unit)? = null) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(p.stockQuantity.toString(), fontWeight = FontWeight.Bold)
-                Text(if (p.stockQuantity > 0) "متوفر" else "نفد",
-                    color = if (p.stockQuantity > 0) Color(0xFF16803D) else MaterialTheme.colorScheme.error,
+                val stockLabel = when {
+                    p.stockQuantity == 0.0 -> "نفد"
+                    p.stockQuantity <= p.minimumStock -> "منخفض"
+                    else -> "متوفر"
+                }
+                Text(stockLabel,
+                    color = if (p.stockQuantity > p.minimumStock) Color(0xFF16803D) else MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -255,43 +275,109 @@ private fun InventoryLine(label: String, value: String) {
 }
 
 @Composable
-private fun InventoryProductForm(existing: Product?, onSave: (String, String, Long, Long, Double, String, String) -> Boolean) {
+private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolean) {
     var name by remember { mutableStateOf(existing?.name.orEmpty()) }
+    var description by remember { mutableStateOf(existing?.description.orEmpty()) }
     var code by remember { mutableStateOf(existing?.barcode.orEmpty()) }
     var buy by remember { mutableStateOf("0") }
-    var sell by remember { mutableStateOf(existing?.let { "${it.sellPrice / 100}.${(it.sellPrice % 100).toString().padStart(2, '0')}" }.orEmpty()) }
+    var retail by remember { mutableStateOf(existing?.sellPrice?.inventoryMoney().orEmpty()) }
+    var semiWholesale by remember { mutableStateOf(existing?.semiWholesalePrice?.inventoryMoney().orEmpty()) }
+    var wholesale by remember { mutableStateOf(existing?.wholesalePrice?.inventoryMoney().orEmpty()) }
     var quantity by remember { mutableStateOf("0") }
     var category by remember { mutableStateOf(existing?.category.orEmpty()) }
     var unit by remember { mutableStateOf(existing?.unit ?: "قطعة") }
+    var packageUnit by remember { mutableStateOf(existing?.packageUnit ?: "باكت") }
+    var unitsPerPackage by remember { mutableStateOf((existing?.unitsPerPackage ?: 1).toString()) }
+    var cartonUnit by remember { mutableStateOf(existing?.cartonUnit ?: "كرتون") }
+    var unitsPerCarton by remember { mutableStateOf((existing?.unitsPerCarton ?: 1).toString()) }
+    var minimumStock by remember { mutableStateOf((existing?.minimumStock ?: 0.0).toString()) }
+    var imageUrls by remember { mutableStateOf(existing?.imageUrls?.joinToString("\n").orEmpty()) }
+    var published by remember { mutableStateOf(existing?.published ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("اسم الصنف") }, singleLine = true)
             OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("التصنيف") }, singleLine = true)
             OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("الباركود") }, singleLine = true)
+            OutlinedTextField(description, { description = it.take(1000) }, Modifier.fillMaxWidth(),
+                label = { Text("وصف المنتج") }, minLines = 2, maxLines = 4)
             if (existing == null) {
                 OutlinedTextField(unit, { unit = it }, Modifier.fillMaxWidth(), label = { Text("الوحدة الأساسية") }, singleLine = true)
                 OutlinedTextField(buy, { buy = it }, Modifier.fillMaxWidth(), label = { Text("سعر الشراء (ريال)") }, singleLine = true)
                 OutlinedTextField(quantity, { quantity = it }, Modifier.fillMaxWidth(), label = { Text("الكمية الافتتاحية") }, singleLine = true)
                 Text("يُرحّل الرصيد الافتتاحي إلى دفتر المخزون عند الحفظ.", style = MaterialTheme.typography.bodySmall)
             } else {
-                Text("الكمية والتكلفة والوحدة لا تتغير من تعديل البيانات.", style = MaterialTheme.typography.bodySmall)
+                Text("الكمية والتكلفة لا تتغير من تعديل بطاقة المنتج.", style = MaterialTheme.typography.bodySmall)
             }
-            OutlinedTextField(sell, { sell = it }, Modifier.fillMaxWidth(), label = { Text("سعر البيع (ريال)") }, singleLine = true)
+            if (existing != null) {
+                OutlinedTextField(unit, { unit = it }, Modifier.fillMaxWidth(), label = { Text("الوحدة الأساسية") }, singleLine = true)
+            }
+            OutlinedTextField(packageUnit, { packageUnit = it }, Modifier.fillMaxWidth(), label = { Text("اسم وحدة الباكت") }, singleLine = true)
+            OutlinedTextField(unitsPerPackage, { unitsPerPackage = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الباكت") }, singleLine = true)
+            OutlinedTextField(cartonUnit, { cartonUnit = it }, Modifier.fillMaxWidth(), label = { Text("اسم وحدة الكرتون") }, singleLine = true)
+            OutlinedTextField(unitsPerCarton, { unitsPerCarton = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الكرتون") }, singleLine = true)
+            OutlinedTextField(wholesale, { wholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر الجملة (ريال)") }, singleLine = true)
+            OutlinedTextField(semiWholesale, { semiWholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر نصف الجملة (ريال)") }, singleLine = true)
+            OutlinedTextField(retail, { retail = it }, Modifier.fillMaxWidth(), label = { Text("سعر التجزئة (ريال)") }, singleLine = true)
+            OutlinedTextField(minimumStock, { minimumStock = it }, Modifier.fillMaxWidth(), label = { Text("حد تنبيه المخزون") }, singleLine = true)
+            OutlinedTextField(imageUrls, { imageUrls = it }, Modifier.fillMaxWidth(),
+                label = { Text("روابط الصور — رابط في كل سطر") }, minLines = 2, maxLines = 4)
+            Text("التقاط الصور ورفعها مباشرة سيُربط في OYO-05.2.", style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("نشر المنتج في المتجر", fontWeight = FontWeight.Medium)
+                    Text(if (published) "ظاهر للعملاء" else "مخفي", style = MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked = published, onCheckedChange = { published = it })
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
         Button(onClick = {
             val b = if (existing == null) parseInventoryMoney(buy) else existing.buyPrice
-            val s = parseInventoryMoney(sell)
+            val retailValue = parseInventoryMoney(retail)
+            val semiValue = parseInventoryMoney(semiWholesale)
+            val wholesaleValue = parseInventoryMoney(wholesale)
             val q = if (existing == null) normalizeInventoryNumber(quantity).toDoubleOrNull() else existing.stockQuantity
-            if (name.isBlank() || unit.isBlank() || b == null || s == null || s <= 0L || q == null || !q.isFinite() || q < 0) {
+            val packageFactor = normalizeInventoryNumber(unitsPerPackage).toIntOrNull()
+            val cartonFactor = normalizeInventoryNumber(unitsPerCarton).toIntOrNull()
+            val minimum = normalizeInventoryNumber(minimumStock).toDoubleOrNull()
+            val images = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            if (name.isBlank() || unit.isBlank() || packageUnit.isBlank() || cartonUnit.isBlank() ||
+                b == null || retailValue == null || semiValue == null || wholesaleValue == null ||
+                wholesaleValue <= 0L || semiValue < wholesaleValue || retailValue < semiValue ||
+                q == null || !q.isFinite() || q < 0 || minimum == null || !minimum.isFinite() || minimum < 0 ||
+                packageFactor == null || cartonFactor == null || packageFactor < 1 || cartonFactor < packageFactor ||
+                images.size > 6) {
                 error = "راجع الاسم والوحدة والكميات والأسعار."
-            } else if (!onSave(name.trim(), code.trim(), b, s, q, category.trim().ifBlank { "عام" }, unit.trim())) {
+            } else if (!onSave(Product(
+                    id = existing?.id.orEmpty(),
+                    name = name.trim(),
+                    barcode = code.trim(),
+                    buyPrice = b,
+                    sellPrice = retailValue,
+                    stockQuantity = q,
+                    category = category.trim().ifBlank { "عام" },
+                    unit = unit.trim(),
+                    inventoryValue = existing?.inventoryValue ?: 0L,
+                    description = description.trim(),
+                    imageUrls = images,
+                    packageUnit = packageUnit.trim(),
+                    unitsPerPackage = packageFactor,
+                    cartonUnit = cartonUnit.trim(),
+                    unitsPerCarton = cartonFactor,
+                    wholesalePrice = wholesaleValue,
+                    semiWholesalePrice = semiValue,
+                    minimumStock = minimum,
+                    published = published
+                ))) {
                 error = "تعذر الحفظ. تحقق من الباركود والرصيد أو التخزين المحلي."
             }
         }, modifier = Modifier.fillMaxWidth()) { Text("حفظ الصنف") }
     }
 }
+
+private fun Long.inventoryMoney(): String =
+    "${this / 100}.${kotlin.math.abs(this % 100).toString().padStart(2, '0')}"
 
 private fun normalizeInventoryNumber(raw: String): String =
     raw.trim().map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("").replace('٫', '.')
@@ -305,3 +391,4 @@ private fun parseInventoryMoney(raw: String): Long? {
     if (fraction.length > 2 || fraction.any { it !in '0'..'9' }) return null
     return try { checkedAdd(whole * 100, fraction.padEnd(2, '0').toLong()) } catch (_: ArithmeticException) { null }
 }
+
