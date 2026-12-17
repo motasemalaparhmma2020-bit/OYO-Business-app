@@ -3,6 +3,7 @@ package com.oyoplast.myoyobusinessapp.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +22,8 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 
 private enum class InventoryPage(val title: String) {
     HOME("المخزون"), LIST("الأصناف"), ADD("إضافة صنف"), DETAIL("تفاصيل الصنف"),
-    EDIT("تعديل الصنف"), BARCODE("البحث بالباركود"), WAREHOUSES("المخازن")
+    EDIT("تعديل الصنف"), BARCODE("البحث بالباركود"), WAREHOUSES("المخازن"),
+    STORE("متجر المحل")
 }
 
 @Composable
@@ -33,6 +35,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
     var barcode by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var countProduct by remember { mutableStateOf<Product?>(null) }
+    val cart = remember { mutableStateMapOf<String, Int>() }
     val products = repository.products
     val selected = products.find { it.id == selectedId }
     val empty = products.filter { it.stockQuantity == 0.0 }
@@ -82,6 +85,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 }
                 item {
                     Panel(Modifier.fillMaxWidth()){
+                        MenuRow("متجر المحل","store",{navigate(InventoryPage.STORE)},"المنتجات المنشورة والسلة")
                         MenuRow("المخازن والتحويلات","transfer",{navigate(InventoryPage.WAREHOUSES)},"نقل البضاعة بين المخازن")
                     }
                 }
@@ -185,6 +189,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 }
             }
             InventoryPage.WAREHOUSES -> WarehouseScreen(repository)
+            InventoryPage.STORE -> ProductStorefront(products, cart)
             InventoryPage.BARCODE -> Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("أدخل الباركود للبحث في المخزون المحلي.")
                 OutlinedTextField(barcode, { barcode = it; message = null }, Modifier.fillMaxWidth(),
@@ -226,6 +231,146 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
             }) { Text("ترحيل التسوية") } },
             dismissButton = { TextButton(onClick = { countProduct = null }) { Text("إلغاء") } })
     }
+}
+
+private fun storeLineTotal(price: Long, quantity: Int): Long? =
+    if (quantity > 0 && price >= 0L && price <= Long.MAX_VALUE / quantity) price * quantity else null
+
+internal fun storefrontProducts(products: List<Product>, search: String, category: String): List<Product> =
+    products.filter {
+        it.published && it.stockQuantity > 0.0 &&
+            (category == "الكل" || it.category == category) &&
+            (it.name.contains(search, true) || it.description.contains(search, true) ||
+                it.barcode.contains(search) || it.category.contains(search, true))
+    }
+
+internal fun storefrontCartTotal(products: List<Product>, cart: Map<String, Int>): Long? = runCatching {
+    products.filter { it.published && it.stockQuantity > 0.0 && (cart[it.id] ?: 0) > 0 }
+        .fold(0L) { total, product ->
+            checkedAdd(total, storeLineTotal(product.sellPrice, cart[product.id] ?: 0)
+                ?: throw ArithmeticException())
+        }
+}.getOrNull()
+
+@Composable
+private fun ProductStorefront(products: List<Product>, cart: MutableMap<String, Int>) {
+    var search by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("الكل") }
+    var showCart by remember { mutableStateOf(false) }
+    var cartMessage by remember { mutableStateOf<String?>(null) }
+    val published = products.filter { it.published && it.stockQuantity > 0.0 }
+    LaunchedEffect(products.map { Triple(it.id, it.published, it.stockQuantity) }) {
+        cart.keys.toList().forEach { id ->
+            val product = products.find { it.id == id }
+            val maximum = product?.let { minOf(999.0, it.stockQuantity).toInt() } ?: 0
+            when {
+                product == null || !product.published || maximum < 1 -> cart.remove(id)
+                (cart[id] ?: 0) > maximum -> cart[id] = maximum
+            }
+        }
+    }
+    val categories = listOf("الكل") + published.map { it.category }.filter { it.isNotBlank() }.distinct().sorted()
+    val visible = storefrontProducts(products, search, category)
+    val cartProducts = published.filter { (cart[it.id] ?: 0) > 0 }
+    val cartCount = cartProducts.sumOf { cart[it.id] ?: 0 }
+    val cartTotal = storefrontCartTotal(products, cart)
+
+    Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(colors = CardDefaults.cardColors(containerColor = OyoPrimary)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                Text("متجر المحل", color = Color.White, fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLarge)
+                Text("${published.size} منتج منشور ومتوفر", color = Color.White)
+            }
+        }
+        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("ابحث عن منتج أو تصنيف") })
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            items(categories, key = { it }) { item ->
+                FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) })
+            }
+        }
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (visible.isEmpty()) item {
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Text(if (published.isEmpty()) "لا توجد منتجات منشورة ومتوفرة حالياً."
+                    else "لا توجد نتائج مطابقة.", Modifier.fillMaxWidth().padding(16.dp))
+                }
+            }
+            items(visible, key = { "store-" + it.id }) { product ->
+                val quantity = cart[product.id] ?: 0
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ProductImagePreview(product.imageUrls.firstOrNull(),
+                            Modifier.size(88.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(product.name, fontWeight = FontWeight.Bold)
+                            if (product.description.isNotBlank()) Text(product.description,
+                                maxLines = 2, style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF64748B))
+                            Text(product.sellPrice.rials(), color = OyoPrimary, fontWeight = FontWeight.Bold)
+                            Text("متوفر: ${product.stockQuantity} ${product.unit}",
+                                style = MaterialTheme.typography.labelSmall)
+                        }
+                        if (quantity == 0) {
+                            Button(onClick = { cart[product.id] = 1 }) { Text("إضافة") }
+                        } else {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                TextButton(onClick = {
+                                    if (quantity < product.stockQuantity && quantity < 999) cart[product.id] = quantity + 1
+                                }) { Text("+") }
+                                Text(quantity.toString(), fontWeight = FontWeight.Bold)
+                                TextButton(onClick = {
+                                    if (quantity <= 1) cart.remove(product.id) else cart[product.id] = quantity - 1
+                                }) { Text("−") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Card(onClick = { if (cartCount > 0) showCart = true },
+            colors = CardDefaults.cardColors(containerColor = if (cartCount > 0) OyoPrimary else Color(0xFFE2E8F0))) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("السلة: $cartCount منتج", color = if (cartCount > 0) Color.White else Ink,
+                        fontWeight = FontWeight.Bold)
+                    Text(cartTotal?.rials() ?: "تعذّر حساب الإجمالي",
+                        color = if (cartCount > 0) Color.White else Ink)
+                }
+                Text("عرض السلة", color = if (cartCount > 0) Color.White else Ink)
+            }
+        }
+        cartMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    if (showCart) AlertDialog(
+        onDismissRequest = { showCart = false },
+        title = { Text("سلة المشتريات") },
+        text = {
+            LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(cartProducts, key = { "cart-" + it.id }) { product ->
+                    val quantity = cart[product.id] ?: 0
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${product.name} × $quantity", Modifier.weight(1f))
+                        Text(storeLineTotal(product.sellPrice, quantity)?.rials() ?: "تعذّر الحساب")
+                    }
+                }
+                item {
+                    HorizontalDivider()
+                    InventoryLine("الإجمالي", cartTotal?.rials() ?: "تعذّر الحساب")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                showCart = false
+                cartMessage = "السلة جاهزة. إرسال الطلب وربطه بالمحل سيُنفذ في OYO-05.4."
+            }) { Text("تجهيز الطلب") }
+        },
+        dismissButton = { TextButton(onClick = { showCart = false }) { Text("متابعة التسوق") } }
+    )
 }
 
 @Composable

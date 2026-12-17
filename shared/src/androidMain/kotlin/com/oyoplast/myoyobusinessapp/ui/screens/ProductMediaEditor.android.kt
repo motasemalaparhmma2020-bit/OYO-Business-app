@@ -186,3 +186,17 @@ internal actual fun ProductMediaEditor(
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
 }
+
+@Composable
+internal actual fun ProductImagePreview(imageRef: String?, modifier: Modifier) {
+    val bitmap = remember(imageRef) { imageRef?.let(::previewBitmap) }
+    Surface(modifier = modifier, color = androidx.compose.ui.graphics.Color(0xFFEFF4FA)) {
+        if (bitmap != null) {
+            Image(bitmap.asImageBitmap(), "صورة المنتج", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("بدون صورة", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
