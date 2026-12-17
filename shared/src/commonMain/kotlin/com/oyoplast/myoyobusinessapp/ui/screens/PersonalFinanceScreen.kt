@@ -109,6 +109,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     var category by remember{mutableStateOf("")}
     var transferSource by remember{mutableStateOf("MAIN")}
     var transferTarget by remember{mutableStateOf("")}
+    var quickAdd by remember{mutableStateOf(false)}
     fun go(t:Int){tab=t;pageStack.clear();form=null}
     fun debtPage(isOwed:Boolean){query="";owed=isOwed;go(2)}
     fun openForm(name:String){transferSource="MAIN";transferTarget="";form=name}
@@ -120,9 +121,9 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     val displayedDebts=repository.debts.filter{it.owed==owed && (it.name.contains(query,true)||it.phone.contains(query))}
     val activeDebts=displayedDebts.filter{repository.debtBalance(it.id)>0}
     Box(Modifier.fillMaxSize().background(Bg),contentAlignment=Alignment.TopCenter){
-        Column(Modifier.widthIn(max=540.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
+        Column(Modifier.widthIn(max=480.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
             OyoHeader("أويو للأفراد",page ?: listOf("ملخصي المالي","الميزانية الشهرية","الديون والأقساط","حسابي")[tab],
-                alerts.isNotEmpty(),"personal-notifications"){showPage("الإشعارات")}
+                alerts.isNotEmpty(),"personal-notifications",logoSubtitle="Personal"){showPage("الإشعارات")}
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screenScroll).padding(horizontal=12.dp).testTag("personal-screen-"+tab),
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if(!repository.durable) Text("معاينة فقط: الحفظ الدائم غير متاح.",color=Red,fontSize=12.sp)
@@ -221,9 +222,20 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                     }
                 } else when(tab){
                     0->{
+                        AmountBanner("رصيد الدفتر "+repository.currency.name,money(totals.cash),"wallet",
+                            {showPage("المحافظ والحسابات")}) {
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                                Column(Modifier.weight(1f)){Text("دخل هذا الشهر",fontSize=11.sp,color=Color.White.copy(alpha=0.9f))
+                                    Text(money(monthlyIncome),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
+                                Column(Modifier.weight(1f)){Text("مصروف هذا الشهر",fontSize=11.sp,color=Color.White.copy(alpha=0.9f))
+                                    Text(money(monthlyExpense),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
+                                Column(Modifier.weight(1f)){Text("المتبقي",fontSize=11.sp,color=Color.White.copy(alpha=0.9f))
+                                    Text(money(monthlyIncome-monthlyExpense),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
+                            }
+                        }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            Metric("رصيد الدفتر "+repository.currency.name,totals.cash,"wallet",Green,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
                             Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",Red,Modifier.weight(1f)){month=repository.month;showPage("مصروفي هذا الشهر")}
+                            Metric("رصيد الدفتر",totals.cash,"coins",Blue,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Metric("ديوني عليّ",totals.owed,"hand",Red,Modifier.weight(1f)){debtPage(true)}
@@ -341,7 +353,20 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                 }
                 Spacer(Modifier.height(4.dp))
             }
-            OyoNavigation(listOf(0,2,1,3).map { OyoTab(it,tabs[it],tabIcons[it]) },tab,"personal",::go)
+            OyoNavigation(listOf(0,2,1,3).map { OyoTab(it,tabs[it],tabIcons[it]) },tab,"personal",::go,
+                onQuickAdd = { quickAdd = true })
+            if (quickAdd) OyoSheet(onDismiss = { quickAdd = false }, title = "إجراء سريع") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ServiceTile("plus", "إضافة دخل", { quickAdd = false; openForm("income") }, compact = true, modifier = Modifier.weight(1f))
+                        ServiceTile("cart", "إضافة مصروف", { quickAdd = false; openForm("expense") }, compact = true, modifier = Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ServiceTile("transfer", "تحويل", { quickAdd = false; openTransfer() }, compact = true, modifier = Modifier.weight(1f))
+                        ServiceTile("coins", "سداد دين", { quickAdd = false; debtPage(true) }, compact = true, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
         }
     }
     form?.let{f->

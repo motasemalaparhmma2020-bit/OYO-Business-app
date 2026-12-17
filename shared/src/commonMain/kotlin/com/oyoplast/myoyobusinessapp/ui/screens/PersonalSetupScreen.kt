@@ -42,8 +42,8 @@ internal fun PersonalSetupScreen(repo: PersonalRepository, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     val enabled = !submitting && !repo.saving
     val value = if (amount.isBlank()) 0L else parsePersonalMoney(amount)?.takeIf { it <= 99_999_999_999_999L }
-    Box(Modifier.fillMaxSize().background(Color(0xFFF5F7FA)), contentAlignment=Alignment.TopCenter) {
-        Column(Modifier.widthIn(max=460.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+    Box(Modifier.fillMaxSize().background(Bg), contentAlignment=Alignment.TopCenter) {
+        Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=14.dp)) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 TextButton({ if (restore) restore=false else if(step==1) {step=0;attempted=false} else back() },enabled=enabled,modifier=Modifier.testTag("setup-back")) {
@@ -59,9 +59,8 @@ internal fun PersonalSetupScreen(repo: PersonalRepository, back: () -> Unit) {
                 Text("إعداد حسابك الشخصي",fontWeight=FontWeight.Bold,fontSize=26.sp,color=Ink)
                 Text(if(step==0) "أدخل بياناتك الشخصية." else "اختر عملة حسابك ورصيدك الافتتاحي.",color=Muted,fontSize=16.sp)
                 Spacer(Modifier.height(24.dp))
-                Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),color=Color.White,
-                    border=BorderStroke(1.dp,Color(0xFFE2E9F2))) {
-                    Column(Modifier.padding(17.dp)) {
+                Panel(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if(step==0) PersonalDetailsFields(draft,enabled,attempted)
                         else {
                         Text("عملة الحساب",fontWeight=FontWeight.Bold,color=Ink)
@@ -97,8 +96,7 @@ internal fun PersonalSetupScreen(repo: PersonalRepository, back: () -> Unit) {
                     }
                 }
                 Spacer(Modifier.height(22.dp))
-                Button(enabled=enabled,modifier=Modifier.fillMaxWidth().heightIn(min=55.dp).testTag("setup-save"),
-                    shape=RoundedCornerShape(15.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue),
+                BigButton(enabled=enabled,modifier=Modifier.testTag("setup-save"),
                     onClick={
                         attempted=true
                         if(step==0) {

@@ -41,9 +41,9 @@ fun ReportsScreen(repository: BusinessRepository) {
             HorizontalDivider()
             MenuRow("الرقابة المالية","chart",{ showFinancialControl=true },"الإقفال ومراجعة الأرصدة")
         }
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("الدخل", "المركز", "المراجعة", "اليومية").forEachIndexed { index, title ->
-                FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(title) })
+                OyoChip(title, tab == index) { tab = index }
             }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -69,7 +69,7 @@ fun ReportsScreen(repository: BusinessRepository) {
                         ReportLine("نتيجة النشاط", report.netProfit)
                         ReportLine("حقوق الملكية", report.equityIncludingProfit)
                         Text(if (report.positionBalanced) "المركز المالي متوازن" else "المركز المالي غير متوازن",
-                            color = if (report.positionBalanced) Color(0xFF16803D) else MaterialTheme.colorScheme.error)
+                            color = if (report.positionBalanced) Green else MaterialTheme.colorScheme.error)
                     }
                 }
                 2 -> {
@@ -78,7 +78,7 @@ fun ReportsScreen(repository: BusinessRepository) {
                             ReportLine("إجمالي المدين", report.totalDebit)
                             ReportLine("إجمالي الدائن", report.totalCredit)
                             Text(if (report.trialBalanced) "متوازن" else "غير متوازن",
-                                color = if (report.trialBalanced) Color(0xFF16803D) else MaterialTheme.colorScheme.error)
+                                color = if (report.trialBalanced) Green else MaterialTheme.colorScheme.error)
                         }
                     }
                     items(report.trialBalance, key = { it.account.id }) { row ->
@@ -109,11 +109,9 @@ fun ReportsScreen(repository: BusinessRepository) {
 
 @Composable
 private fun ReportCard(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, fontWeight = FontWeight.Bold)
-            content()
-        }
+    Panel(Modifier.fillMaxWidth()) {
+        Text(title, fontWeight = FontWeight.Bold, color = Ink)
+        content()
     }
 }
 

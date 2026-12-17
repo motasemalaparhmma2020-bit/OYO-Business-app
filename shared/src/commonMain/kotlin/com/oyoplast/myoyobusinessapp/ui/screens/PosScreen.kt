@@ -29,7 +29,13 @@ fun PosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
     var quickCart by remember{mutableStateOf(false)}
     if(multi)MultiCurrencyInvoiceScreen(repository,true,{multi=false},onCart)
     else Column(Modifier.fillMaxSize()){
-        if(!quickCart)Button({multi=true},Modifier.fillMaxWidth().padding(horizontal=12.dp,vertical=4.dp)){Text("فاتورة مبيعات متعددة العملات")}
+        if(!quickCart)Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
+            TextButton({multi=true}) {
+                Glyph("coins", OyoPrimary, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("فاتورة مبيعات متعددة العملات", fontSize = 12.sp)
+            }
+        }
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
             val cartState:(Boolean)->Unit={quickCart=it;onCart(it)}
             if(maxWidth<600.dp)MobilePosScreen(repository,cartState)else WidePosScreen(repository,cartState)

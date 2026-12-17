@@ -15,32 +15,39 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
+// Core palette shared by every OYO surface. Values match the approved
+// Lovable reference design; see OyoTokens.kt for the full token set.
 val OyoPrimary = Color(0xFF1677FF)
 val OyoBackground = Color(0xFFF5F7FA)
 val OyoSurface = Color(0xFFFFFFFF)
 val OyoTextPrimary = Color(0xFF1F2937)
-val OyoTextSecondary = Color(0xFF606D80)
-val OyoSuccess = Color(0xFF128044)
-val OyoDanger = Color(0xFFD81735)
+val OyoTextSecondary = Color(0xFF6B7280)
+val OyoSuccess = Color(0xFF16A34A)
+val OyoDanger = Color(0xFFE11D2A)
 
 val OyoLightColorScheme = lightColorScheme(
     primary = OyoPrimary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEAF2FF),
-    onPrimaryContainer = Color(0xFF003EB3),
+    primaryContainer = OyoPrimarySoft,
+    onPrimaryContainer = OyoPrimaryDeep,
+    secondary = OyoMuted,
+    onSecondary = OyoTextPrimary,
+    secondaryContainer = OyoPrimarySoft,
+    onSecondaryContainer = OyoPrimary,
+    tertiary = OyoSuccess,
+    onTertiary = Color.White,
     background = OyoBackground,
     onBackground = OyoTextPrimary,
     surface = OyoSurface,
     onSurface = OyoTextPrimary,
-    secondary = OyoPrimary,
-    secondaryContainer = Color(0xFFEAF2FF),
-    onSecondaryContainer = OyoPrimary,
-    surfaceVariant = OyoBackground,
+    surfaceVariant = OyoMuted,
     onSurfaceVariant = OyoTextSecondary,
     surfaceTint = OyoSurface,
     outline = Color(0xFFA0ABBE),
-    outlineVariant = Color(0xFFE4E9F1),
-    error = OyoDanger
+    outlineVariant = OyoBorder,
+    error = OyoDanger,
+    errorContainer = OyoDangerSoft,
+    onErrorContainer = OyoDanger
 )
 
 @Composable
@@ -54,15 +61,16 @@ fun OyoTheme(content: @Composable () -> Unit) {
         displayLarge=base.displayLarge.copy(fontFamily=family),displayMedium=base.displayMedium.copy(fontFamily=family),
         displaySmall=base.displaySmall.copy(fontFamily=family),headlineLarge=base.headlineLarge.copy(fontFamily=family),
         headlineMedium=base.headlineMedium.copy(fontFamily=family),headlineSmall=base.headlineSmall.copy(fontFamily=family),
-        titleLarge=base.titleLarge.copy(fontFamily=family),titleMedium=base.titleMedium.copy(fontFamily=family),
-        titleSmall=base.titleSmall.copy(fontFamily=family),bodyLarge=base.bodyLarge.copy(fontFamily=family),
-        bodyMedium=base.bodyMedium.copy(fontFamily=family),bodySmall=base.bodySmall.copy(fontFamily=family),
-        labelLarge=base.labelLarge.copy(fontFamily=family),labelMedium=base.labelMedium.copy(fontFamily=family),
-        labelSmall=base.labelSmall.copy(fontFamily=family))
+        titleLarge=base.titleLarge.copy(fontFamily=family,fontWeight=FontWeight.Bold),
+        titleMedium=base.titleMedium.copy(fontFamily=family,fontWeight=FontWeight.SemiBold),
+        titleSmall=base.titleSmall.copy(fontFamily=family,fontWeight=FontWeight.SemiBold),
+        bodyLarge=base.bodyLarge.copy(fontFamily=family),bodyMedium=base.bodyMedium.copy(fontFamily=family),
+        bodySmall=base.bodySmall.copy(fontFamily=family),labelLarge=base.labelLarge.copy(fontFamily=family),
+        labelMedium=base.labelMedium.copy(fontFamily=family),labelSmall=base.labelSmall.copy(fontFamily=family))
     MaterialTheme(
         typography = typography,
         shapes = Shapes(small=RoundedCornerShape(10.dp),medium=RoundedCornerShape(14.dp),
-            large=RoundedCornerShape(18.dp), extraLarge=RoundedCornerShape(22.dp)),
+            large=RoundedCornerShape(18.dp), extraLarge=RoundedCornerShape(24.dp)),
         colorScheme = OyoLightColorScheme,
         content = content
     )

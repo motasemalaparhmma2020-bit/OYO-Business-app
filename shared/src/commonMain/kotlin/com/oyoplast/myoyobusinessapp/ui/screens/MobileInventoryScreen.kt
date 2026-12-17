@@ -1,6 +1,7 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -12,13 +13,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.model.*
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryDeep
 
 private enum class InventoryPage(val title: String) {
     HOME("المخزون"), LIST("الأصناف"), ADD("إضافة صنف"), DETAIL("تفاصيل الصنف"),
@@ -471,40 +475,39 @@ private fun StoreOrdersScreen(repository: BusinessRepository) {
 
 @Composable
 private fun InventoryMetric(label: String, value: String, modifier: Modifier, open:()->Unit) {
-    Card(onClick=open,modifier=modifier, colors = CardDefaults.cardColors(containerColor = Color.White)) {
-        Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, style = MaterialTheme.typography.labelSmall)
-            Text(value, color = OyoPrimary, fontWeight = FontWeight.Bold)
-        }
+    Column(modifier.oyoCard().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = open)
+        .padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(label, fontSize = 11.sp, color = Muted, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(value, color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
     }
 }
 
 @Composable
 private fun InventoryItemCard(p: Product, onClick: (() -> Unit)? = null) {
-    val content: @Composable ColumnScope.() -> Unit = {
-        Row(Modifier.padding(10.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(p.name, fontWeight = FontWeight.Bold)
-                Text(listOf(p.id, p.barcode, p.unit).filter { it.isNotBlank() }.joinToString(" • "),
-                    style = MaterialTheme.typography.bodySmall, color = Color(0xFF64748B))
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(p.stockQuantity.toString(), fontWeight = FontWeight.Bold)
-                val stockLabel = when {
-                    p.stockQuantity == 0.0 -> "نفد"
-                    p.stockQuantity <= p.minimumStock -> "منخفض"
-                    else -> "متوفر"
-                }
-                Text(stockLabel,
-                    color = if (p.stockQuantity > p.minimumStock) Color(0xFF16803D) else MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.labelSmall)
-            }
+    val stockLabel = when {
+        p.stockQuantity == 0.0 -> "نفد" to OyoTone.Danger
+        p.stockQuantity <= p.minimumStock -> "منخفض" to OyoTone.Warning
+        else -> "متوفر" to OyoTone.Success
+    }
+    Row(Modifier.fillMaxWidth().oyoCard()
+        .then(if (onClick != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else Modifier)
+        .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Pale), contentAlignment = Alignment.Center) {
+            Glyph("box", OyoPrimaryDeep, Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(listOf(p.id, p.barcode, p.unit).filter { it.isNotBlank() }.joinToString(" • "),
+                fontSize = 11.sp, color = Muted, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(p.stockQuantity.toString(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink)
+            OyoPill(stockLabel.first, stockLabel.second)
         }
     }
-    val colors = CardDefaults.cardColors(containerColor = Color.White)
-    val shape = RoundedCornerShape(8.dp)
-    if (onClick == null) Card(modifier = Modifier.fillMaxWidth(), colors = colors, shape = shape, content = content)
-    else Card(onClick = onClick, modifier = Modifier.fillMaxWidth(), colors = colors, shape = shape, content = content)
 }
 
 @Composable

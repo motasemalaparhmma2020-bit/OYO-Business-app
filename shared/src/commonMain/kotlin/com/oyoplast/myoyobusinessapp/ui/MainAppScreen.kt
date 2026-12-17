@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -20,10 +21,26 @@ import com.oyoplast.myoyobusinessapp.data.BusinessAction
 import com.oyoplast.myoyobusinessapp.data.PersonalRepository
 import com.oyoplast.myoyobusinessapp.data.PersonalStoreSession
 import com.oyoplast.myoyobusinessapp.ui.screens.*
-import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
-import com.oyoplast.myoyobusinessapp.ui.theme.OyoTheme
+import com.oyoplast.myoyobusinessapp.ui.theme.*
+import kotlin.time.Clock
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 
 enum class AppMode { NONE, BUSINESS, PERSONAL }
+
+/** Time-based greeting; the device clock is offset to Yemen time (UTC+3) like the rest of the app. */
+private fun oyoGreeting(): String {
+    val hour = (((Clock.System.now().toEpochMilliseconds() / 3_600_000L) + 3L) % 24L).toInt()
+    return when (hour) {
+        in 5..11 -> "صباح الخير"
+        in 12..16 -> "طاب نهارك"
+        in 17..21 -> "مساء الخير"
+        else -> "أهلًا بك"
+    }
+}
 
 @Composable
 fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore? = null,
@@ -158,12 +175,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     }
     var cartOpen by remember { mutableStateOf(false) }
     var pendingTab by remember { mutableStateOf<Int?>(null) }
+    var quickAdd by remember { mutableStateOf(false) }
     OyoTheme {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
+                color = OyoBackdrop
             ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 480.dp).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 if(preferenceFailed) AlertDialog(onDismissRequest={preferenceFailed=false},
                     text={Text("تعذّر تذكّر الحساب على الجهاز. يمكنك متابعة العمل.")},
                     confirmButton={TextButton({preferenceFailed=false}) {Text("حسنًا")}})
@@ -208,12 +228,42 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             if(next!=1 && cartOpen) { pendingTab=next; return }
                             showBackup=false;selectedTab=next
                         }
+                        val greeting = remember { oyoGreeting() }
                         Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter) {
-                            Column(Modifier.widthIn(max=540.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                                OyoHeader(shopName,if(showBackup)"النسخ الاحتياطي" else titles[tab],!staff&&empty.isNotEmpty(),
-                                    "business-header-action",if(staff)"gear" else "bell",if(staff)"صلاحيات الجهاز" else "التنبيهات"){
-                                    if(staff)showRole=true else open(10)
-                                }
+                            Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                                // The selling flow owns its blue header, exactly like the reference.
+                                if (tab != 1) OyoHeader(
+                                    title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; else -> titles[tab] },
+                                    subtitle = shopName,
+                                    alerts = !staff && empty.isNotEmpty(),
+                                    tag = "business-header-action",
+                                    actionIcon = if (staff) "gear" else "bell",
+                                    actionName = if (staff) "صلاحيات الجهاز" else "التنبيهات",
+                                    onAction = { if (staff) showRole = true else open(10) },
+                                    onSupport = if (staff) null else ({ open(15) }),
+                                    extra = if (tab == 0 && !showBackup) ({
+                                        Row(Modifier.fillMaxWidth().padding(top = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OyoPill(
+                                                if (businessLink.message.value.isBlank()) "حفظ محلي" else businessLink.message.value,
+                                                if (businessLink.message.value.contains("تعذر") || businessLink.message.value.contains("متوقفة")) OyoTone.Warning else OyoTone.Info,
+                                                "cloud", Modifier.weight(1f, fill = false))
+                                            Spacer(Modifier.weight(1f))
+                                            Row(Modifier.clip(OyoRadius.pillShape).background(Color.White)
+                                                .clickable(role = Role.Button) { open(6) }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Glyph("store", OyoPrimaryDeep, Modifier.size(14.dp))
+                                                Text(shopName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink,
+                                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.widthIn(max = 130.dp))
+                                                Glyph("chevronDown", Muted, Modifier.size(14.dp))
+                                            }
+                                        }
+                                    }) else null
+                                )
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     if(showBackup && repository.canPerform(BusinessAction.BACKUP)){
                                         EncryptedBusinessBackup(repository){showBackup=false}
@@ -289,7 +339,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     tab in listOf(3,4,13,14) -> 0
                                     tab in listOf(7,8,9,10,11,12) -> 0
                                     else -> tab
-                                },"business",{ open(it) })
+                                },"business",{ open(it) }, onQuickAdd = if (staff) null else ({ quickAdd = true }))
                             }
                         }
                         pendingTab?.let { next ->
@@ -297,6 +347,29 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 text={Text("أكمل البيع أو ألغِ السلة قبل المغادرة.")},
                                 confirmButton={TextButton({pendingTab=null}){Text("متابعة البيع")}},
                                 dismissButton={TextButton({pendingTab=null;cartOpen=false;open(next)}){Text("إلغاء السلة والمغادرة")}})
+                        }
+                        if (quickAdd) OyoSheet(onDismiss = { quickAdd = false }, title = "العمليات السريعة") {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    Triple("فاتورة بيع", "cart", 1),
+                                    Triple("فاتورة شراء", "receipt", 3),
+                                    Triple("سند قبض", "hand", 13),
+                                    Triple("سند صرف", "transfer", 14),
+                                    Triple("إضافة منتج", "box", 2),
+                                    Triple("جرد المخزون", "list", 2),
+                                    Triple("عميل أو مورد", "person", 4),
+                                    Triple("الصناديق", "coins", 7),
+                                    Triple("التقارير", "chart", 5)
+                                ).chunked(3).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        row.forEach { (label, icon, target) ->
+                                            ServiceTile(icon, label, { quickAdd = false; open(target) },
+                                                compact = true, modifier = Modifier.weight(1f))
+                                        }
+                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                    }
+                                }
+                            }
                         }
                         if (showRole) {
                             AlertDialog(onDismissRequest = { showRole = false },
@@ -318,6 +391,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 confirmButton = { TextButton(onClick = { showRole = false }) { Text("إغلاق") } })
                         }
                     }
+                }
+                }
                 }
             }
         }

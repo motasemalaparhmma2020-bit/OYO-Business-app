@@ -7,8 +7,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoElevation
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryDeep
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -18,7 +23,7 @@ import com.oyoplast.myoyobusinessapp.data.DeviceBooks
 
 @Composable
 internal fun AccountFrame(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(Color(0xFFF5F7FA)), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(Bg), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=24.dp),
             horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center,
@@ -41,9 +46,9 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
         OyoMark(if (switching) 82 else 104)
         Spacer(Modifier.height(18.dp))
         Text(if (switching) "تبديل الحساب" else if (adding) "إضافة حساب" else "اختر حسابك",
-            fontSize=27.sp,fontWeight=FontWeight.Bold,color=Ink)
+            fontSize=26.sp,fontWeight=FontWeight.Bold,color=Ink,textAlign=TextAlign.Center)
         Text(if (switching) "اختر الدفتر الذي تريد فتحه." else if (adding) "اختر نوع الحساب الجديد." else "كيف تريد استخدام أويو؟",
-            fontSize=16.sp,color=Muted)
+            fontSize=15.sp,color=Muted,textAlign=TextAlign.Center)
         Spacer(Modifier.height(26.dp))
         AccountChoice("personal", if(switching) personalName.ifBlank { "أويو للأفراد" } else "أويو للأفراد",
             if (switching) "حساب شخصي" else if (adding) "فتح الدفتر الشخصي على هذا الجهاز" else "أتابع الدخل والمصروفات والديون",
@@ -59,8 +64,9 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
                 AccountChoice(id,row.substringAfter(':'),"محل تجاري محلي","store",true,id==current) { onOpen(id) }
             }
             if (entries.isFailure) Text("تعذّر تحميل قائمة المحلات الإضافية")
-            if (books!=null) OutlinedButton({adding=true},Modifier.fillMaxWidth().heightIn(min=54.dp),
-                shape=RoundedCornerShape(15.dp),border=BorderStroke(1.dp,Blue)) { Text("＋  إضافة حساب") }
+            if (books!=null) BigButton({adding=true},variant=OyoButtonVariant.Outline) {
+                Glyph("plus",Blue,Modifier.size(18.dp)); Text("إضافة حساب")
+            }
         } else if(!adding) {
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -84,19 +90,23 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
 
 @Composable
 private fun AccountChoice(id:String,title:String,hint:String,icon:String,compact:Boolean,current:Boolean,open:()->Unit){
-    Surface(onClick=open,modifier=Modifier.padding(bottom=14.dp).fillMaxWidth().testTag("choose-"+id),
-        shape=RoundedCornerShape(18.dp),color=Color.White,
-        border=BorderStroke(1.dp,if(current) Blue else Color(0xFFE3E9F2))) {
-        Row(Modifier.fillMaxWidth().heightIn(min=if(compact)90.dp else 110.dp).padding(14.dp),
+    val shape = if (current) RoundedCornerShape(18.dp) else OyoRadius.cardShape
+    Surface(onClick=open,modifier=Modifier.padding(bottom=14.dp).fillMaxWidth().testTag("choose-"+id)
+        .shadow(if (current) 6.dp else OyoElevation.card, shape, clip=false),
+        shape=shape,color=Color.White,
+        border=if (current) BorderStroke(1.5.dp, Blue) else null) {
+        Row(Modifier.fillMaxWidth().heightIn(min=if(compact)82.dp else 96.dp).padding(14.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            Tile(icon,dim=50)
+            Tile(icon,dim=48)
             Column(Modifier.weight(1f)){
-                Text(title,fontSize=19.sp,fontWeight=FontWeight.Bold,color=Ink)
-                Text(hint,fontSize=14.sp,color=Muted)
+                Text(title,fontSize=17.sp,fontWeight=FontWeight.Bold,color=Ink,maxLines=1,
+                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(hint,fontSize=13.sp,color=Muted,maxLines=2,
+                    overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
-            if(current) Text("الحالي",Modifier.background(Color(0xFFEDF5FF),RoundedCornerShape(20.dp))
-                .padding(horizontal=10.dp,vertical=4.dp),fontSize=13.sp,color=Color(0xFF1059B6))
-            else Glyph("back",Blue,Modifier.size(18.dp))
+            if(current) Text("الحالي",Modifier.clip(OyoRadius.pillShape).background(Pale)
+                .padding(horizontal=10.dp,vertical=4.dp),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=OyoPrimaryDeep)
+            else Glyph("back",Muted,Modifier.size(18.dp))
         }
     }
 }

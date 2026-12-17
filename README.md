@@ -25,6 +25,10 @@ git show origin/main:AGENTS.md
 
 بعد الانتقال إلى `main`، افحص `git config --show-origin --get core.hooksPath` ومجلد خطافات Git الحالي. إذا لم توجد خطافات مخصصة، يمكن تفعيل الفحص لهذه النسخة مرة واحدة بالأمر `git config --local core.hooksPath .githooks`. إذا وجدت خطافات مخصصة فحافظ عليها وادمج الفحص معها عند الحاجة.
 
+### الهوية البصرية الموحدة
+
+واجهات التطبيق (الأعمال والأفراد وOYO Connect والمتجر ومساعد أويو) تعتمد نظام تصميم مركزيًا مستخرجًا من مرجع Lovable المعتمد. الرموز في `shared/src/commonMain/kotlin/com/oyoplast/myoyobusinessapp/ui/theme/OyoTokens.kt` والمكونات المشتركة في `ui/screens/OyoComponents.kt`. جدول المطابقة والفجوات الموثقة في [docs/oyo-design-system.md](./docs/oyo-design-system.md).
+
 ### تشغيل المشروع
 
 على Windows استخدم `gradlew.bat` من جذر المشروع. على Linux وmacOS استخدم `sh gradlew` مع المهام أدناه.

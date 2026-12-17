@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>أويو | التواصل المالي</title>
 <style>
 *{box-sizing:border-box}body{background:#f5f7fa;color:#1f2937;font:16px/1.7 system-ui;margin:0 auto;max-width:670px;padding:14px}
@@ -56,6 +56,21 @@ button:active{filter:brightness(.95)}
 #screen-nav [aria-pressed=true]{background:#eaf2ff;color:#1167d7;font-weight:bold}
 @media(max-width:355px){#metrics button{padding:7px;gap:5px;font-size:13px}.actions button,#screen-nav button{font-size:12px}.brand{gap:6px}.brand>div{padding-inline-start:6px}.logo{width:45px}}
 @media print{body.printing *{visibility:hidden!important}body.printing .print-target,body.printing .print-target *{visibility:visible!important}body.printing .print-target{position:absolute;inset:0 auto auto 0;width:100%;box-shadow:none;border:0}body.printing .print-target button{display:none!important}}
+/* OYO unified identity tokens (approved Lovable reference) */
+:root{--blue:#1677ff;--blue-strong:#0958d9;--blue-deep:#0b2a6b;--ink:#1f2937;--muted:#6b7280;--line:#e5e9f0;--soft:#e0edff;--radius:22px;--shadow:0 1px 2px #1f29370a,0 4px 16px #1f29370d}
+body{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;background:#f5f7fa;color:var(--ink)}
+article,section,details{background:#fff;border:0;border-radius:var(--radius);box-shadow:var(--shadow)}
+button{border-radius:14px;background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:600}
+button.primary,button[aria-pressed=true]{background:linear-gradient(135deg,var(--blue),var(--blue-strong));color:#fff;border-color:transparent}
+input,select,textarea{border-radius:14px;border-color:var(--line);background:#fff}
+h1,h2,h3{font-weight:700}
+#screen-nav{border-radius:26px 26px 0 0;box-shadow:var(--shadow);border:0;padding-top:8px}
+#screen-nav [aria-pressed=true]{background:var(--soft);color:var(--blue-strong)}
+#metrics button,.actions button,#alerts{border-color:var(--line);border-radius:16px}
+#metrics b{color:var(--blue)}
+#alerts[data-unread=true]::after{background:var(--blue)}
+#msg{background:#fff0cc;border-radius:12px}
+dialog{border-radius:22px}
 </style>
 <header class="brand">
 <svg class="logo" viewBox="0 0 78 50" aria-label="أويو" fill="none" stroke="currentColor" stroke-linecap="round">
