@@ -481,7 +481,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             note.length > 500 || quantities.isEmpty()) return@transact false
         val lines = mutableListOf<StoreOrderLine>()
         var total = 0L
-        for ((productId, quantity) in quantities.toSortedMap()) {
+        for (productId in quantities.keys.sorted()) {
+            val quantity = quantities.getValue(productId)
             val product = products.find { it.id == productId && it.published } ?: return@transact false
             if (quantity !in 1..999 || quantity > product.stockQuantity ||
                 product.sellPrice <= 0L || product.sellPrice > Long.MAX_VALUE / quantity) return@transact false
