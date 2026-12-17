@@ -433,7 +433,6 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.storeOrders.map { it.id }.distinct().size == state.storeOrders.size)
         val invoices = state.invoices.associateBy { it.id }
         val contacts = state.contacts.associateBy { it.id }
-        val pendingKeys = mutableSetOf<String>()
         for (order in state.storeOrders) {
             require(order.id.isNotBlank() && order.id.length <= 140)
             require(order.customerName.isNotBlank() && order.customerName.length <= 160)
@@ -452,8 +451,6 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             when (order.status) {
                 StoreOrder.Status.PENDING -> {
                     require(order.invoiceId == null)
-                    val key = order.customerPhone + "|" + order.lines.joinToString(";") { it.productId + ":" + it.quantity }
-                    require(pendingKeys.add(key))
                 }
                 StoreOrder.Status.REJECTED -> require(order.invoiceId == null)
                 StoreOrder.Status.COMPLETED -> {
@@ -499,6 +496,50 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         while (storeOrders.any { it.id == id }) { suffix += 1; id = "ORDER-" + nowMillis() + "-" + suffix }
         storeOrderRows.add(StoreOrder(id, name, phone, lines, total, nowMillis(), note.trim()))
         true
+    }
+
+    internal data class RemoteStoreLine(val productId: String, val quantity: Int, val unitPrice: Long)
+
+    private fun storeField(value: String, maximum: Int): String = value
+        .map { if (it == '\t' || it == '\n' || it == '\r' || it == '|' || it.code < 32) ' ' else it }
+        .joinToString("").trim().take(maximum)
+
+    /** Public catalog contains no local images or private accounting fields. */
+    internal fun storeCatalogEnvelope(): String = buildString {
+        append("SC1")
+        for (product in products.filter { it.published && it.stockQuantity >= 1.0 &&
+                Regex("[A-Za-z0-9._-]{1,100}").matches(it.id) && it.sellPrice > 0L }) {
+            val name = storeField(product.name, 160)
+            val category = storeField(product.category.ifBlank { "عام" }, 100)
+            if (name.isBlank() || category.isBlank()) continue
+            append('\n').append("P\t").append(product.id).append('\t').append(name).append('\t')
+                .append(storeField(product.description, 1000)).append('\t').append(category).append('\t')
+                .append(product.sellPrice).append('\t').append(product.stockQuantity.toLong().coerceAtMost(1_000_000_000L))
+        }
+    }
+
+    /** Imports into the review queue only. Stock and accounting post after explicit owner approval. */
+    internal fun receiveStoreOrder(id: String, customerName: String, customerPhone: String,
+                                   note: String, remote: List<RemoteStoreLine>): Boolean {
+        val name = customerName.trim()
+        val phone = normalizeStorePhone(customerPhone)
+        if (!Regex("[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}").matches(id) ||
+            name.isBlank() || name.length > 160 || phone.length != 9 || note.length > 500 ||
+            remote.isEmpty() || remote.size > 100 || remote.map { it.productId }.distinct().size != remote.size) return false
+        val lines = mutableListOf<StoreOrderLine>()
+        var total = 0L
+        for (item in remote) {
+            val product = products.find { it.id == item.productId && it.published } ?: return false
+            if (item.quantity !in 1..999 || item.quantity > product.stockQuantity ||
+                item.unitPrice <= 0L || item.unitPrice > Long.MAX_VALUE / item.quantity) return false
+            val lineTotal = item.unitPrice * item.quantity
+            total = try { checkedAdd(total, lineTotal) } catch (_: ArithmeticException) { return false }
+            lines.add(StoreOrderLine(product.id, product.name, item.quantity, item.unitPrice, lineTotal))
+        }
+        val incoming = StoreOrder(id, name, phone, lines, total, nowMillis(), note.trim())
+        val old = storeOrders.find { it.id == id }
+        if (old != null) return orderPayload(old).copy(timestamp = 0L) == incoming.copy(timestamp = 0L)
+        return transact(BusinessAction.SALE) { storeOrderRows.add(incoming); true }
     }
 
     fun rejectStoreOrder(orderId: String): Boolean = transact(BusinessAction.SALE) {
@@ -1101,6 +1142,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 }
+
 
 
 

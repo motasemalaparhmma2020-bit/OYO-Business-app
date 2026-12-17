@@ -54,6 +54,9 @@ rm -rf -- "$root/$dist"
 cp -R "$dist" "$root/$dist"
 mkdir -p "$root/$dist/connect"
 cp "$root/connect/"{index.html,connect.js,statement.mjs} "$root/$dist/connect/"
+mkdir -p "$root/$dist/store"
+cp "$root/connect/store.html" "$root/$dist/store/index.html"
+cp "$root/connect/store.js" "$root/$dist/store/store.js"
 bash "$root/connect/features.sh" "$root/$dist/connect/runtime" "$work/runtime"
 for weight in regular bold; do
   font=$(find "$root/shared/src" -type f -iname "ibm_plex_sans_arabic_${weight}.*" -print -quit)
@@ -61,3 +64,4 @@ for weight in regular bold; do
 done
 echo "OYO Kotlin/Wasm ready: $sha"
 du -sh "$root/$dist"
+

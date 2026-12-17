@@ -19,16 +19,45 @@ class LedgerSyncTest {
         var revision=0
         var text=""
         var prior=""
+        var catalog=""
         fun device(scope:String,password:String="test-password") = LedgerSync(scope,"a".repeat(64),password,{ request ->
             val p=request.split('|',limit=5)
             when {
                 !online -> ""
+                p[2]=="store-publish" -> { catalog=p[4];"store|1" }
+                p[2]=="store-feed" -> "store\n0"
                 p[2]=="previous" -> "data|${revision-1}|$prior"
                 p[2]=="get" -> if (revision.toString()==p[3]) "same|$revision" else "data|$revision|$text"
                 revision.toString()!=p[3] -> "conflict|$revision"
                 else -> { prior=text;text=p[4];revision++;"saved|$revision" }
             }
         },{plain,pass->pass+plain},{sealed,pass->sealed.takeIf { it.startsWith(pass) }?.removePrefix(pass)})
+    }
+
+    @Test fun publicCatalogAndRemoteOrderImportOnlyOnce()=runTest {
+        val store=Store();val repo=BusinessRepository(store)
+        assertTrue(repo.addProduct(Product("p","أكياس","",200,300,10.0,"تغليف","باكت",published=true)))
+        var revision=0;var snapshot="";var feed="store\n1\nSO1\t1\t00000000-0000-4000-8000-000000000009\tأحمد\t777123456\tتوصيل\tp:2:300"
+        val sync=LedgerSync("business","a".repeat(64),"demo-password",{ request ->
+            val p=request.split('|',limit=5)
+            when(p[2]){
+                "get"->if(revision.toString()==p[3])"same|$revision" else "data|$revision|$snapshot"
+                "put"->{snapshot=p[4];revision++;"saved|$revision"}
+                "feed"->"feed\n0"
+                "store-publish"->{assertTrue(p[4].contains("P\tp\tأكياس"));"store|1"}
+                "store-feed"->feed
+                else->error("unexpected ${p[2]}")
+            }
+        },{plain,_->plain},{cipher,_->cipher})
+        repeat(3){sync.tick(repo,null)}
+        assertEquals(1,repo.storeOrders.size)
+        assertEquals(10.0,repo.products.single().stockQuantity)
+        feed="store\n1"
+        sync.tick(repo,null)
+        assertEquals(1,repo.storeOrders.size)
+        assertTrue(repo.approveStoreOrder(repo.storeOrders.single().id))
+        assertEquals(8.0,repo.products.single().stockQuantity)
+        assertEquals(1,repo.invoices.size)
     }
     private fun runTest(block:suspend ()->Unit) {
         var done:Result<Unit>?=null
@@ -176,3 +205,4 @@ class LedgerSyncTest {
         assertEquals(p.exportBackup(),unboxArchive(record,"personal"))
     }
 }
+

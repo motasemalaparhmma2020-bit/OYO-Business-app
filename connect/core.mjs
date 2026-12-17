@@ -47,6 +47,10 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE TABLE IF NOT EXISTS journal(doc TEXT REFERENCES docs,uid TEXT REFERENCES users,other TEXT REFERENCES users,
       kind TEXT,amount INTEGER,at INTEGER,PRIMARY KEY(doc,uid));
     CREATE TABLE IF NOT EXISTS vault(uid TEXT REFERENCES users,scope TEXT,revision INTEGER,encrypted TEXT,PRIMARY KEY(uid,scope));
+    CREATE TABLE IF NOT EXISTS store_catalogs(owner TEXT PRIMARY KEY REFERENCES users,revision INTEGER,body TEXT,changed INTEGER);
+    CREATE TABLE IF NOT EXISTS store_orders(seq INTEGER PRIMARY KEY,id TEXT UNIQUE,owner TEXT REFERENCES users,
+      customer_phone TEXT,customer_name TEXT,note TEXT,items TEXT,created INTEGER);
+    CREATE INDEX IF NOT EXISTS store_orders_owner ON store_orders(owner,seq);
   `)
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
@@ -69,6 +73,59 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   }
   const cookie=dev?'oyo':'__Host-oyo'
   const who=(token)=>q('SELECT u.*,s.expires FROM sessions s JOIN users u ON u.id=s.uid WHERE token=? AND expires>?').get(token,Date.now())
+  function catalog(body){
+    check(typeof body==='string'&&body.length<=500000)
+    const lines=body.split('\n')
+    check(lines.shift()==='SC1'&&lines.length<=500)
+    const products=[],ids=new Set()
+    for(const line of lines){
+      if(!line)continue
+      const f=line.split('\t')
+      check(f.length===7&&f[0]==='P'&&/^[A-Za-z0-9._-]{1,100}$/.test(f[1])&&!ids.has(f[1]))
+      check(clean(f[2],160)&&(f[3]===''||clean(f[3],1000))&&clean(f[4],100))
+      const price=Number(f[5]),stock=Number(f[6])
+      check(money(price)&&Number.isSafeInteger(stock)&&stock>=0&&stock<=1e9)
+      ids.add(f[1]);products.push({id:f[1],name:f[2],description:f[3],category:f[4],price,stock})
+    }
+    return products
+  }
+  function publicStore(b,ip){
+    check(b&&typeof b.op==='string')
+    if(edge)limit('store-ip:'+ip,80,60000)
+    if(b.op==='catalog'){
+      check(phone(b.phone))
+      const row=q('SELECT c.revision,c.body,u.name,u.phone FROM store_catalogs c JOIN users u ON u.id=c.owner WHERE u.phone=?').get(b.phone)
+      check(row,'المتجر غير متاح',404)
+      return {name:row.name,phone:row.phone,revision:row.revision,products:catalog(row.body)}
+    }
+    check(b.op==='order'&&phone(b.storePhone)&&phone(b.customerPhone)&&clean(b.customerName,160))
+    check(typeof b.id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(b.id))
+    check(b.note===''||clean(b.note,500))
+    check(Array.isArray(b.items)&&b.items.length>0&&b.items.length<=100)
+    const row=q('SELECT c.owner,c.body FROM store_catalogs c JOIN users u ON u.id=c.owner WHERE u.phone=?').get(b.storePhone)
+    check(row,'المتجر غير متاح',404)
+    const byId=new Map(catalog(row.body).map(p=>[p.id,p]))
+    const seen=new Set(),items=[]
+    for(const item of b.items){
+      check(item&&Object.keys(item).every(k=>['id','quantity'].includes(k))&&
+        /^[A-Za-z0-9._-]{1,100}$/.test(item.id)&&!seen.has(item.id))
+      const product=byId.get(item.id),quantity=item.quantity
+      check(product&&Number.isSafeInteger(quantity)&&quantity>0&&quantity<=999&&quantity<=product.stock)
+      seen.add(item.id);items.push([item.id,quantity,product.price].join(':'))
+    }
+    const packed=items.join(','),existing=q('SELECT owner,customer_phone,customer_name,note,items FROM store_orders WHERE id=?').get(b.id)
+    if(existing){
+      check(existing.owner===row.owner&&existing.customer_phone===b.customerPhone&&
+        existing.customer_name===b.customerName.trim()&&existing.note===(b.note||'').trim()&&existing.items===packed,
+        'تعارض مع طلب سابق',409)
+      return {id:b.id,status:'pending'}
+    }
+    limit('store-order:'+b.customerPhone,8,60000)
+    q('INSERT INTO store_orders(id,owner,customer_phone,customer_name,note,items,created) VALUES(?,?,?,?,?,?,?)')
+      .run(b.id,row.owner,b.customerPhone,b.customerName.trim(),(b.note||'').trim(),packed,Date.now())
+    notify(row.owner)
+    return {id:b.id,status:'pending'}
+  }
   function submit(u,b){
     const {id,peer,kind,amount,method,reference='',note='',items=[],proof='',previous=''}=b
     check(typeof id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)&&typeof peer==='string'&&peer!==u.id&&q('SELECT id FROM users WHERE id=?').get(peer))
@@ -221,6 +278,22 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     const rev=q('SELECT rev FROM ledgers WHERE uid=? AND scope=?').get(uid,scope)?.rev||0
     check(/^([0-9]{1,14})$/.test(version))
     if(mode==='identity')return 'owner|'+uid
+    if(mode==='store-publish'){
+      check(scope==='business')
+      catalog(envelope)
+      const current=q('SELECT revision,body FROM store_catalogs WHERE owner=?').get(uid)
+      if(current?.body===envelope)return 'store|'+current.revision
+      const next=(current?.revision||0)+1
+      q('INSERT OR REPLACE INTO store_catalogs VALUES(?,?,?,?)').run(uid,next,envelope,Date.now())
+      return 'store|'+next
+    }
+    if(mode==='store-feed'){
+      check(scope==='business')
+      const rows=q('SELECT seq,id,customer_phone,customer_name,note,items FROM store_orders WHERE owner=? AND seq>? ORDER BY seq LIMIT 20')
+        .all(uid,Number(version))
+      return ['store',rows.at(-1)?.seq||version,...rows.map(r=>
+        ['SO1',r.seq,r.id,r.customer_name,r.customer_phone.slice(4),r.note,r.items].join('\t'))].join('\n')
+    }
     if(mode==='feed'){
       const owner=who(device.session)
       const matches=scope===(owner.kind==='personal'?'personal':'business')
@@ -260,6 +333,14 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         res.setHeader('Content-Type',js?'text/javascript':'text/html; charset=utf-8')
         res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         return res.end(asset(js?route.slice('/connect/'.length):'index.html'))
+      }
+      if(route==='/store/api'){
+        check(req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json','طلب غير مصرح',403)
+        const chunks=[];let size=0
+        for await(const c of req){size+=c.length;check(size<=64000);chunks.push(c)}
+        let body
+        try{body=JSON.parse(Buffer.concat(chunks).toString())}catch{check(false)}
+        return res.end(JSON.stringify(tx(()=>publicStore(body,req.headers['cf-connecting-ip']||'local'))))
       }
       const token=hash((req.headers.cookie||'').split('; ').find(v=>v.startsWith(cookie+'='))?.slice(cookie.length+1)||'')
       const u=who(token)
@@ -471,3 +552,4 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     }catch(e){res.statusCode=e.status||500;res.end(JSON.stringify({error:e.status?e.message:'تعذر إكمال الطلب'}))}
   }
 }
+

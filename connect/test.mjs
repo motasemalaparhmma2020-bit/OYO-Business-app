@@ -159,6 +159,23 @@ try{
   assert.equal((await b('archive',{scope:'business'})).revision,0)
   assert.equal(await sync(device1,'identity',0),'owner|'+author)
   assert.ok((await sync(device1,'feed',0)).includes(doc.id))
+  const catalog='SC1\nP\tp1\tأكياس تسوق\tمقاس 8\tتغليف\t355000\t20'
+  assert.equal(await sync(device1,'store-publish',0,catalog),'store|1')
+  assert.equal(await sync(device1,'store-publish',0,catalog),'store|1')
+  const storeApi=async(body,expected=200)=>{
+    const r=await send(origin+'/store/api',{method:'POST',headers:{origin,'content-type':'application/json'},body:JSON.stringify(body)})
+    assert.equal(r.status,expected);return r.json()
+  }
+  const publicCatalog=await storeApi({op:'catalog',phone:'+967700000000'})
+  assert.equal(publicCatalog.products[0].name,'أكياس تسوق')
+  const order={op:'order',id:randomUUID(),storePhone:'+967700000000',customerPhone:'+967711222333',
+    customerName:'عميل المتجر',note:'توصيل',items:[{id:'p1',quantity:2}]}
+  assert.equal((await storeApi(order)).status,'pending')
+  assert.equal((await storeApi(order)).status,'pending')
+  await storeApi({...order,customerName:'اسم مختلف'},409)
+  const storeFeed=await sync(device1,'store-feed',0)
+  assert.ok(storeFeed.includes(order.id));assert.ok(storeFeed.includes('p1:2:355000'))
+  assert.equal((await sync(device1,'store-feed',1)).split('\n').length,2)
   const adjusted={...inv,id:randomUUID(),items:[{name:'أكياس',qty:4,price:100,free:1,discount:100}]}
   await a('send',{...adjusted,items:[{...adjusted.items[0],free:-1}]},400)
   await a('send',{...adjusted,items:[{...adjusted.items[0],discount:0}]},400)
@@ -187,3 +204,4 @@ try{
   await a('logout');await redeem(stale.code,403);await a('me',{},401)
   console.log('PASS sessions, isolation, replay, mismatch, approvals, invoices, revisions, restart and logout')
 }finally{server?.close();await worker?.dispose();rmSync(dir,{recursive:true,force:true})}
+

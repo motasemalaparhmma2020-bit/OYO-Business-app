@@ -52,7 +52,7 @@ export class OyoLedger extends DurableObject {
   }
 }
 
-const assets=['/connect/','/connect/connect.js','/connect/statement.mjs']
+const assets=['/connect/','/connect/connect.js','/connect/statement.mjs','/store/','/store/store.js']
 export default {
   async fetch(request,env){
     const url=new URL(request.url)
@@ -67,7 +67,6 @@ export default {
       </script>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
         'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; script-src 'nonce-"+nonce+"'"}})
     }
-    if(!url.pathname.startsWith('/connect/'))return env.ASSETS.fetch(request)
     if(request.method==='GET'&&(assets.includes(url.pathname)||url.pathname.startsWith('/connect/runtime/'))){
       const asset=await env.ASSETS.fetch(request)
       const r=new Response(asset.body,asset)
@@ -76,7 +75,8 @@ export default {
       r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: https://www.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       return r
     }
-    if(!['/connect/live','/connect/api','/connect/redeem','/connect/ready','/connect/sync'].includes(url.pathname))
+    if(!url.pathname.startsWith('/connect/')&&url.pathname!=='/store/api')return env.ASSETS.fetch(request)
+    if(!['/connect/live','/connect/api','/connect/redeem','/connect/ready','/connect/sync','/store/api'].includes(url.pathname))
       return new Response(null,{status:404})
     if(env.OYO_ORIGIN&&url.origin!==env.OYO_ORIGIN)return new Response('OYO_ORIGIN mismatch',{status:403})
     if(Number(request.headers.get('Content-Length'))>17000000)return new Response(null,{status:413})
@@ -84,3 +84,4 @@ export default {
     return env.LEDGER.get(id).fetch(request)
   }
 }
+
