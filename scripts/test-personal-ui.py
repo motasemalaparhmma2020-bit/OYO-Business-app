@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 """Real UI acceptance runner. Requires Playwright Chromium and Pillow.
 Never attaches to an existing user browser/profile. Does not seed data via database APIs.
 The owner references contain illustrative values; raw visual diffs are diagnostic only."""
@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 ROOT = Path(__file__).resolve().parents[1]
 REF = ROOT / "design-references/personal/approved"
-TABS = [("الرئيسية","P01-Home.webp","آخر الحركات"),("الديون","P02-Debts.webp","قائمة ديوني"),("الميزانية","P03-Budget.webp","تفاصيل الميزانية"),("حسابي","P04-Account.webp","النسخ الاحتياطي والاستعادة")]
+TABS = [("الرئيسية","P01-Home.webp","ملخصي المالي"),("الديون","P02-Debts.webp","قائمة ديوني"),("الميزانية","P03-Budget.webp","تفاصيل الميزانية"),("حسابي","P04-Account.webp","النسخ الاحتياطي والاستعادة")]
 WIDTHS = (320,360,375,390,412,430,768,1024,1440)
 MENU = ["البيانات الشخصية","المحافظ والحسابات","الأهداف والادخار","التقارير المالية","النسخ الاحتياطي والاستعادة","الإشعارات","الإعدادات","المساعدة والدعم","حول أويو"]
 HASHES = ["5f554f4812e43a408a9c10c9e140410134e3b1c53ffcea14321597ec2beac35a","51d9b6ee997cfaf550ef9391be1b9cd76311d1e56d618c28e87cb522b3d60ad3","507db12dcc1b60aa2002c50da78a42cf2a443ebafbe83b8d7e5bdfc94a558d0b","3feb5af958c2b4b2bcdeef6ee15b144dfeb962c157f013e5bc6d37b8fce5214c"]
@@ -37,6 +37,15 @@ def click(page, label, role=None):
     # element is an accessibility layer, so click its on-screen center instead.
     box=node.bounding_box()
     if box is None: raise RuntimeError("No layout box for "+label)
+    viewport=page.viewport_size
+    center=box["y"]+box["height"]/2
+    if center>viewport["height"]-90 or center<50:
+        # Menu rows and dialog buttons below the fold must be scrolled into view.
+        page.mouse.move(viewport["width"]/2,viewport["height"]/2)
+        page.mouse.wheel(0,center-viewport["height"]/2)
+        page.wait_for_timeout(450)
+        box=node.bounding_box()
+        if box is None: raise RuntimeError("Target disappeared while scrolling: "+label)
     page.mouse.click(box["x"]+box["width"]/2,box["y"]+box["height"]/2)
     page.wait_for_timeout(250)
 
@@ -77,7 +86,9 @@ def field(page,label,value):
     secret="المرور" in label
     actual=None
     for delay in (20,80,200):
-        page.keyboard.press("Control+A")
+        # Triple click selects any prefilled value; Control+A alone did not.
+        page.mouse.click(box["x"]+box["width"]/2,box["y"]+box["height"]/2,click_count=3)
+        page.wait_for_timeout(120)
         page.keyboard.type(value,delay=delay)
         page.wait_for_timeout(250)
         if secret: break
@@ -93,8 +104,33 @@ def open_personal(page,url):
     if not page.evaluate("!!document.createElement('canvas').getContext('webgl2')"):
         raise RuntimeError("WebGL2 unavailable; cannot test Compose app")
     page.keyboard.press("Tab") # Enable accessibility tree on Compose web if needed.
-    click(page,"حساب شخصي وعائلي")
-    visible(page,"آخر الحركات")
+    # The Wasm bundle renders after domcontentloaded; wait for the account chooser.
+    for _ in range(60):
+        if page.get_by_text("اختر حسابك",exact=True).count() or page.get_by_text("حساب شخصي وعائلي",exact=False).count():
+            break
+        page.wait_for_timeout(500)
+    # New account chooser; the older two-button mode screen is kept as fallback.
+    if page.get_by_text("اختر حسابك",exact=True).count():
+        click(page,"أويو للأفراد")
+    elif page.get_by_text("حساب شخصي وعائلي",exact=False).count():
+        click(page,"حساب شخصي وعائلي")
+    # First run on a device asks for identity, occupation, currency and opening balance.
+    # Opening the personal book is asynchronous, so wait for setup or the home screen.
+    for _ in range(40):
+        if page.get_by_text("إعداد حسابك الشخصي",exact=False).count() or page.get_by_text("ملخصي المالي",exact=False).count():
+            break
+        page.wait_for_timeout(500)
+    if page.get_by_text("إعداد حسابك الشخصي",exact=False).count():
+        field(page,"الاسم الأول","QA")
+        field(page,"الاسم الثاني","Personal")
+        field(page,"الاسم الثالث","Test")
+        field(page,"اللقب","User")
+        field(page,"رقم الهاتف المحلي","700000001")
+        click(page,"اختر طبيعة عملك")
+        click(page,"موظف")
+        click(page,"متابعة")
+        click(page,"حفظ ومتابعة")
+    visible(page,"ملخصي المالي")
 
 def diff(ref,screenshot,destination):
     # Compare equally scaled full frames, with no cropping or hidden masks.
@@ -177,21 +213,22 @@ def main():
             # Every operation below uses actual UI, not injected state.
             def income():
                 tab(page,0);click(page,"إضافة دخل","button")
-                field(page,"المبلغ بالريال اليمني","1000");field(page,"البيان","QA-income")
+                field(page,"المبلغ (ر.ي)","1000");field(page,"البيان","QA-income")
                 click(page,"حفظ");visible(page,"QA-income")
             step("income 1000",income)
             def expense():
                 tab(page,0);click(page,"إضافة مصروف","button")
-                field(page,"المبلغ بالريال اليمني","200");field(page,"البيان","QA-expense")
+                field(page,"المبلغ (ر.ي)","200");field(page,"البيان","QA-expense")
                 click(page,"حفظ");visible(page,"QA-expense")
             step("expense 200",expense)
             def debt():
                 tab(page,1);click(page,"＋ إضافة دين")
                 field(page,"الاسم","QA-debt");field(page,"رقم الهاتف","700000000")
-                field(page,"المبلغ بالريال اليمني","100");click(page,"حفظ");visible(page,"QA-debt")
+                field(page,"المبلغ (ر.ي)","100");click(page,"حفظ");visible(page,"QA-debt")
             step("named owed debt 100 without cash",debt)
             def settle():
-                click(page,"سداد");field(page,"المبلغ بالريال اليمني","50");click(page,"حفظ")
+                click(page,"سند صرف");field(page,"المبلغ (ر.ي)","50");click(page,"حفظ")
+                if page.get_by_text("تم",exact=True).count(): click(page,"تم")
                 visible(page,"QA-debt");click(page,"تفاصيل");visible(page,"كشف الحساب")
             step("partial repayment 50 and debt details",settle)
             def balance():
@@ -200,7 +237,7 @@ def main():
             step("cash equals income minus expense and repayment (750)",balance)
             def budget():
                 tab(page,2);click(page,"إضافة بند");field(page,"اسم البند / التصنيف","أخرى")
-                field(page,"المبلغ بالريال اليمني","300");click(page,"حفظ");visible(page,"أخرى");visible(page,"66%")
+                field(page,"المبلغ (ر.ي)","300");click(page,"حفظ");visible(page,"أخرى");visible(page,"66%")
             step("budget 300",budget)
             for label in MENU:
                 def menu(label=label):
@@ -217,7 +254,7 @@ def main():
                     reopen()
                     tab(page,0)
                     click(page,"إضافة مصروف","button")
-                    field(page,"المبلغ بالريال اليمني","50");field(page,"البيان","QA-offline")
+                    field(page,"المبلغ (ر.ي)","50");field(page,"البيان","QA-offline")
                     click(page,"حفظ");visible(page,"QA-offline");visible(page,"700 ر.ي")
                     open_personal(page,args.url)
                     visible(page,"QA-offline");visible(page,"700 ر.ي")
@@ -230,43 +267,46 @@ def main():
                 account_page("المحافظ والحسابات")
                 click(page,"إضافة محفظة");field(page,"الاسم","QA-wallet")
                 click(page,"حفظ");visible(page,"QA-wallet")
-                click(page,"تحويل");field(page,"المبلغ بالريال اليمني","100")
+                click(page,"تحويل");field(page,"المبلغ (ر.ي)","100")
                 click(page,"حفظ");visible(page,"100 ر.ي");visible(page,"600 ر.ي")
-                click(page,"QA-wallet","button");field(page,"المبلغ بالريال اليمني","20")
+                click(page,"QA-wallet","button");field(page,"المبلغ (ر.ي)","20")
                 click(page,"حفظ");visible(page,"80 ر.ي");visible(page,"620 ر.ي")
                 tab(page,0);visible(page,"700 ر.ي")
             step("wallet creation, transfer and reverse transfer from selected wallet",wallets)
             def goal():
                 account_page("الأهداف والادخار")
                 click(page,"إضافة هدف");field(page,"الاسم","QA-goal")
-                field(page,"المبلغ بالريال اليمني","200");click(page,"حفظ");visible(page,"QA-goal")
-                click(page,"تحويل إلى الادخار");field(page,"المبلغ بالريال اليمني","50")
+                field(page,"المبلغ (ر.ي)","200");click(page,"حفظ");visible(page,"QA-goal")
+                click(page,"تحويل إلى الادخار");field(page,"المبلغ (ر.ي)","50")
                 click(page,"حفظ");visible(page,"50 ر.ي من 200 ر.ي")
                 tab(page,0);visible(page,"700 ر.ي")
             step("saving goal receives transfer without changing total cash",goal)
             def budget_edit():
                 tab(page,2);click(page,"إضافة بند");field(page,"اسم البند / التصنيف","أخرى")
-                field(page,"المبلغ بالريال اليمني","400");click(page,"حفظ")
+                field(page,"المبلغ (ر.ي)","400");click(page,"حفظ")
                 visible(page,"البند موجود. اختره من قائمة الميزانية لتعديله.")
                 click(page,"إلغاء");click(page,"تعديل الميزانية")
-                field(page,"المبلغ بالريال اليمني","500");click(page,"حفظ")
+                field(page,"المبلغ (ر.ي)","500");click(page,"حفظ")
                 visible(page,"50%")
             step("duplicate budget refused and existing budget edited",budget_edit)
             def collect():
                 tab(page,1);click(page,"ديون الناس لي")
                 click(page,"＋ إضافة دين");field(page,"الاسم","QA-receivable")
-                field(page,"المبلغ بالريال اليمني","80");click(page,"حفظ");visible(page,"QA-receivable")
-                click(page,"تحصيل");field(page,"المبلغ بالريال اليمني","30");click(page,"حفظ")
+                field(page,"المبلغ (ر.ي)","80");click(page,"حفظ");visible(page,"QA-receivable")
+                click(page,"سند قبض");field(page,"المبلغ (ر.ي)","30");click(page,"حفظ")
+                if page.get_by_text("تم",exact=True).count(): click(page,"تم")
                 tab(page,0);visible(page,"730 ر.ي")
             step("receivable registration and partial collection",collect)
             def full_repayment():
-                tab(page,1);click(page,"ديوني عليّ");click(page,"سداد")
-                field(page,"المبلغ بالريال اليمني","50");click(page,"حفظ");visible(page,"مسدد")
+                tab(page,1);click(page,"ديوني عليّ");click(page,"سند صرف")
+                field(page,"المبلغ (ر.ي)","50");click(page,"حفظ")
+                if page.get_by_text("تم",exact=True).count(): click(page,"تم")
+                visible(page,"مسدد")
                 tab(page,0);visible(page,"680 ر.ي")
             step("full repayment closes debt",full_repayment)
             def profile():
                 account_page("البيانات الشخصية");click(page,"تعديل البيانات")
-                field(page,"الاسم","QA-person");field(page,"رقم الهاتف","700000001")
+                field(page,"الاسم الأول","QA-person");field(page,"رقم الهاتف المحلي","700000001")
                 click(page,"حفظ");visible(page,"QA-person")
                 open_personal(page,args.url);visible(page,"680 ر.ي")
                 tab(page,3);visible(page,"QA-person")
@@ -290,3 +330,7 @@ def main():
 
 if __name__=="__main__":
     raise SystemExit(main())
+
+
+
+

@@ -11,8 +11,8 @@ class LocalInsightsTest {
         assertTrue(repo.addGoal("2", "تعليم", 9000))
         assertTrue(repo.transfer("3","MAIN","GOAL-2",2000))
         val before = repo.exportBackup()
-        assertTrue(LocalInsights.personal(repo,"مصروفاتي").contains("الصافي 6000"))
-        assertTrue(LocalInsights.personal(repo,"الادخار").contains("2000 من 9000"))
+        assertTrue(LocalInsights.personal(repo,"مصروفاتي").contains("الصافي 6,000"))
+        assertTrue(LocalInsights.personal(repo,"الادخار").contains("2,000 ر.ي من 9,000 ر.ي"))
         assertEquals(before,repo.exportBackup())
     }
     @Test fun respectsBusinessScaleAndLocalRole() {
