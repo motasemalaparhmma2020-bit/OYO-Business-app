@@ -562,14 +562,14 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
             OutlinedTextField(unitsPerCarton, { unitsPerCarton = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الكرتون") }, singleLine = true)
             OutlinedTextField(wholesale, { wholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر الجملة للوحدة الأساسية (اختياري)") }, singleLine = true)
             OutlinedTextField(semiWholesale, { semiWholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر نصف الجملة للوحدة الأساسية (اختياري)") }, singleLine = true)
-            OutlinedTextField(retail, { retail = it }, Modifier.fillMaxWidth(), label = { Text("سعر التجزئة (ريال)") }, singleLine = true)
+            OutlinedTextField(retail, { retail = it }, Modifier.fillMaxWidth(), label = { Text("سعر التجزئة للحبة (اختياري)") }, singleLine = true)
             OutlinedTextField(minimumStock, { minimumStock = it }, Modifier.fillMaxWidth(), label = { Text("حد تنبيه المخزون") }, singleLine = true)
             OutlinedTextField(imageUrls, { imageUrls = it }, Modifier.fillMaxWidth(),
                 label = { Text("روابط الصور — رابط في كل سطر") }, minLines = 2, maxLines = 4)
             val currentImages = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             ProductMediaEditor(
                 imageRefs = currentImages,
-                onImageRefsChanged = { imageUrls = it.joinToString("\n") },
+                onImageRefsChanged = { imageUrls = if (existing == null) it.takeLast(1).joinToString("\n") else it.joinToString("\n") },
                 onBarcodeScanned = { code = it }
             )
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -583,26 +583,26 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
         }
         Button(onClick = {
             val b = if (existing == null) parseInventoryMoney(buy.ifBlank { "0" }) else existing.buyPrice
-            val retailValue = parseInventoryMoney(retail)
-            val semiValue = if (semiWholesale.isBlank()) retailValue else parseInventoryMoney(semiWholesale)
-            val wholesaleValue = if (wholesale.isBlank()) semiValue else parseInventoryMoney(wholesale)
+            val retailValue = parseInventoryMoney(retail.ifBlank { "0" })
+            val semiValue = parseInventoryMoney(semiWholesale.ifBlank { "0" })
+            val wholesaleValue = parseInventoryMoney(wholesale.ifBlank { "0" })
             val q = if (existing == null) normalizeInventoryNumber(quantity.ifBlank { "0" }).toDoubleOrNull() else existing.stockQuantity
-            val packageFactor = normalizeInventoryNumber(unitsPerPackage).toIntOrNull()
-            val cartonFactor = normalizeInventoryNumber(unitsPerCarton).toIntOrNull()
+            val packageFactor = normalizeInventoryNumber(unitsPerPackage.ifBlank { "1" }).toIntOrNull()
+            val cartonFactor = normalizeInventoryNumber(unitsPerCarton.ifBlank { "1" }).toIntOrNull()
             val minimum = normalizeInventoryNumber(minimumStock).toDoubleOrNull()
             val images = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            if (name.isBlank() || unit.isBlank() || packageUnit.isBlank() || cartonUnit.isBlank() ||
+            if (name.isBlank() || unit.isBlank() || 
                 b == null || retailValue == null || semiValue == null || wholesaleValue == null ||
-                wholesaleValue <= 0L || semiValue < wholesaleValue || retailValue < semiValue ||
+                (wholesaleValue > 0L && semiValue > 0L && semiValue < wholesaleValue) || (semiValue > 0L && retailValue > 0L && retailValue < semiValue) || (wholesaleValue > 0L && retailValue > 0L && retailValue < wholesaleValue) ||
                 q == null || !q.isFinite() || q < 0 || minimum == null || !minimum.isFinite() || minimum < 0 ||
                 packageFactor == null || cartonFactor == null || packageFactor < 1 || cartonFactor < packageFactor ||
-                images.size > 6) {
+                images.size > (if (existing == null) 1 else 6)) {
                 error = when {
                     name.isBlank() -> "أدخل اسم الصنف."
                     unit.isBlank() -> "أدخل الوحدة الأساسية."
                     b == null -> "أدخل تكلفة وحدة صحيحة."
-                    retailValue == null || retailValue <= 0L -> "أدخل سعر تجزئة موجبًا."
-                    wholesaleValue == null || semiValue == null || wholesaleValue <= 0L || semiValue < wholesaleValue || retailValue < semiValue -> "تحقق من ترتيب الأسعار: الجملة ثم نصف الجملة ثم التجزئة."
+                    retailValue == null -> "أدخل سعر تجزئة صحيحًا أو اتركه فارغًا."
+                    wholesaleValue == null || semiValue == null || (wholesaleValue > 0L && semiValue > 0L && semiValue < wholesaleValue) || (semiValue > 0L && retailValue > 0L && retailValue < semiValue) || (wholesaleValue > 0L && retailValue > 0L && retailValue < wholesaleValue) -> "تحقق من ترتيب الأسعار: الجملة ثم نصف الجملة ثم التجزئة."
                     else -> "تحقق من الكمية وعدد القطع والوحدات والصور."
                 }
             } else if (existing == null && q > 0 && b == 0L) {
@@ -619,14 +619,14 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                     inventoryValue = existing?.inventoryValue ?: 0L,
                     description = description.trim(),
                     imageUrls = images,
-                    packageUnit = packageUnit.trim(),
+                    packageUnit = packageUnit.trim().ifBlank { "باكت" },
                     unitsPerPackage = packageFactor,
-                    cartonUnit = cartonUnit.trim(),
+                    cartonUnit = cartonUnit.trim().ifBlank { "كرتون" },
                     unitsPerCarton = cartonFactor,
                     wholesalePrice = wholesaleValue,
                     semiWholesalePrice = semiValue,
                     minimumStock = minimum,
-                    published = published
+                    published = published && retailValue > 0L
                 ))) {
                 error = "تعذر الحفظ. تحقق من الباركود والرصيد أو التخزين المحلي."
             }
