@@ -353,9 +353,11 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             product.cartonUnit.isBlank() || product.cartonUnit.length > 40 ||
             product.unitsPerPackage !in 1..1_000_000 ||
             product.unitsPerCarton !in product.unitsPerPackage..1_000_000 ||
-            product.buyPrice < 0L || product.wholesalePrice <= 0L ||
-            product.semiWholesalePrice < product.wholesalePrice ||
-            product.sellPrice < product.semiWholesalePrice ||
+            product.buyPrice < 0L || product.wholesalePrice < 0L ||
+            product.semiWholesalePrice < 0L || product.sellPrice < 0L ||
+            (product.wholesalePrice > 0L && product.semiWholesalePrice > 0L && product.semiWholesalePrice < product.wholesalePrice) ||
+            (product.semiWholesalePrice > 0L && product.sellPrice > 0L && product.sellPrice < product.semiWholesalePrice) ||
+            (product.wholesalePrice > 0L && product.sellPrice > 0L && product.sellPrice < product.wholesalePrice) ||
             units(product.minimumStock) == null) return false
         return true
     }
