@@ -538,40 +538,54 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
     var imageUrls by remember { mutableStateOf(existing?.imageUrls?.joinToString("\n").orEmpty()) }
     var published by remember { mutableStateOf(existing?.published ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("اسم الصنف") }, singleLine = true)
-            OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("مجموعة الصنف (اختياري)") }, singleLine = true)
-            OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("الباركود (اختياري)") }, singleLine = true)
-            OutlinedTextField(description, { description = it.take(1000) }, Modifier.fillMaxWidth(),
-                label = { Text("وصف المنتج") }, minLines = 2, maxLines = 4)
-            if (existing == null) {
-                OutlinedTextField(unit, { unit = it }, Modifier.fillMaxWidth(), label = { Text("الوحدة الأساسية") }, singleLine = true)
-                OutlinedTextField(buy, { buy = it }, Modifier.fillMaxWidth(), label = { Text("تكلفة الوحدة الأساسية (ريال)") }, singleLine = true)
-                OutlinedTextField(quantity, { quantity = it }, Modifier.fillMaxWidth(), label = { Text("الكمية الافتتاحية بالوحدة الأساسية") }, singleLine = true)
-                Text("يُرحّل الرصيد الافتتاحي إلى دفتر المخزون عند الحفظ.", style = MaterialTheme.typography.bodySmall)
-            } else {
-                Text("الكمية والتكلفة لا تتغير من تعديل بطاقة المنتج.", style = MaterialTheme.typography.bodySmall)
+    var advanced by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(Color(0xFFF5F7FA)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("بيانات الصنف", color = OyoPrimaryDeep, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("اسم الصنف") }, singleLine = true)
+                    OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("مجموعة الصنف (اختياري)") }, singleLine = true)
+                    OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("الباركود (اختياري)") }, singleLine = true)
+                    val currentImages = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                    Text("صورة المنتج ومسح الباركود", fontWeight = FontWeight.Medium)
+                    ProductMediaEditor(
+                        imageRefs = currentImages,
+                        onImageRefsChanged = { imageUrls = if (existing == null) it.takeLast(1).joinToString("\n") else it.joinToString("\n") },
+                        onBarcodeScanned = { code = it }
+                    )
+                }
             }
-            if (existing != null) {
-                OutlinedTextField(unit, { unit = it }, Modifier.fillMaxWidth(), label = { Text("الوحدة الأساسية") }, singleLine = true)
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("الوحدات والمخزون", color = OyoPrimaryDeep, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    OutlinedTextField(unit, { unit = it }, Modifier.fillMaxWidth(), label = { Text("الوحدة الأساسية (مثلاً حبة)") }, singleLine = true)
+                    OutlinedTextField(cartonUnit, { cartonUnit = it }, Modifier.fillMaxWidth(), label = { Text("الوحدة الفرعية (اختياري)") }, singleLine = true)
+                    OutlinedTextField(unitsPerCarton, { unitsPerCarton = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الوحدة الفرعية") }, singleLine = true)
+                    if (existing == null) {
+                        OutlinedTextField(quantity, { quantity = it }, Modifier.fillMaxWidth(), label = { Text("الكمية الافتتاحية بالقطع") }, singleLine = true)
+                        OutlinedTextField(buy, { buy = it }, Modifier.fillMaxWidth(), label = { Text("تكلفة القطعة (ريال)") }, singleLine = true)
+                    } else {
+                        Text("الرصيد الحالي: ${existing.stockQuantity} ${existing.unit}", fontWeight = FontWeight.Medium)
+                        Text("تعديل الرصيد والتكلفة من تسوية المخزون.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
             }
-            OutlinedTextField(packageUnit, { packageUnit = it }, Modifier.fillMaxWidth(), label = { Text("اسم وحدة الباكت") }, singleLine = true)
-            OutlinedTextField(unitsPerPackage, { unitsPerPackage = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الباكت") }, singleLine = true)
-            OutlinedTextField(cartonUnit, { cartonUnit = it }, Modifier.fillMaxWidth(), label = { Text("اسم وحدة الكرتون") }, singleLine = true)
-            OutlinedTextField(unitsPerCarton, { unitsPerCarton = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الكرتون") }, singleLine = true)
-            OutlinedTextField(wholesale, { wholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر بيع الكرتون كاملًا (اختياري)") }, singleLine = true)
-            OutlinedTextField(semiWholesale, { semiWholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر نصف الجملة للوحدة الأساسية (اختياري)") }, singleLine = true)
-            OutlinedTextField(retail, { retail = it }, Modifier.fillMaxWidth(), label = { Text("سعر التجزئة للحبة (اختياري)") }, singleLine = true)
-            OutlinedTextField(minimumStock, { minimumStock = it }, Modifier.fillMaxWidth(), label = { Text("حد تنبيه المخزون") }, singleLine = true)
-            OutlinedTextField(imageUrls, { imageUrls = it }, Modifier.fillMaxWidth(),
-                label = { Text("روابط الصور — رابط في كل سطر") }, minLines = 2, maxLines = 4)
-            val currentImages = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-            ProductMediaEditor(
-                imageRefs = currentImages,
-                onImageRefsChanged = { imageUrls = if (existing == null) it.takeLast(1).joinToString("\n") else it.joinToString("\n") },
-                onBarcodeScanned = { code = it }
-            )
+            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("أسعار البيع (اختيارية)", color = OyoPrimaryDeep, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    OutlinedTextField(wholesale, { wholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر الوحدة الفرعية كاملة") }, singleLine = true)
+                    OutlinedTextField(retail, { retail = it }, Modifier.fillMaxWidth(), label = { Text("سعر بيع القطعة") }, singleLine = true)
+                }
+            }
+            TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "إخفاء الخيارات الإضافية" else "خيارات إضافية") }
+            if (advanced) {
+                OutlinedTextField(description, { description = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("وصف المنتج") })
+                OutlinedTextField(packageUnit, { packageUnit = it }, Modifier.fillMaxWidth(), label = { Text("اسم وحدة الباكت") }, singleLine = true)
+                OutlinedTextField(unitsPerPackage, { unitsPerPackage = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الباكت") }, singleLine = true)
+                OutlinedTextField(semiWholesale, { semiWholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر نصف الجملة للوحدة الأساسية") }, singleLine = true)
+                OutlinedTextField(minimumStock, { minimumStock = it }, Modifier.fillMaxWidth(), label = { Text("حد تنبيه المخزون") }, singleLine = true)
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("نشر المنتج في المتجر", fontWeight = FontWeight.Medium)
@@ -632,7 +646,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                 ))) {
                 error = "تعذر الحفظ. تحقق من الباركود والرصيد أو التخزين المحلي."
             }
-        }, modifier = Modifier.fillMaxWidth()) { Text("حفظ الصنف") }
+        }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary)) { Text(if (existing == null) "حفظ الصنف" else "حفظ التعديلات", fontWeight = FontWeight.Bold) }
     }
 }
 
