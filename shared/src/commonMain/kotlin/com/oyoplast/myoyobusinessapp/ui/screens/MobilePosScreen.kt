@@ -61,26 +61,34 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     val selectedCustomer = customers.find { it.id == customerId }
 
     fun changeQuantity(product: Product, delta: Int, price: Long? = null) {
-        val index = cart.indexOfFirst { it.productId == product.id }
+        val unitPrice = price ?: product.sellPrice
+        val index = cart.indexOfFirst { it.productId == product.id && it.unitPrice == unitPrice }
         val existing = cart.getOrNull(index)
-        val unitPrice = price ?: existing?.unitPrice ?: product.sellPrice
-        if (existing != null && price != null && existing.unitPrice != price) {
-            message = "أكمل بيع هذا الصنف بالسعر الحالي أو احذفه من السلة أولاً."
-            return
-        }
         val qty = (existing?.quantity?.toLong() ?: 0L) + delta
         if (qty <= 0) {
             if (index >= 0) cart.removeAt(index)
             message = null
             return
         }
-        if (qty.toDouble() > repository.warehouseQuantity(product.id, "MAIN") || unitPrice <= 0L || qty > Long.MAX_VALUE / unitPrice) {
+        val otherQuantity = cart.filterIndexed { i, item -> i != index && item.productId == product.id }.sumOf { it.quantity }
+        if (otherQuantity + qty > repository.warehouseQuantity(product.id, "MAIN") || unitPrice <= 0L || qty > Long.MAX_VALUE / unitPrice) {
             message = "الكمية غير متاحة أو السعر غير محدد."
             return
         }
         val line = InvoiceItem(product.id, product.name, qty.toDouble(), unitPrice, unitPrice * qty)
         if (index < 0) cart.add(line) else cart[index] = line
         message = null
+    }
+
+    fun postingItems(): List<InvoiceItem>? {
+        return try {
+            cart.groupBy { it.productId }.values.map { rows ->
+                val quantity = rows.sumOf { it.quantity }.toLong()
+                val total = rows.fold(0L) { sum, row -> checkedAdd(sum, row.total) }
+                if (quantity <= 0L || total % quantity != 0L) return null
+                rows.first().copy(quantity = quantity.toDouble(), unitPrice = total / quantity, total = total)
+            }
+        } catch (_: ArithmeticException) { null }
     }
 
     fun reset() {
@@ -182,7 +190,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                 }
                 PosStep.CART -> {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(cart.toList(), key = { it.productId }) { item ->
+                        items(cart.toList(), key = { "${it.productId}:${it.unitPrice}" }) { item ->
                             val product = repository.products.find { it.id == item.productId }
                             Panel(Modifier.fillMaxWidth()) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -192,10 +200,10 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                     Text(item.total.rials(), fontWeight = FontWeight.Bold, color = Blue, maxLines = 1)
                                 }
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    QtyButton("−") { product?.let { changeQuantity(it, -1) } }
+                                    QtyButton("−") { product?.let { changeQuantity(it, -1, item.unitPrice) } }
                                     Text(item.quantity.toLong().toString(), fontWeight = FontWeight.Bold,
                                         modifier = Modifier.widthIn(min = 24.dp), textAlign = TextAlign.Center)
-                                    QtyButton("+") { product?.let { changeQuantity(it, 1) } }
+                                    QtyButton("+") { product?.let { changeQuantity(it, 1, item.unitPrice) } }
                                     Spacer(Modifier.weight(1f))
                                     IconText("trash", "حذف", Red) { cart.remove(item) }
                                 }
@@ -278,7 +286,10 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                     BigButton(onClick = {
                         if (amount != null && paid != null && discount != null) {
                             val contact = if (needsCustomer) selectedCustomer else null
-                            if (repository.processSale(contact?.id, contact?.name, cart.toList(), paid, discount, funds)) {
+                            val posting = postingItems()
+                            if (posting == null) {
+                                message = "تعذر دمج أسعار الصنف بدقة محاسبية. افصل البيع في فاتورتين."
+                            } else if (repository.processSale(contact?.id, contact?.name, posting, paid, discount, funds)) {
                                 receipt = repository.invoices.lastOrNull()
                                 message = null
                                 step = PosStep.RECEIPT
