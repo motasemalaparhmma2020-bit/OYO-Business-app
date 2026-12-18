@@ -60,20 +60,25 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     val customers = repository.contacts.filter { it.type == Contact.ContactType.CUSTOMER }
     val selectedCustomer = customers.find { it.id == customerId }
 
-    fun changeQuantity(product: Product, delta: Int) {
+    fun changeQuantity(product: Product, delta: Int, price: Long? = null) {
         val index = cart.indexOfFirst { it.productId == product.id }
         val existing = cart.getOrNull(index)
+        val unitPrice = price ?: existing?.unitPrice ?: product.sellPrice
+        if (existing != null && price != null && existing.unitPrice != price) {
+            message = "أكمل بيع هذا الصنف بالسعر الحالي أو احذفه من السلة أولاً."
+            return
+        }
         val qty = (existing?.quantity?.toLong() ?: 0L) + delta
         if (qty <= 0) {
             if (index >= 0) cart.removeAt(index)
             message = null
             return
         }
-        if (qty.toDouble() > repository.warehouseQuantity(product.id, "MAIN") || product.sellPrice <= 0L || qty > Long.MAX_VALUE / product.sellPrice) {
-            message = "الكمية غير متاحة أو السعر غير صالح."
+        if (qty.toDouble() > repository.warehouseQuantity(product.id, "MAIN") || unitPrice <= 0L || qty > Long.MAX_VALUE / unitPrice) {
+            message = "الكمية غير متاحة أو السعر غير محدد."
             return
         }
-        val line = InvoiceItem(product.id, product.name, qty.toDouble(), product.sellPrice, product.sellPrice * qty)
+        val line = InvoiceItem(product.id, product.name, qty.toDouble(), unitPrice, unitPrice * qty)
         if (index < 0) cart.add(line) else cart[index] = line
         message = null
     }
@@ -148,13 +153,23 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                     OyoPill("المتاح: $available", if (available >= 1.0) OyoTone.Success else OyoTone.Danger, "box")
                                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
                                         .background(if (available >= 1.0) Blue else Muted)
-                                        .clickable(enabled = available >= 1.0, role = Role.Button) { changeQuantity(product, 1) }
+                                        .clickable(enabled = available >= 1.0, role = Role.Button) { changeQuantity(product, 1, product.sellPrice) }
                                         .padding(vertical = 7.dp),
                                         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                                         Glyph("plus", if (available >= 1.0) Color.White else Muted, Modifier.size(14.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("إضافة", color = if (available >= 1.0) Color.White else Muted,
+                                        Text("إضافة حبة", color = if (available >= 1.0) Color.White else Muted,
                                             fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    if (product.unitsPerCarton > 1 && product.wholesalePrice > 0L &&
+                                        product.wholesalePrice <= Long.MAX_VALUE / product.unitsPerCarton) {
+                                        OutlinedButton(
+                                            onClick = { changeQuantity(product, product.unitsPerCarton, product.wholesalePrice) },
+                                            enabled = available >= product.unitsPerCarton,
+                                            modifier = Modifier.fillMaxWidth()
+                                        ) {
+                                            Text("${product.cartonUnit} • ${(product.wholesalePrice * product.unitsPerCarton).rials()}", fontSize = 12.sp)
+                                        }
                                     }
                                 }
                             }
