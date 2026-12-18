@@ -526,7 +526,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
     var buy by remember { mutableStateOf("0") }
     var retail by remember { mutableStateOf(existing?.sellPrice?.inventoryMoney().orEmpty()) }
     var semiWholesale by remember { mutableStateOf(existing?.semiWholesalePrice?.inventoryMoney().orEmpty()) }
-    var wholesale by remember { mutableStateOf(existing?.wholesalePrice?.inventoryMoney().orEmpty()) }
+    var wholesale by remember { mutableStateOf(existing?.let { if (it.wholesalePrice <= Long.MAX_VALUE / it.unitsPerCarton.coerceAtLeast(1)) (it.wholesalePrice * it.unitsPerCarton.coerceAtLeast(1)).inventoryMoney() else "" }.orEmpty()) }
     var quantity by remember { mutableStateOf("0") }
     var category by remember { mutableStateOf(existing?.category.orEmpty()) }
     var unit by remember { mutableStateOf(existing?.unit ?: "قطعة") }
@@ -542,7 +542,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("اسم الصنف") }, singleLine = true)
             OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("مجموعة الصنف (اختياري)") }, singleLine = true)
-            OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("الباركود") }, singleLine = true)
+            OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("الباركود (اختياري)") }, singleLine = true)
             OutlinedTextField(description, { description = it.take(1000) }, Modifier.fillMaxWidth(),
                 label = { Text("وصف المنتج") }, minLines = 2, maxLines = 4)
             if (existing == null) {
@@ -560,7 +560,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
             OutlinedTextField(unitsPerPackage, { unitsPerPackage = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الباكت") }, singleLine = true)
             OutlinedTextField(cartonUnit, { cartonUnit = it }, Modifier.fillMaxWidth(), label = { Text("اسم وحدة الكرتون") }, singleLine = true)
             OutlinedTextField(unitsPerCarton, { unitsPerCarton = it }, Modifier.fillMaxWidth(), label = { Text("عدد القطع في الكرتون") }, singleLine = true)
-            OutlinedTextField(wholesale, { wholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر الجملة للوحدة الأساسية (اختياري)") }, singleLine = true)
+            OutlinedTextField(wholesale, { wholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر بيع الكرتون كاملًا (اختياري)") }, singleLine = true)
             OutlinedTextField(semiWholesale, { semiWholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر نصف الجملة للوحدة الأساسية (اختياري)") }, singleLine = true)
             OutlinedTextField(retail, { retail = it }, Modifier.fillMaxWidth(), label = { Text("سعر التجزئة للحبة (اختياري)") }, singleLine = true)
             OutlinedTextField(minimumStock, { minimumStock = it }, Modifier.fillMaxWidth(), label = { Text("حد تنبيه المخزون") }, singleLine = true)
@@ -585,10 +585,11 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
             val b = if (existing == null) parseInventoryMoney(buy.ifBlank { "0" }) else existing.buyPrice
             val retailValue = parseInventoryMoney(retail.ifBlank { "0" })
             val semiValue = parseInventoryMoney(semiWholesale.ifBlank { "0" })
-            val wholesaleValue = parseInventoryMoney(wholesale.ifBlank { "0" })
+            val cartonPrice = parseInventoryMoney(wholesale.ifBlank { "0" })
             val q = if (existing == null) normalizeInventoryNumber(quantity.ifBlank { "0" }).toDoubleOrNull() else existing.stockQuantity
             val packageFactor = normalizeInventoryNumber(unitsPerPackage.ifBlank { "1" }).toIntOrNull()
             val cartonFactor = normalizeInventoryNumber(unitsPerCarton.ifBlank { "1" }).toIntOrNull()
+            val wholesaleValue = if (cartonPrice != null && cartonFactor != null && cartonFactor > 0 && cartonPrice % cartonFactor == 0L) cartonPrice / cartonFactor else null
             val minimum = normalizeInventoryNumber(minimumStock).toDoubleOrNull()
             val images = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (name.isBlank() || unit.isBlank() || 
@@ -602,7 +603,8 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                     unit.isBlank() -> "أدخل الوحدة الأساسية."
                     b == null -> "أدخل تكلفة وحدة صحيحة."
                     retailValue == null -> "أدخل سعر تجزئة صحيحًا أو اتركه فارغًا."
-                    wholesaleValue == null || semiValue == null || (wholesaleValue > 0L && semiValue > 0L && semiValue < wholesaleValue) || (semiValue > 0L && retailValue > 0L && retailValue < semiValue) || (wholesaleValue > 0L && retailValue > 0L && retailValue < wholesaleValue) -> "تحقق من ترتيب الأسعار: الجملة ثم نصف الجملة ثم التجزئة."
+                    wholesaleValue == null -> "سعر الكرتون يجب أن يقبل القسمة على عدد القطع بدقة منزلتين عشريتين."
+                    semiValue == null || (wholesaleValue > 0L && semiValue > 0L && semiValue < wholesaleValue) || (semiValue > 0L && retailValue > 0L && retailValue < semiValue) || (wholesaleValue > 0L && retailValue > 0L && retailValue < wholesaleValue) -> "تحقق من ترتيب الأسعار: الجملة ثم نصف الجملة ثم التجزئة."
                     else -> "تحقق من الكمية وعدد القطع والوحدات والصور."
                 }
             } else if (existing == null && q > 0 && b == 0L) {
