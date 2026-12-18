@@ -27,7 +27,6 @@ import com.journeyapps.barcodescanner.ScanOptions
 import java.io.File
 import java.io.FileOutputStream
 
-private const val MAX_PRODUCT_IMAGES = 6
 private const val MAX_IMAGE_BYTES = 12 * 1024 * 1024
 
 private fun mediaDirectory(context: Context): File =
@@ -92,9 +91,9 @@ internal actual fun ProductMediaEditor(
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
         val file = pendingCameraFile
         pendingCameraFile = null
-        if (saved && file != null && currentImages.size < MAX_PRODUCT_IMAGES) {
-            if (file.exists() && file.length() > 0L) {
-                imageCallback(currentImages + file.toURI().toString())
+        if (saved && file != null) {
+            if (file.exists() && file.length() in 1L..MAX_IMAGE_BYTES.toLong()) {
+                imageCallback(listOf(file.toURI().toString()) + currentImages.drop(1))
                 message = "تم حفظ صورة الكاميرا محليًا."
             } else {
                 file.delete()
@@ -112,10 +111,10 @@ internal actual fun ProductMediaEditor(
         if (granted) launchCamera() else message = "يلزم السماح بالكاميرا لالتقاط الصورة."
     }
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null && currentImages.size < MAX_PRODUCT_IMAGES) {
+        if (uri != null) {
             val ref = copyImage(context, uri)
             if (ref != null) {
-                imageCallback(currentImages + ref)
+                imageCallback(listOf(ref) + currentImages.drop(1))
                 message = "تم نسخ الصورة إلى تخزين التطبيق."
             } else message = "تعذر قراءة الصورة أو حجمها أكبر من 12 ميجابايت."
         }
@@ -130,7 +129,7 @@ internal actual fun ProductMediaEditor(
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("صور المنتج", fontWeight = FontWeight.Bold)
-        Text("${imageRefs.size} من $MAX_PRODUCT_IMAGES — الصورة الأولى هي الرئيسية",
+        Text("صورة رئيسية واحدة — الصور القديمة محفوظة",
             style = MaterialTheme.typography.bodySmall)
         if (imageRefs.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -152,7 +151,7 @@ internal actual fun ProductMediaEditor(
                                 imageCallback(listOf(ref) + currentImages.filterNot { it == ref })
                             }) { Text("اجعلها رئيسية") }
                             TextButton(onClick = {
-                                deleteLocalImage(ref)
+                                // Keep the persisted file until a committed product update can safely reclaim it.
                                 imageCallback(currentImages.filterNot { it == ref })
                             }) { Text("حذف") }
                         }
@@ -167,14 +166,14 @@ internal actual fun ProductMediaEditor(
                         launchCamera()
                     else cameraPermission.launch(Manifest.permission.CAMERA)
                 },
-                enabled = imageRefs.size < MAX_PRODUCT_IMAGES,
+                enabled = true,
                 modifier = Modifier.weight(1f)
-            ) { Text("الكاميرا") }
+            ) { Text(if (imageRefs.isEmpty()) "الكاميرا" else "استبدال بالكاميرا") }
             OutlinedButton(
                 onClick = { galleryLauncher.launch(arrayOf("image/*")) },
                 enabled = imageRefs.size < MAX_PRODUCT_IMAGES,
                 modifier = Modifier.weight(1f)
-            ) { Text("الاستوديو") }
+            ) { Text(if (imageRefs.isEmpty()) "الاستوديو" else "استبدال من الاستوديو") }
         }
         Button(onClick = {
             barcodeLauncher.launch(ScanOptions().apply {
