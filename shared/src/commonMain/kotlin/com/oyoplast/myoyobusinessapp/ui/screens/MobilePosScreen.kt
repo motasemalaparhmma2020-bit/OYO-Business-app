@@ -122,7 +122,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                 else -> null
             }
         )
-        Column(Modifier.weight(1f).fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (step) {
                 PosStep.CATALOG -> {
                     PosSearch(query, { query = it }) {

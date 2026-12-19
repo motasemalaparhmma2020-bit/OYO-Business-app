@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.ui.screens.*
 import kotlinx.coroutines.launch
@@ -23,8 +24,9 @@ internal class BookLink {
 @Composable
 internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository?,
     link: BookLink, individual: Boolean) {
-    var posting by remember { mutableStateOf(false) }
-    if (posting) PostingDialog(business, personal, individual) { posting = false }
+    // OYO-SYNC-01: the pairing-code, sync-password and manual token-redemption
+    // screens are retired. Previously saved device links are left untouched and
+    // continue to sync automatically through SyncRunner.
     val open = connectLauncher()
     var dialog by remember { mutableStateOf(false) }
 
@@ -32,15 +34,14 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
     Column(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Heading(if(individual)"خدمات الحساب الشخصي" else "خدمات النشاط التجاري")
         Panel(Modifier.fillMaxWidth()){
-            MenuRow("OYO Connect","transfer",{ unavailable=open==null || runCatching{open.invoke()}.isFailure },"السندات والفواتير والكشف المشترك")
+            MenuRow("OYO Connect","transfer",{ unavailable=open==null || runCatching{open.invoke()}.isFailure },"ابحث برقم الهاتف وأرسل العمليات بالريال اليمني")
             if(unavailable) Text("لم يُضبط رابط الخدمة الآمن لهذا الإصدار.",color=Red)
-            HorizontalDivider()
-            MenuRow("ترحيل مستند","receipt",{posting=true},"إدخال رمز مستند معتمد من أويو")
             HorizontalDivider()
             MenuRow("مساعد أويو","spark",{dialog=true},if(individual)"اسأل عن المصروفات والادخار" else "اسأل عن الأرباح والمبيعات")
         }
         Panel(Modifier.fillMaxWidth()){
-            SyncPanel(individual,link)
+            Text("المزامنة تعمل تلقائيًا عند توفر الإنترنت. تُحفظ العمليات المعلقة محليًا حتى عودة الاتصال.",
+                color = Muted, fontSize = 13.sp)
         }
     }
     if (dialog) OyoAssistantChat(business, personal, individual) { dialog = false }
@@ -99,109 +100,6 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, close: () -> Unit
 }
 
 @Composable
-private fun PostingDialog(business: BusinessRepository, personal: PersonalRepository?, individual:Boolean, close: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val read = postingReader()
-    var token by remember { mutableStateOf("") }
-    var posting by remember { mutableStateOf<ConnectPosting?>(null) }
-    var status by remember { mutableStateOf("") }
-    var debt by remember { mutableStateOf("") }
-    var wallet by remember { mutableStateOf("") }
-    var funds by remember { mutableStateOf<BusinessRepository.FundsAccount?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    var done by remember { mutableStateOf(false) }
-    var checked by remember { mutableStateOf(false) }
-    val doc = posting
-    val party = if (doc?.personal == false) doc.contact(business) else null
-    val authorized = doc?.personal == true || business.demoRole == DemoRole.OWNER
-    val valid = when {
-        doc == null || !authorized -> false
-        doc.personal -> personal != null && (doc.invoice || (wallet.isNotEmpty() && debt.isNotEmpty()))
-        else -> party != null && if (doc.invoice) doc.items(business) != null else funds != null
-    }
-    AlertDialog(
-        onDismissRequest = { if (!busy) close() },
-        title = { Text("ترحيل مستند معتمد") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (doc == null) {
-                    Text("من المعتمدة في Connect اختر «ترحيل إلى دفتري». ألصق الرمز الخاص خلال ٣ دقائق.")
-                    OutlinedTextField(token, { token = it.trim().take(64) }, enabled = !busy,
-                        singleLine = true, visualTransformation = PasswordVisualTransformation(), label = { Text("رمز الترحيل") })
-                } else if (doc.personal != individual) {
-                    Text(if(doc.personal)"ارجع إلى الحساب الشخصي لترحيل هذا المستند." else "ارجع إلى حساب النشاط لترحيل هذا المستند.")
-                } else if (!authorized) {
-                    Text("الترحيل التجاري مخصص للمالك.")
-                } else if (!done) {
-                    Text((if (doc.personal) "شخصي" else "تجاري") + " • " + doc.phone)
-                    Text(doc.label + " • " + doc.amount + " ر.ي • " + doc.peerName + " " + doc.peerPhone)
-                    Text("الاعتماد " + personalDate(doc.acceptedAt) + " • القيد بتاريخ الترحيل المحلي")
-                    Text(doc.note)
-                    doc.lines.forEach { Text(it.name + " × " + it.quantity + " • سعر الوحدة " + it.price + " ر.ي • مجاني " + it.free + " • خصم " + it.discount) }
-                    if (doc.personal) {
-                        if (personal == null) Text("الحساب الشخصي غير متاح")
-                        else if (doc.invoice) Text("تُسجّل مديونية آجلة دون حركة نقدية.")
-                        else {
-                            Text("اختر الدين المطابق")
-                            val choices = doc.debts(personal)
-                            if (choices.isEmpty()) Text("لا يوجد دين مطابق للرقم والاتجاه والرصيد.")
-                            choices.forEach { d ->
-                                FilterChip(selected = debt == d.id, onClick = { debt = d.id; checked = false },
-                                    label = { Text(d.name + " • " + d.id + " • " + personal.debtBalance(d.id) + " ر.ي") })
-                            }
-                            Text("اختر المحفظة")
-                            personal.wallets.forEach { w ->
-                                FilterChip(selected = wallet == w.id, onClick = { wallet = w.id; checked = false },
-                                    label = { Text(w.name) })
-                            }
-                        }
-                    } else if (party == null) Text("يلزم عميل أو مورد واحد مطابق للرقم ونوع الحركة.")
-                    else {
-                        Text("الطرف المحلي • " + party.name)
-                        if (doc.invoice) {
-                            if (doc.items(business) == null) Text("راجع أسماء الأصناف المفقودة أو المكررة.")
-                            else doc.items(business)?.forEach { row ->
-                                val p = business.products.single { it.id == row.productId }
-                                Text("المخزن الرئيسي • " + p.name + " • " + p.unit + " • " + p.barcode)
-                            }
-                        } else BusinessRepository.FundsAccount.entries.forEach { f ->
-                            FilterChip(selected = funds == f, onClick = { funds = f; checked = false },
-                                label = { Text(f.title) })
-                        }
-                    }
-                    if (valid) FilterChip(selected = checked, onClick = { checked = !checked },
-                        label = { Text("راجعت الحساب والتفاصيل ولم أسجلها يدويًا") })
-                }
-                if (busy) LinearProgressIndicator()
-                Text(status)
-            }
-        },
-        confirmButton = {
-            if (!done) Button(enabled = !busy && (if (doc == null) Regex("[0-9a-f]{32}").matches(token) else valid && checked),
-                onClick = {
-                    busy = true
-                    scope.launch {
-                        try {
-                            if (doc == null) {
-                                posting = ConnectPosting.parse(read(token))
-                                token = ""
-                                status = if (posting == null) "تعذر التحقق. اطلب رمزًا جديدًا وراجع الاتصال." else ""
-                            } else {
-                                done = if (doc.personal) personal?.perform { doc.postPersonal(this, debt, wallet) } == true
-                                    else doc.postBusiness(business, funds ?: BusinessRepository.FundsAccount.CASH, party!!.id)
-                                status = if (done) "تم الحفظ في الدفتر المحلي." else "لم يُرحّل. راجع التكرار والحساب والرصيد والمخزون وفترة القفل."
-                            }
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (_: Exception) { status = "تعذر إكمال العملية. تحقق من السجل قبل إعادة المحاولة." }
-                        finally { busy = false }
-                    }
-                }) { Text(if (doc == null) "تحقق" else "ترحيل") }
-        },
-        dismissButton = { TextButton(enabled = !busy, onClick = close) { Text("إغلاق") } }
-    )
-}
-
-@Composable
 internal fun SyncRunner(business: BusinessRepository, personal: PersonalRepository?,
     session: MutableState<LedgerSync?>, status: MutableState<String>, book:String) {
     val call=postingReader()
@@ -225,56 +123,10 @@ internal fun SyncRunner(business: BusinessRepository, personal: PersonalReposito
               catch (_: Exception) { "المزامنة متوقفة مؤقتًا. إعادة المحاولة بعد ٢٠ ثانية" }
             if (session.value !== current) break
             status.value = message
-            if (current.stopped) { call("device|forget|$book");session.value = null; break }
+            // OYO-SYNC-01: never erase a saved link. A paused sync simply stops this
+            // session; the encrypted key remains in the device store for the next launch.
+            if (current.stopped) { session.value = null; break }
             kotlinx.coroutines.delay(20000)
         }
     }
-}
-
-@Composable
-private fun SyncPanel(individual: Boolean, link: BookLink) {
-    val scope=rememberCoroutineScope()
-    val book=if(individual)"personal" else "business"
-    val session = link.session
-    val status = link.message
-    val title = if (individual) "الشخصي" else "التجاري"
-    var show by remember { mutableStateOf(false) }
-    val call = postingReader()
-    MenuRow("مزامنة الدفتر $title","cloud",{show=true},status.value.ifEmpty { "ربط هذا الجهاز" })
-    if (!show) return
-    var code by remember { mutableStateOf("") }
-    var pass by remember { mutableStateOf("") }
-    var persist by remember { mutableStateOf(false) }
-    var again by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { show = false }, title = { Text("مزامنة الدفتر $title") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (status.value.isNotEmpty()) Text(status.value)
-            if (session.value == null) {
-                Text("أنشئ رمزًا من Connect لنفس الحساب والدفتر. استخدم كلمة تشفير واحدة على الجهازين. يبدأ الربط الثاني بدفتر فارغ أو مطابق. يعمل أثناء فتح التطبيق حتى إنهاء الجلسة.")
-                Row { Checkbox(persist,{persist=it});Text("تذكّر الربط على جهازي الخاص حتى انتهاء الجلسة") }
-                Text(if(individual)"الترحيل التلقائي مفعل: الفواتير تُرحّل كدين، والسندات الآمنة تُرحّل عند تطابق الدين والمحفظة." else "الترحيل التلقائي مفعل: الفواتير للمخزن الرئيسي والسندات للصندوق أو البنك أو المحفظة المطابقة.")
-                OutlinedTextField(code,{ code = it.trim().take(64) },label = { Text("رمز الجهاز") },
-                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                OutlinedTextField(pass,{ pass = it.take(128) },label = { Text("كلمة تشفير الدفتر") },
-                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
-                OutlinedTextField(again,{ again = it.take(128) },label = { Text("تأكيد الكلمة") },
-                    visualTransformation = PasswordVisualTransformation(), singleLine = true)
-            }
-        } },
-        confirmButton = {
-            if (session.value != null) TextButton(onClick = { session.value=null; status.value="توقفت"; show=false
-                scope.launch { if(call("device|forget|$book")!="ok") status.value="تعذر حذف الربط. افصل الأجهزة من Connect" } }) { Text("إيقاف") }
-            else Button(enabled = Regex("[a-f0-9]{64}").matches(code) && pass.length>=12 && pass==again, onClick = {
-                scope.launch {
-                val owner=call("device|read|owner")
-                if(owner=="error"){status.value="تعذر التحقق من الجهاز";return@launch}
-                val result=if(persist)call("device|save|$book|$code|1|$pass") else call("device|forget|$book")
-                if(result!="ok"){status.value="تعذر تحديث الربط المحفوظ";return@launch}
-                session.value = LedgerSync(book,code,pass,call,
-                    { data,pwd -> encryptPersonalBackup(data,pwd) }, { data,pwd -> decryptPersonalBackup(data,pwd) },true,
-                    if(!individual)owner.takeIf { it!="none" } else null)
-                status.value="تجري المطابقة";show=false
-                }
-            }) { Text("ربط ومزامنة") }
-        },dismissButton = { TextButton(onClick = { show=false }) { Text("إغلاق") } })
 }

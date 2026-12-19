@@ -144,7 +144,7 @@ class CurrencyCashTest {
         repo.selectDemoRole(DemoRole.CASHIER)
         assertFalse(repo.postCurrencyCash("3","SAR",CurrencyCashKind.INCOME,100,""))
     }
-    @Test fun asyncDurableAndOpeningOnlyOnce() = kotlinx.coroutines.runBlocking {
+    @Test fun asyncDurableAndOpeningOnlyOnce() = kotlinx.coroutines.test.runTest {
         var raw:String?=null
         var writable=true
         val store=object:PersonalAsyncStore {

@@ -17,5 +17,8 @@ const statusText={pending:'بانتظار مراجعة المتجر',accepted:'�
 async function track(){const id=$('trackId').value.trim(),phone=digits($('trackPhone').value);$('trackPhone').value=phone;if(!id||phone.length!==9)return message('أدخل رقم الطلب ورقم الهاتف.',true);try{const r=await api({op:'track',id,customerPhone:'+967'+phone});$('trackResult').textContent='الحالة: '+(statusText[r.status]||r.status)+' — المتجر: '+r.name}catch(e){$('trackResult').textContent=e.message}}
 async function cancel(){const id=$('trackId').value.trim(),phone=digits($('trackPhone').value);if(!id||phone.length!==9)return message('أدخل رقم الطلب ورقم الهاتف.',true);try{await api({op:'cancel',id,customerPhone:'+967'+phone});await track();message('تم إلغاء الطلب قبل بدء التجهيز.')}catch(e){message(e.message,true)}}
 $('storePhone').oninput=e=>e.target.value=digits(e.target.value);$('customerPhone').oninput=e=>e.target.value=digits(e.target.value);$('trackPhone').oninput=e=>e.target.value=digits(e.target.value);$('load').onclick=load;$('search').oninput=render;$('send').onclick=send;$('track').onclick=track;$('cancel').onclick=cancel;addEventListener('online',flush);fillTracking();flush()
+// OYO-SYNC-01: opened from a phone search result in Connect.
+const fromPhone=digits(new URLSearchParams(location.search).get('phone')||'')
+if(fromPhone.length===9){$('storePhone').value=fromPhone;load()}
 })()
 

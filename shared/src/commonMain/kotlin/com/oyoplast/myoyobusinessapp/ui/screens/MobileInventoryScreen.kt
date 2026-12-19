@@ -165,7 +165,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                                     InventoryLine("القيمة الدفترية", p.inventoryValue.rials())
                                     if (p.description.isNotBlank()) {
                                         Spacer(Modifier.height(8.dp))
-                                        Text("الوصف", color = Color(0xFF64748B))
+                                        Text("الوصف", color = Muted)
                                         Text(p.description)
                                     }
                                 }
@@ -318,7 +318,7 @@ private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<S
                             Text(product.name, fontWeight = FontWeight.Bold)
                             if (product.description.isNotBlank()) Text(product.description,
                                 maxLines = 2, style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF64748B))
+                                color = Muted)
                             Text(product.sellPrice.rials(), color = OyoPrimary, fontWeight = FontWeight.Bold)
                             Text("متوفر: ${product.stockQuantity} ${product.unit}",
                                 style = MaterialTheme.typography.labelSmall)
@@ -341,7 +341,7 @@ private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<S
             }
         }
         Card(onClick = { if (cartCount > 0) showCart = true },
-            colors = CardDefaults.cardColors(containerColor = if (cartCount > 0) OyoPrimary else Color(0xFFE2E8F0))) {
+            colors = CardDefaults.cardColors(containerColor = if (cartCount > 0) OyoPrimary else Border)) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("السلة: $cartCount منتج", color = if (cartCount > 0) Color.White else Ink,
@@ -434,7 +434,7 @@ private fun StoreOrdersScreen(repository: BusinessRepository) {
                             StoreOrder.Status.CANCELLED -> "ألغاه العميل"
                         }, color = when (order.status) {
                             StoreOrder.Status.PENDING -> Color(0xFFD97706)
-                            StoreOrder.Status.COMPLETED, StoreOrder.Status.DELIVERED -> Color(0xFF16803D)
+                            StoreOrder.Status.COMPLETED, StoreOrder.Status.DELIVERED -> Green
                             StoreOrder.Status.REJECTED, StoreOrder.Status.CANCELLED -> MaterialTheme.colorScheme.error
                         })
                     }
@@ -513,7 +513,7 @@ private fun InventoryItemCard(p: Product, onClick: (() -> Unit)? = null) {
 @Composable
 private fun InventoryLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, Modifier.weight(1f), color = Color(0xFF64748B))
+        Text(label, Modifier.weight(1f), color = Muted)
         Text(value, fontWeight = FontWeight.Medium)
     }
 }

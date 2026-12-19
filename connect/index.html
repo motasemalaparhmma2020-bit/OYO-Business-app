@@ -116,13 +116,8 @@ dialog{border-radius:22px}
 <select id="staff-role" aria-label="الدور"><option value="cashier">كاشير • بيع وقبض</option><option value="purchaser">مشتريات • شراء آجل</option><option value="observer">مراجع • ملخص الصادر</option><option value="remove">إلغاء الصلاحيات</option></select>
 <button id="assign">تطبيق الصلاحية</button><div id="staff-list"></div>
 <button id="audit-team">سجل الفريق</button><div id="team-log"></div></div>
-<button id="refresh-team">تحديث صلاحياتي</button><p>رمز دخول جهاز المحل صالح لمرة واحدة خلال ٣ دقائق. انسخه إلى شاشة الصلاحيات في أويو.</p><div id="access-panel"></div><div id="organizations"></div>
+<button id="refresh-team">تحديث صلاحياتي</button>
 </details>
-<details><summary>المزامنة التلقائية للدفاتر</summary>
-<small>رمز خاص يمنح وصولًا إلى نسخة مشفّرة حتى انتهاء الجلسة. لا تشاركه. انسخه إلى «مزامنة» في شاشة اختيار الحساب على جهازك.</small>
-<select id="device-scope" aria-label="دفتر المزامنة"><option value="personal">الشخصي</option><option value="business">التجاري</option></select>
-<button id="device-pair">إنشاء رمز جهاز</button><button id="revoke-devices">فصل كل الأجهزة</button>
-<div id="device-code"></div></details>
 <details><summary>مساعد أويو التوليدي على الجهاز</summary>
 <p>اختر ملف نموذج محادثة GGUF موثوقًا بحجم يناسب ذاكرة هاتفك ويدعم العربية. لا يُرفع الملف. الملخص يخص المستندات المعتمدة في Connect فقط.</p>
 <input type="file" id="gguf" accept=".gguf">
@@ -134,7 +129,11 @@ dialog{border-radius:22px}
 <section><h3>البحث برقم الهاتف المسجل</h3><small>يظهر الاسم ونوع الحساب فقط قبل إرسال عملية. لا يُعرض رصيد الطرف الآخر.</small>
 <label>🇾🇪 +967 &nbsp; رقم الطرف من ٩ أرقام<input id="target" dir="ltr" type="tel" inputmode="numeric" maxlength="9" placeholder="7XXXXXXXX"></label><button class="primary wide" id="lookup">بحث بالرقم</button>
 <div id="peer" role="status"></div>
-<button id="choose-peer" hidden class="primary wide">إنشاء سند أو فاتورة لهذا الطرف</button></section>
+<div class="actions" id="peer-actions" hidden>
+<button id="favorite-toggle">إضافة إلى المفضلة</button>
+<button id="choose-peer" class="primary">إنشاء سند أو فاتورة لهذا الطرف</button>
+<button id="open-store" data-go="store" hidden>تصفح متجره وطلب المنتجات</button>
+</div></section>
 <details id="compose"><summary>＋ إرسال سند أو فاتورة</summary>
 <label>الإرسال باسم<select id="send-owner"><option value="">حسابي</option></select></label>
 <select id="type" aria-label="المستند"><option value="pay">سند صرف</option><option value="receive">سند قبض</option><option value="sale">فاتورة بيع آجل</option><option value="buy">فاتورة شراء آجل</option></select>
@@ -161,6 +160,7 @@ dialog{border-radius:22px}
 <div id="list"></div>
 </div>
 <div id="screen-account" data-screen="account" hidden><section><h3>الأطراف المالية</h3><small>العمليات المعتمدة فقط تدخل كشف التبادل؛ لا يشمل رصيدًا محليًا أو افتتاحيًا خارج الشبكة.</small><input type="search" id="account-search" placeholder="بحث عن طرف بالاسم أو الرقم"></section><div id="account-list"></div></div>
+<div id="screen-favorites" data-screen="favorites" hidden><section><h3>المفضلة</h3><small>أطراف متكررة لإرسال العمليات إليهم بسرعة. تُحفظ الأسماء وأرقام الهاتف فقط.</small><div id="favorite-list"></div></section></div>
 <div id="screen-backup" data-screen="backup" hidden><details open><summary>نسخ مشفرة بين أجهزتي</summary>
 <small>صدّر ملفًا مشفرًا من أويو واختر القسم الصحيح. نزّل النسخة السابقة قبل استبدالها. الاستعادة من داخل القسم في حساب فارغ.</small>
 <select id="scope" aria-label="قسم النسخة"><option value="business">التجاري</option><option value="personal">الشخصي</option></select>
@@ -176,6 +176,7 @@ dialog{border-radius:22px}
 <button data-go="incoming" data-icon="incoming">الواردة</button>
 <button data-go="outgoing" data-icon="outgoing">الصادرة</button>
 <button data-go="account" data-icon="account">الحسابات</button>
+<button data-go="favorites" data-icon="star">المفضلة</button>
 <button data-go="backup" data-icon="backup">النسخ</button>
 </nav>
 </main>
@@ -185,5 +186,9 @@ dialog{border-radius:22px}
 <label id="verified-box">رقم المستفيد في إشعار جيب<input id="verified" type="tel" dir="ltr"></label>
 <label><input style="width:auto" type="checkbox" id="confirm"> راجعت بيانات العملية وتحققت من الدفع أو من تفاصيل الفاتورة وأوافق على تسجيلها</label>
 <button class="primary" id="approve">تأكيد واعتماد</button> <button id="cancel">إلغاء</button>
+</dialog>
+<dialog id="send-confirm"><h2>تأكيد إرسال العملية</h2>
+<div id="send-summary"></div>
+<button class="primary" id="send-go">إرسال إلى الطرف الآخر</button> <button id="send-back">رجوع للتعديل</button>
 </dialog>
 <script type="module" src="/connect/connect.js"></script></html>

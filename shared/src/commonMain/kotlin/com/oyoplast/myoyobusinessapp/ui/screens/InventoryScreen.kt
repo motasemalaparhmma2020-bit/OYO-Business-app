@@ -40,7 +40,7 @@ private fun WideInventoryScreen(repository: BusinessRepository) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF5F7FA))
+            .background(Bg)
             .padding(16.dp)
     ) {
         Row(
@@ -52,7 +52,7 @@ private fun WideInventoryScreen(repository: BusinessRepository) {
                 text = "إدارة المخزون والأصناف",
                 fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1F2937)
+                color = Ink
             )
             Button(
                 onClick = { showAddDialog = true },
@@ -73,7 +73,7 @@ private fun WideInventoryScreen(repository: BusinessRepository) {
         ) {
             if (repository.products.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("المخزون فارغ حالياً.", color = Color(0xFF6B7280))
+                    Text("المخزون فارغ حالياً.", color = Muted)
                 }
             } else {
                 LazyColumn(
@@ -153,11 +153,11 @@ fun ProductRow(product: Product) {
     ) {
         Column(modifier = Modifier.weight(2f)) {
             Text(product.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-            Text("الباركود: ${product.barcode} | التصنيف: ${product.category}", fontSize = 12.sp, color = Color(0xFF6B7280))
+            Text("الباركود: ${product.barcode} | التصنيف: ${product.category}", fontSize = 12.sp, color = Muted)
         }
         Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
             Text("البيع: ${product.sellPrice.toFormattedMoney()}", fontWeight = FontWeight.Bold, color = OyoPrimary, fontSize = 14.sp)
-            Text("المخزون: ${product.stockQuantity} ${product.unit}", fontSize = 13.sp, color = if (product.stockQuantity > 2.0) Color(0xFF52C41A) else Color(0xFFFF4D4F))
+            Text("المخزون: ${product.stockQuantity} ${product.unit}", fontSize = 13.sp, color = if (product.stockQuantity > 2.0) Green else Red)
         }
     }
 }

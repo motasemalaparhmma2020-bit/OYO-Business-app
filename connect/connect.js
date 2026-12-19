@@ -10,7 +10,7 @@ const time=n=>new Date(n).toLocaleString('ar-YE')
 const digits=s=>s.replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
 const ref=id=>digits(val(id)).toUpperCase().replace(/\s/g,'')
 let user,peer,previous='',rows=[],review,stream,key,flushing=false,scanResult,seq=0,loaded=false
-const titles={all:'جميع المستندات',home:'مركز التواصل المالي',lookup:'البحث عن مستخدم',incoming:'السندات الواردة',outgoing:'السندات الصادرة',pending:'العمليات المعلقة',account:'الحساب المشترك',backup:'النسخ الاحتياطي'}
+const titles={all:'جميع المستندات',home:'مركز التواصل المالي',lookup:'البحث عن مستخدم',incoming:'السندات الواردة',outgoing:'السندات الصادرة',pending:'العمليات المعلقة',account:'الحساب المشترك',favorites:'المفضلة',backup:'النسخ الاحتياطي'}
 const route=()=>Object.hasOwn(titles,location.hash.slice(1))?location.hash.slice(1):'home'
 function go(page){
   if(!Object.hasOwn(titles,page))return
@@ -27,8 +27,12 @@ function showRoute(){
   for(const btn of document.querySelectorAll('#screen-nav [data-go]'))btn.setAttribute('aria-pressed',String(btn.dataset.go===page))
 }
 function showPeer(){
-  $('choose-peer').hidden=!peer
-  $('peer').textContent=peer?peer.name+' · '+({personal:'فرد',shop:'محل تجاري',supplier:'مورد'}[peer.kind]||'حساب أويو')+' · رقم مسجل':''
+  $('peer-actions').hidden=!peer
+  $('peer').textContent=peer?[peer.name,
+    ({personal:'فرد',shop:'محل تجاري',supplier:'مورد'}[peer.kind]||'حساب أويو'),
+    peer.hasStore?'متجر: '+peer.storeName:'',peer.favourite?'★ في المفضلة':''].filter(Boolean).join(' · '):''
+  $('favorite-toggle').textContent=peer?.favourite?'إزالة من المفضلة':'إضافة إلى المفضلة'
+  $('open-store').hidden=!peer?.hasStore
 }
 
 function documentText(d){
@@ -94,6 +98,21 @@ function renderAccounts(){
   }
   if(!list.children.length)add(list,'p',loaded?'لا توجد أطراف مطابقة بعد':'جارٍ تحميل الحسابات')
 }
+async function loadFavorites(){
+  const list=$('favorite-list');list.replaceChildren()
+  const items=await api('favoriteList')
+  for(const f of items){
+    const card=add(list,'article','');card.className='account-card'
+    add(card,'h3',f.label||f.name);add(card,'small',f.phone+' · '+({personal:'فرد',shop:'محل تجاري',supplier:'مورد'}[f.kind]||'حساب أويو'))
+    button(card,'بحث وإرسال',async()=>{
+      $('target').value=f.phone.slice(4)
+      go('lookup')
+      $('lookup').click()
+    }).className='primary'
+    button(card,'إزالة',async()=>{await api('favoriteRemove',{phone:f.phone});await loadFavorites();if(peer?.phone===f.phone){peer.favourite=false;showPeer()}})
+  }
+  if(!items.length)add(list,'p','لا توجد أطراف في المفضلة بعد. ابحث برقم الهاتف ثم أضفه.')
+}
 const icons={
   home:'M3 10 12 3l9 7v11h-6v-7H9v7H3Z',
   lookup:'M16 16l5 5M18 10a8 8 0 1 1-16 0a8 8 0 0 1 16 0',
@@ -103,7 +122,8 @@ const icons={
   check:'M22 12a10 10 0 1 1-20 0a10 10 0 1 1 20 0M7 12l3 3 7-7',
   account:'M2 20v-2q0-4 7-4t7 4v2M13 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0M17 4q6 3 0 6m1 4q4 1 4 5v1',
   backup:'M6 18a5 5 0 0 1-1-10 7 7 0 0 1 14 1 4.5 4.5 0 0 1 0 9M12 21V11m-4 4 4-4 4 4',
-  bell:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM9 20q3 4 6 0'
+  bell:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM9 20q3 4 6 0',
+  star:'M12 3l2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.4l6.1-.9Z'
 }
 function icon(el,name){
   const node=tag=>document.createElementNS('http://www.w3.org/2000/svg',tag)
@@ -139,7 +159,8 @@ function showRecent(){
 }
 on('new-doc',()=>{reset();go('lookup');$('target').focus()})
 on('choose-peer',()=>{$('compose').open=true;$('compose').scrollIntoView({block:'start'})})
-window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)})
+window.addEventListener('hashchange',()=>{render();if(route()==='favorites')loadFavorites().catch(()=>{});window.scrollTo(0,0)})
+on('open-store',()=>{if(peer?.phone)location.href='/store/?phone='+encodeURIComponent(peer.phone.slice(4))})
 
 function add(parent,tag,text){
   const e=document.createElement(tag);e.textContent=text;parent.append(e);return e
@@ -337,18 +358,8 @@ function render(){
         if(reason){await api('reverse',{id:d.id,digest:d.digest,reason});await refresh()}
       })
     }
-    if(d.status==='accepted'&&!b.reversal&&reversed?.status!=='accepted')button(a,'ترحيل إلى دفتري',async()=>{
-      const {code}=await api('issue',{id:d.id})
-      const box=add(a,'section','')
-      add(box,'small','رمز خاص صالح ٣ دقائق لا تشاركه. انسخه وافتح «ترحيل» في شاشة اختيار الحساب بأويو.')
-      const input=add(box,'input','');input.readOnly=true;input.dir='ltr';input.value=code
-      button(box,'نسخ الرمز',async()=>{
-        input.select()
-        await navigator.clipboard.writeText(code)
-        msg('تم النسخ. ارجع إلى أويو لإكمال الترحيل.')
-      })
-      setTimeout(()=>box.remove(),180000)
-    })
+    if(d.status==='accepted'&&!b.reversal&&reversed?.status!=='accepted')
+      add(a,'small','تمت المزامنة تلقائيًا إلى دفاتر الطرفين. لا يلزم رمز ترحيل يدوي.')
     button(a,'كشف مشترك',()=>statement(a,d))
     button(a,'سجل المراجعات',()=>history(a,d))
   }
@@ -399,7 +410,7 @@ async function enter(){
   stream.onmessage=()=>refresh().catch(()=>msg('تعذر تحديث الوارد'))
   stream.onerror=()=>msg('انقطع الاتصال، سيعاد الاتصال تلقائيًا')
   }
-  await flush();await refresh();await loadTeam()
+  await flush();await refresh();await loadTeam();await loadFavorites()
 }
 on('login',async()=>{
   await api('login',{phone:yemeni('phone'),name:val('name'),kind:val('kind')})
@@ -410,8 +421,16 @@ window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()}
 $('target').oninput=()=>{peer=null;showPeer()}
 on('lookup',async()=>{
   const phone=yemeni('target');peer=null;showPeer()
-  const result=await api('lookup',{phone})
-  if(phone===yemeni('target')){peer=result;showPeer()}
+  try{
+    const result=await api('lookup',{phone})
+    if(phone===yemeni('target')){peer=result;showPeer()}
+  }catch(e){msg(e.message||'تعذر البحث')}
+})
+on('favorite-toggle',async()=>{
+  if(!peer)return
+  if(peer.favourite){await api('favoriteRemove',{phone:peer.phone});peer.favourite=false}
+  else{await api('favoriteAdd',{phone:peer.phone,label:peer.name});peer.favourite=true}
+  showPeer();await loadFavorites()
 })
 function mode(){
   const invoice=['sale','buy'].includes(val('type'))
@@ -514,10 +533,30 @@ on('send',async()=>{
   if(method==='jaib'&&(!beneficiary||scanResult?.beneficiary&&beneficiary!==scanResult.beneficiary))throw Error('تحقق من رقم المستفيد في الإشعار')
   const owner=val('send-owner')
   if(owner&&(previous||!['sale','receive','buy'].includes(kind)))throw Error('راجع صلاحية الإرسال باسم النشاط')
-  if(!confirm($('send-owner').selectedOptions[0].textContent+' • إرسال '+labels[kind]+' إلى '+peer.name+' بقيمة '+money(amount)+'؟'))return
-  const data={owner,beneficiary,reading:method==='jaib'?scanResult:undefined,id:crypto.randomUUID(),peer:peer.id,kind,amount,method,reference,items,note:val('note'),previous}
-  data.proof=invoice?'':await picture()
-  await enqueue(data);reset();go('pending');await flush();if(navigator.onLine)await refresh()
+  // OYO-SYNC-01: explicit confirmation naming the beneficiary, number, operation,
+  // amount and note before anything is queued or delivered.
+  const summary=$('send-summary');summary.replaceChildren()
+  for(const [label,value] of [
+    ['المستفيد',peer.name],['رقمه',peer.phone],['نوع العملية',labels[kind]],
+    ['المبلغ',money(amount)],['البيان',val('note')||'—'],
+    ['العملة','الريال اليمني'],['الإرسال باسم',$('send-owner').selectedOptions[0].textContent]
+  ]){
+    const row=add(summary,'div','');add(row,'small',label);add(row,'strong',value)
+  }
+  pendingSend={owner,beneficiary,reading:method==='jaib'?scanResult:undefined,
+    id:crypto.randomUUID(),peer:peer.id,kind,amount,method,reference,items,note:val('note'),previous,invoice}
+  $('send-confirm').showModal()
+})
+let pendingSend=null
+on('send-back',()=>{pendingSend=null;$('send-confirm').close()})
+on('send-go',async()=>{
+  if(!pendingSend)return
+  const data=pendingSend;pendingSend=null;$('send-confirm').close()
+  try{
+    data.proof=data.invoice?'':await picture()
+    delete data.invoice
+    await enqueue(data);reset();go('pending');await flush();if(navigator.onLine)await refresh()
+  }catch(e){alert(e.message||'تعذر الإرسال')}
 })
 on('cancel',()=>$('review').close())
 on('approve',async()=>{
@@ -548,34 +587,14 @@ enter().catch(e=>{if(!user)$('auth').hidden=false;if(e.status!==401)msg('خدم�
 const roles={cashier:'كاشير',purchaser:'مشتريات',observer:'مراجع',remove:'إلغاء'}
 async function loadTeam(){
   const team=await api('team')
-  const access=$('access-panel')
-  access.replaceChildren()
-  function offer(owner,label){
-    button(access,label,async()=>{
-      const {code}=await api('access',{owner})
-      access.querySelector('input')?.remove()
-      const field=add(access,'input','');field.readOnly=true;field.value=code;field.dir='ltr';field.select()
-      setTimeout(()=>field.remove(),180000)
-    })
-  }
-  if(user.kind!=='personal')offer(user.id,'رمز المالك')
-  for(const o of team.owners)offer(o.id,'دخول موظف • '+o.name+' • '+roles[o.role])
   $('management').hidden=user.kind==='personal'
   const select=$('send-owner')
   select.replaceChildren(new Option('حسابي',''))
   $('staff-list').replaceChildren()
   for(const m of team.members)add($('staff-list'),'div',m.name+' '+m.phone+' • '+roles[m.role])
-  $('organizations').replaceChildren()
   for(const o of team.owners){
     const name=o.name+' '+o.phone+' • '+roles[o.role]
     if(o.role!=='observer')select.add(new Option(name,o.id))
-    const panel=add($('organizations'),'article',name)
-    button(panel,'ملخص الصادر المسموح',async()=>{
-      const records=await api('teamList',{owner:o.id})
-      panel.replaceChildren()
-      add(panel,'b',name)
-      for(const r of records)add(panel,'div',time(r.created)+' • '+labels[r.kind]+' • '+money(r.amount)+' • '+labels[r.status])
-    })
   }
 }
 on('refresh-team',loadTeam)
@@ -590,18 +609,6 @@ on('audit-team',async()=>{
   $('team-log').replaceChildren()
   for(const r of log)add($('team-log'),'small',time(r.at)+' • '+r.name+' • '+(roles[r.operation]||labels[r.operation])+' • '+r.target)
 })
-on('device-pair',async()=>{
-  const {key}=await api('pair',{scope:val('device-scope')})
-  const box=$('device-code');box.replaceChildren()
-  const field=add(box,'input','');field.readOnly=true;field.value=key;field.dir='ltr'
-  const copy=button(box,'نسخ الرمز',async()=>{field.select();await navigator.clipboard.writeText(key);msg('تم النسخ')})
-  setTimeout(()=>{field.remove();copy.remove()},60000)
-})
-on('revoke-devices',async()=>{
-  if(!confirm('إيقاف مزامنة جميع أجهزتك؟'))return
-  await api('unpair');$('device-code').replaceChildren();msg('تم فصل الأجهزة')
-})
-
 async function archive(previous){
   const scope=val('scope')
   const {encrypted,revision}=await api('archive',{scope,previous})

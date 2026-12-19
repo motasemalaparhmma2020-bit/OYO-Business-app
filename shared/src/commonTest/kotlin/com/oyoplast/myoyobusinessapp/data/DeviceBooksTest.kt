@@ -33,6 +33,17 @@ class DeviceBooksTest {
         assertEquals("personal", open().last())
     }
 
+    @Test fun settingsPersistPerDevice() {
+        val books = open()
+        assertNull(books.setting("home.services"))
+        assertTrue(books.saveSetting("home.services", "pos,reports"))
+        assertEquals("pos,reports", open().setting("home.services"))
+        assertTrue(open().saveSetting("home.services", "inventory"))
+        assertEquals("inventory", open().setting("home.services"))
+        assertFails { books.setting("bad=key") }
+        assertFails { books.saveSetting("home.services", "line\nbreak") }
+    }
+
     @Test fun rejectDuplicateAndInvalidKeys() {
         val books = open()
         books.addShop("المتجر")

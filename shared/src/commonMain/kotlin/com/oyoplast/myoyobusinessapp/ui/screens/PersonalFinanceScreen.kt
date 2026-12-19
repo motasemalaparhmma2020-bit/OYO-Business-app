@@ -513,7 +513,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
 @Composable
 fun MetricCard(label:String,value:String,color:Color,modifier:Modifier=Modifier){
     Card(shape=RoundedCornerShape(12.dp),colors=CardDefaults.cardColors(containerColor=Color.White),modifier=modifier){
-        Column(Modifier.padding(16.dp)){Text(label,fontSize=13.sp,color=Color(0xFF6B7280));Spacer(Modifier.height(6.dp));Text(value,fontSize=18.sp,fontWeight=FontWeight.Bold,color=color)}
+        Column(Modifier.padding(16.dp)){Text(label,fontSize=13.sp,color=Muted);Spacer(Modifier.height(6.dp));Text(value,fontSize=18.sp,fontWeight=FontWeight.Bold,color=color)}
     }
 }
 

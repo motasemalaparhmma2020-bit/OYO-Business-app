@@ -9,6 +9,22 @@ class DeviceBooks(private val open: (String) -> BusinessStore) {
 
     private val index by lazy { open("shops") }
     private val recent by lazy { open("recent") }
+    private val settings by lazy { open("settings") }
+
+    /** Small per-device preferences (UI choices only, never financial data). */
+    fun setting(key: String): String? {
+        require(key.isNotBlank() && key.none { it == '=' || it == '\n' })
+        return settings.load()?.lineSequence()?.firstOrNull { it.startsWith("$key=") }?.substringAfter('=')
+    }
+
+    fun saveSetting(key: String, value: String): Boolean {
+        require(key.isNotBlank() && key.none { it == '=' || it == '\n' })
+        require(value.none { it == '\n' })
+        val old = settings.load()
+        val rows = old?.split('\n').orEmpty().filter { it.isNotEmpty() && !it.startsWith("$key=") }
+        val next = (rows + "$key=$value").joinToString("\n")
+        return settings.compareAndSet(old, next)
+    }
 
     fun names(): List<String> = index.load()?.split('\n').orEmpty()
     fun last(): String? = recent.load()

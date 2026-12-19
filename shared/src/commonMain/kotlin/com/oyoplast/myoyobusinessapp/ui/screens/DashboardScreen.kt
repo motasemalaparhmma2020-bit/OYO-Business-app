@@ -159,27 +159,20 @@ private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, open: () -> Unit
 // Services grid (every tile opens a real section)
 // ---------------------------------------------------------------------------
 @Composable
-private fun HomeServices(open: (Int) -> Unit) {
+private fun HomeServices(open: (Int) -> Unit, ids: List<String>, onCustomize: (() -> Unit)?) {
     SectionTitle("خدماتي", action = {
-        Row(Modifier.clip(OyoRadius.pillShape).oyoTap({ open(15) })
+        Row(Modifier.clip(OyoRadius.pillShape).oyoTap({ if (onCustomize != null) onCustomize() else open(15) })
             .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("الكل", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue)
+            Text(if (onCustomize != null) "تخصيص" else "الكل", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue)
             Glyph("chevronLeft", Blue, Modifier.size(14.dp))
         }
     })
-    val services = listOf(
-        Triple("المشتريات", "cart", 3),
-        Triple("العملاء", "person", 4),
-        Triple("التقارير", "chart", 5),
-        Triple("نقطة البيع", "calculator", 1),
-        Triple("التحصيل", "hand", 13),
-        Triple("المبيعات", "trend", 11)
-    )
+    val services = ids.mapNotNull { id -> OyoHomeServiceCatalog.firstOrNull { it.id == id } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         services.chunked(3).forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { (label, icon, target) ->
-                    ServiceTile(icon, label, { open(target) }, modifier = Modifier.weight(1f))
+                row.forEach { service ->
+                    ServiceTile(service.icon, service.label, { open(service.tab) }, modifier = Modifier.weight(1f))
                 }
                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
@@ -214,7 +207,8 @@ private fun RecentEntries(entries: List<JournalEntry>, openAll: () -> Unit, open
 // Screen
 // ---------------------------------------------------------------------------
 @Composable
-internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit) {
+internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
+    homeServiceIds:List<String> = DefaultHomeServiceIds, onCustomizeServices:(()->Unit)? = null) {
     val invoices=repository.invoices
     fun net(original:Invoice.InvoiceType,reversal:Invoice.InvoiceType,from:Long?=null,to:Long?=null)=runCatching {
         invoices.filter { it.status==Invoice.InvoiceStatus.COMPLETED &&
@@ -255,7 +249,7 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit) {
         HeroCard(salesToday,cash,receivables,change,series,
             onSales={open(11)},onCash={open(7)},onReceivables={open(4)})
         WeeklyCard(currentWeek,previousWeek){open(5)}
-        HomeServices(open)
+        HomeServices(open, homeServiceIds, onCustomizeServices)
         RecentEntries(history.take(3),{open(9)}){details=it}
         Spacer(Modifier.height(10.dp))
     }

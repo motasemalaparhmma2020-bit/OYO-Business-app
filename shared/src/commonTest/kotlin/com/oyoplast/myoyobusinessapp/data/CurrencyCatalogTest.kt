@@ -84,7 +84,7 @@ class CurrencyCatalogTest {
         assertEquals(0L,modernRestored.totals.income)
     }
 
-    @Test fun asyncCurrencySave() = kotlinx.coroutines.runBlocking {
+    @Test fun asyncCurrencySave() = kotlinx.coroutines.test.runTest {
         var raw:String?=null
         var writable=true
         val store=object:PersonalAsyncStore {

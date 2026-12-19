@@ -3,7 +3,6 @@ package com.oyoplast.myoyobusinessapp.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
-import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -60,86 +59,27 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         check(!personalStorageFailed) { "Personal storage unavailable" }
         if (personalSession != null) PersonalRepository.openAsync(personalSession) else PersonalRepository(personalStorage)
     } }
-    val call=postingReader()
     val launch=connectLauncher()
     var binding by remember { mutableStateOf("") }
-    var ticket by remember { mutableStateOf("") }
-    var input by remember { mutableStateOf("") }
-    var warning by remember { mutableStateOf("") }
-    var enroll by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    val scope=rememberCoroutineScope()
+    // OYO-SYNC-01: phone is a search identity, not proof of account ownership.
+    // Saved device links are read for automatic sync only; there is no manual
+    // activation code or password gate any more. Previously bound devices open
+    // straight into their local book, and unbound devices use the normal chooser.
+    val call=postingReader()
     LaunchedEffect(Unit) {
-        binding=runCatching { call("device|read|owner") }.getOrDefault("error")
+        binding=runCatching { call("device|read|owner") }.getOrDefault("none")
+        // OYO-SYNC-01: a saved phone link never grants OWNER. Trial devices stay
+        // read-only; ownership is not proven by a phone number or a saved link.
         if(binding!="none") primary?.applyVerifiedRole(DemoRole.OBSERVER)
     }
     fun lock() {
-        ticket=""
+        binding="none"
         primary?.applyVerifiedRole(DemoRole.OBSERVER)
         appMode=AppMode.NONE
     }
-    LaunchedEffect(ticket) {
-        while(ticket.isNotEmpty()){
-            kotlinx.coroutines.delay(15000)
-            val active=ticket
-            val reply=try { call(active.substringAfterLast('|')+"|access|status") }
-                catch(e:kotlinx.coroutines.CancellationException){throw e}
-                catch(_:Exception){null}
-            if(ticket==active && reply!=active){lock();warning="انتهت الصلاحية أو تعذر التحقق منها";break}
-        }
-    }
-    if(binding.isEmpty()){Text("فحص إعدادات الجهاز…");return}
+    if(binding.isEmpty()){Text("فحص إعدادات الجهاز");return}
     if(binding!="none" && primary==null) {
         OyoTheme { Button({retryShop++}) { Text("تعذّر فتح دفتر الجهاز المرتبط. إعادة المحاولة") } }
-        return
-    }
-    if((binding!="none" && ticket.isEmpty()) || enroll){
-        OyoTheme {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
-                    Text(if(enroll)"ربط هذا الجهاز بالمالك" else "الدخول إلى جهاز النشاط")
-                    Text(if(enroll)"احفظ نسخة احتياطية أولًا. سيرتبط الدفتر الحالي بهذا المالك. ستحتاج إلى اتصال ورمز من حسابه أو حساب موظف مفوض عند فتح الجهاز. لا تستخدم حسابًا مشتركًا."
-                        else "استخرج رمزًا على هاتفك الخاص من فريق النشاط في Connect بعد تسجيل جديد. لا تترك حساب المالك مفتوحًا على جهاز الموظفين.")
-                    if(launch!=null && enroll) TextButton(onClick=launch){ Text("OYO Connect") }
-                    OutlinedTextField(input,{input=it.trim().take(64)},singleLine=true,
-                        visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                        label={Text("رمز دخول جهاز المحل")})
-                    Text(if(binding=="error")"تعذر فتح إعدادات الجهاز" else warning)
-                    Button(enabled=!busy && binding!="error" && Regex("[a-f0-9]{64}").matches(input),onClick={
-                        busy=true
-                        scope.launch {
-                            try{
-                                val response=call("$input|access|claim")
-                                val fields=response.split('|')
-                                require(fields.size==3 && Regex("[a-f0-9-]{36}").matches(fields[1]))
-                                val role=when(fields[0]){
-                                    "owner"-> DemoRole.OWNER
-                                    "cashier"-> DemoRole.CASHIER
-                                    "purchaser"-> DemoRole.PURCHASER
-                                    "observer"-> DemoRole.OBSERVER
-                                    else -> error("role")
-                                }
-                                if(enroll){
-                                    require(role==DemoRole.OWNER)
-                                    require(call("device|save|owner|"+fields[1])=="ok")
-                                    binding=fields[1]
-                                }
-                                require(fields[1]==binding)
-                                requireNotNull(primary).applyVerifiedRole(role)
-                                active="business"
-                                ticket=response
-                                enroll=false
-                                warning=""
-                                appMode=AppMode.BUSINESS
-                            }catch(e:kotlinx.coroutines.CancellationException){throw e}
-                            catch(_:Exception){warning="تعذر التحقق. راجع المالك والرمز والاتصال."}
-                            finally{input="";busy=false}
-                        }
-                    }) { Text(if(enroll)"تأكيد ربط الجهاز" else "دخول") }
-                    if(enroll) TextButton(enabled=!busy,onClick={enroll=false;input=""}){Text("إلغاء")}
-                }
-            }
-        }
         return
     }
     val personalLink = remember { BookLink() }
@@ -176,6 +116,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var cartOpen by remember { mutableStateOf(false) }
     var pendingTab by remember { mutableStateOf<Int?>(null) }
     var quickAdd by remember { mutableStateOf(false) }
+    var customizeServices by remember { mutableStateOf(false) }
+    var homeServiceIds by remember { mutableStateOf(DefaultHomeServiceIds) }
+    LaunchedEffect(active, books) {
+        homeServiceIds = parseHomeServiceIds(runCatching { books?.setting("home.services.$active") }.getOrNull())
+    }
     OyoTheme {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(
@@ -268,7 +213,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     if(showBackup && repository.canPerform(BusinessAction.BACKUP)){
                                         EncryptedBusinessBackup(repository){showBackup=false}
                                     }else when(tab){
-                                        0 -> DashboardScreen(repository,::open)
+                                        0 -> DashboardScreen(repository,::open,homeServiceIds,
+                                            if (books == null) null else ({ customizeServices = true }))
                                         1 -> PosScreen(repository) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
                                         3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
@@ -371,14 +317,50 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 }
                             }
                         }
+                        if (customizeServices) OyoSheet(onDismiss = { customizeServices = false }, title = "تخصيص خدمات الرئيسية") {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("اختر من $MinHomeServices إلى $MaxHomeServices خدمات تظهر في الرئيسية.",
+                                    fontSize = 12.sp, color = Muted)
+                                OyoHomeServiceCatalog.forEach { service ->
+                                    val checked = service.id in homeServiceIds
+                                    fun toggle() {
+                                        homeServiceIds = when {
+                                            checked && homeServiceIds.size > MinHomeServices -> homeServiceIds - service.id
+                                            !checked && homeServiceIds.size < MaxHomeServices -> homeServiceIds + service.id
+                                            else -> homeServiceIds
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth().clip(OyoRadius.buttonShape)
+                                        .clickable(role = Role.Checkbox) { toggle() }
+                                        .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Checkbox(checked, onCheckedChange = { toggle() })
+                                        Tile(service.icon, dim = 32)
+                                        Text(service.label, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth().padding(top = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    BigButton({
+                                        runCatching { books?.saveSetting("home.services.$active", homeServiceIds.joinToString(",")) }
+                                        customizeServices = false
+                                    }, Modifier.weight(1f)) { Text("حفظ") }
+                                    BigButton({
+                                        homeServiceIds = DefaultHomeServiceIds
+                                        runCatching { books?.saveSetting("home.services.$active", "") }
+                                    }, Modifier.weight(1f), variant = OyoButtonVariant.Outline) { Text("استعادة") }
+                                }
+                            }
+                        }
                         if (showRole) {
                             AlertDialog(onDismissRequest = { showRole = false },
                                 title = { Text("صلاحيات الجهاز") },
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if(binding=="none"){
-                                            Text("دفتر محلي غير مقفل. اربطه قبل تسليم الجهاز لموظف.")
-                                            TextButton(onClick={enroll=true;showRole=false}){ Text("ربط جهاز المحل بالمالك") }
+                                            Text("دفتر محلي. البحث والتبادل عبر رقم الهاتف في OYO Connect، دون رمز ربط أو كلمة مزامنة.")
                                         }else {
                                             Text(repository.demoRole.title)
                                             TextButton(onClick={showRole=false;lock()}) { Text("قفل الجهاز") }

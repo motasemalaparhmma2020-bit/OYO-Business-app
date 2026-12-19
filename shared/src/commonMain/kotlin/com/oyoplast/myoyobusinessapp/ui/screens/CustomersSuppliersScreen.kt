@@ -39,7 +39,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF5F7FA))
+            .background(Bg)
             .padding(16.dp)
     ) {
         var filter by remember(initialFilter) { mutableStateOf(initialFilter) }
@@ -69,7 +69,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
         ) {
             if (visible.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد حسابات مطابقة.", color = Color(0xFF6B7280))
+                    Text("لا توجد حسابات مطابقة.", color = Muted)
                 }
             } else {
                 LazyColumn(
@@ -88,13 +88,13 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter:Int=0
                             Column(Modifier.weight(1f)) {
                                 Text(contact.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 val typeStr = if (contact.type == Contact.ContactType.CUSTOMER) "عميل" else "مورد"
-                                Text("النوع: $typeStr | الهاتف: ${contact.phone}", fontSize = 12.sp, color = Color(0xFF6B7280))
+                                Text("النوع: $typeStr | الهاتف: ${contact.phone}", fontSize = 12.sp, color = Muted)
                             }
                             Column(Modifier.weight(1f),horizontalAlignment = Alignment.End) {
                                 Text(
                                     "القيمة الدفترية: ${contact.balance.rials()}",
                                     fontWeight = FontWeight.Bold,
-                                    color = if (contact.balance >= 0) OyoPrimary else Color(0xFFFF4D4F),
+                                    color = if (contact.balance >= 0) OyoPrimary else Red,
                                     fontSize = 14.sp
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))

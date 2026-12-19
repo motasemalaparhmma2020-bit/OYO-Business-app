@@ -19,7 +19,7 @@ import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import kotlin.time.Instant
 
-private val CashGreen = Color(0xFF16803D)
+private val CashGreen = Green
 private val CashRed = Color(0xFFCF2929)
 
 private fun CashKind.title(): String = when (this) {
@@ -50,7 +50,7 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
         action = kind
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFF5F7FA))) {
+    Column(Modifier.fillMaxSize().background(Bg)) {
         Surface(color = Bg, contentColor = Ink) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {

@@ -23,6 +23,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
 
 
     CREATE TABLE IF NOT EXISTS parts(k TEXT,n INTEGER,v TEXT,PRIMARY KEY(k,n));
+    -- OYO-SYNC-01: favourite counterparties. Phone is the identity key; no financial data is stored here.
+    CREATE TABLE IF NOT EXISTS favourites(uid TEXT REFERENCES users,phone TEXT,label TEXT,name TEXT,kind TEXT,created INTEGER,PRIMARY KEY(uid,phone));
     CREATE TABLE IF NOT EXISTS otp(k TEXT PRIMARY KEY,digest TEXT,untilms INTEGER,tries INTEGER);
     CREATE TABLE IF NOT EXISTS throttle(k TEXT PRIMARY KEY,n INTEGER,untilms INTEGER);
     CREATE TABLE IF NOT EXISTS grants(k TEXT PRIMARY KEY,doc TEXT,uid TEXT,session TEXT,untilms INTEGER);
@@ -537,9 +539,31 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         notify(u.id,b.owner,b.peer);return ok(v)
       }
       if(b.op==='lookup'){
-        limit('find'+u.id,20,60000);check(phone(b.phone))
+        // OYO-SYNC-01: phone is the single search identity for personal and business
+        // accounts. Only identity fields are returned; balances, vouchers and catalog
+        // pricing never leave this endpoint.
+        limit('find'+u.id,20,60000);check(phone(b.phone),'أدخل رقمًا يمنيًا من ٩ أرقام مع +967')
         const peer=q('SELECT id,name,kind FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
-        check(peer,'لا يوجد حساب مطابق',404);return ok(peer)
+        check(peer,'لا يوجد حساب مطابق',404)
+        const store=q('SELECT revision FROM store_catalogs WHERE owner=?').get(peer.id)
+        const favourite=!!q('SELECT 1 FROM favourites WHERE uid=? AND phone=?').get(u.id,b.phone)
+        // The store label is the owner's public name. No prices, stock, balances or documents are returned.
+        return ok({...peer,phone:b.phone,hasStore:!!store,storeName:store?peer.name:'',favourite})
+      }
+      if(b.op==='favoriteList'){
+        return ok(q('SELECT phone,label,name,kind,created FROM favourites WHERE uid=? ORDER BY created DESC').all(u.id))
+      }
+      if(b.op==='favoriteAdd'){
+        check(phone(b.phone)&&clean(b.label||b.name||'',70),'أدخل الرقم والاسم')
+        const peer=q('SELECT name,kind FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
+        check(peer,'لا يوجد حساب مطابق',404)
+        q('INSERT OR REPLACE INTO favourites VALUES(?,?,?,?,?,?)').run(u.id,b.phone,(b.label||peer.name).trim(),peer.name,peer.kind,Date.now())
+        return ok({phone:b.phone})
+      }
+      if(b.op==='favoriteRemove'){
+        check(phone(b.phone))
+        q('DELETE FROM favourites WHERE uid=? AND phone=?').run(u.id,b.phone)
+        return ok({})
       }
       if(b.op==='issue')return ok(issue(u,b.id,token))
       if(b.op==='scan'){limit('ocr'+u.id,6,60000);const v=await scan(b.proof);if(b.crop)v.amount=(await scan(b.crop,true)).amount||v.amount;return ok(v)}

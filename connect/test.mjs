@@ -32,7 +32,27 @@ try{
     await call('login',creds)
   }
   await client()('login',{phone:'+966700000001',name:'خارج اليمن',kind:'personal'},400)
-  const {id:peer}=await a('lookup',{phone:'+967700000001'})
+  const found=await a('lookup',{phone:'+967700000001'})
+  const {id:peer}=found
+  assert.equal(found.phone,'+967700000001')
+  assert.equal(found.name,'اختبار 1')
+  assert.equal(found.kind,'personal')
+  assert.equal(found.hasStore,false)
+  assert.equal(found.favourite,false)
+  assert.ok(!('balance' in found)&&!('amount' in found)&&!('products' in found))
+  await a('lookup',{phone:'+967123'},400)
+  await a('lookup',{phone:'+967700000009'},404)
+  // OYO-SYNC-01: favourites keep identity only, never financial data.
+  assert.deepEqual(await a('favoriteList'),[])
+  await a('favoriteAdd',{phone:found.phone,label:'تاجر متكرر'})
+  const favourites=await a('favoriteList')
+  assert.equal(favourites.length,1)
+  assert.equal(favourites[0].phone,found.phone)
+  assert.equal(favourites[0].label,'تاجر متكرر')
+  assert.ok(!('amount' in favourites[0])&&!('balance' in favourites[0]))
+  assert.equal((await a('lookup',{phone:found.phone})).favourite,true)
+  await a('favoriteRemove',{phone:found.phone})
+  assert.deepEqual(await a('favoriteList'),[])
   const author=(await a('me')).id
   const doc={id:randomUUID(),peer,kind:'pay',method:'jaib',beneficiary:'+967700000001',reference:'123456789',amount:25000}
   await a('send',{...doc,beneficiary:'+967700000002'},400)

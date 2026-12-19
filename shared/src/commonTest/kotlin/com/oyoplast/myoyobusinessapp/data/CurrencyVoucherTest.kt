@@ -112,7 +112,7 @@ class CurrencyVoucherTest {
         assertTrue(r.postCurrencyVoucher("2","s",false,"SAR",10_00,140L*FX_RATE_SCALE,""))
         assertFalse(r.postCurrencyVoucher("2","s",false,"SAR",10_00,140L*FX_RATE_SCALE,"مكرر"))
     }
-    @Test fun asyncOfflineCommitAndFailure()=kotlinx.coroutines.runBlocking {
+    @Test fun asyncOfflineCommitAndFailure()=kotlinx.coroutines.test.runTest {
         var raw:String?=null;var writable=true
         val store=object:PersonalAsyncStore {
             override suspend fun compareAndSet(expected:String?,next:String):Boolean {

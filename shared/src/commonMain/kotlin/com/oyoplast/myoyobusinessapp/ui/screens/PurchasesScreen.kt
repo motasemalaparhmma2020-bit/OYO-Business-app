@@ -38,7 +38,7 @@ fun PurchasesScreen(repository: BusinessRepository, contacts:(()->Unit)?=null, i
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF5F7FA))
+            .background(Bg)
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
@@ -57,7 +57,7 @@ fun PurchasesScreen(repository: BusinessRepository, contacts:(()->Unit)?=null, i
                 if (suppliers.isEmpty()) {
                     Text("الرجاء إضافة مورد أولاً من قسم العملاء والموردين.", fontSize = 13.sp, color = Red)
                 } else {
-                    Text("اختر المورد:", fontSize = 13.sp, color = Color(0xFF6B7280))
+                    Text("اختر المورد:", fontSize = 13.sp, color = Muted)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         suppliers.forEach { sup ->
                             val isSelected = sup.id == selectedSupplierId
@@ -73,7 +73,7 @@ fun PurchasesScreen(repository: BusinessRepository, contacts:(()->Unit)?=null, i
 
                 if (repository.products.isEmpty()) Text("أضف صنفًا إلى المخزون أولًا",color=Muted)
                 if (repository.products.isNotEmpty()) {
-                    Text("اختر الصنف:", fontSize = 13.sp, color = Color(0xFF6B7280))
+                    Text("اختر الصنف:", fontSize = 13.sp, color = Muted)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         repository.products.forEach { prod ->
                             val isSelected = prod.id == selectedProductId

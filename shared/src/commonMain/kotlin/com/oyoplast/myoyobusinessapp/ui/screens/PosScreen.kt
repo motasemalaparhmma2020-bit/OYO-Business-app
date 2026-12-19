@@ -65,7 +65,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF5F7FA))
+            .background(Bg)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -79,7 +79,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                 text = "نقطة البيع (POS)",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(0xFF1F2937)
+                color = Ink
             )
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -94,7 +94,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
 
             if (repository.products.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد منتجات. أضف منتجات من قسم المخزون.", color = Color(0xFF6B7280))
+                    Text("لا توجد منتجات. أضف منتجات من قسم المخزون.", color = Muted)
                 }
             } else {
                 LazyVerticalGrid(
@@ -154,7 +154,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                     text = "سلة المبيعات",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFF1F2937)
+                    color = Ink
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -175,7 +175,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.productName, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                                Text("${item.quantity} × ${item.unitPrice.toFormattedMoney()}", fontSize = 12.sp, color = Color(0xFF6B7280))
+                                Text("${item.quantity} × ${item.unitPrice.toFormattedMoney()}", fontSize = 12.sp, color = Muted)
                             }
                             Text(item.total.toFormattedMoney(), fontWeight = FontWeight.Bold, color = OyoPrimary, fontSize = 14.sp)
                         }
@@ -226,7 +226,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                             }
                         }
                     } else {
-                        Text("لا يوجد عملاء. أضف عميلاً من قسم العملاء والموردين.", fontSize = 11.sp, color = Color(0xFFFF4D4F))
+                        Text("لا يوجد عملاء. أضف عميلاً من قسم العملاء والموردين.", fontSize = 11.sp, color = Red)
                     }
                 }
 
@@ -279,7 +279,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         msg,
-                        color = if (msg.contains("نجاح")) Color(0xFF52C41A) else Color(0xFFFF4D4F),
+                        color = if (msg.contains("نجاح")) Green else Red,
                         fontSize = 13.sp
                     )
                 }
@@ -303,7 +303,7 @@ fun ProductPosCard(product: Product, onClick: () -> Unit) {
             Text(product.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
             Spacer(modifier = Modifier.height(4.dp))
             Text("السعر: ${product.sellPrice.toFormattedMoney()}", fontSize = 13.sp, color = OyoPrimary)
-            Text("المتاح: ${product.stockQuantity} ${product.unit}", fontSize = 12.sp, color = Color(0xFF6B7280))
+            Text("المتاح: ${product.stockQuantity} ${product.unit}", fontSize = 12.sp, color = Muted)
         }
     }
 }
