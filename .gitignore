@@ -17,3 +17,13 @@ captures
 !*.xcworkspace/contents.xcworkspacedata
 **/xcshareddata/WorkspaceSettings.xcsettings
 node_modules/
+
+# Firebase credentials & sensitive files
+FirebaseConfig.kt
+google-services.json
+*-firebase-adminsdk-*.json
+.env
+.env.local
+
+# Firebase emulator data
+.firebase/

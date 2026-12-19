@@ -1,0 +1,45 @@
+{
+  "projects": {
+    "default": "oyo-business-app"
+  },
+  "database": {
+    "rules": "database.rules.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "functions": {
+    "source": "functions",
+    "runtime": "nodejs18"
+  },
+  "emulators": {
+    "auth": {
+      "host": "localhost",
+      "port": 9099
+    },
+    "database": {
+      "host": "localhost",
+      "port": 9000
+    },
+    "storage": {
+      "host": "localhost",
+      "port": 9199
+    },
+    "pubsub": {
+      "host": "localhost",
+      "port": 8085
+    },
+    "ui": {
+      "enabled": true,
+      "host": "localhost",
+      "port": 4000
+    },
+    "functions": {
+      "host": "localhost",
+      "port": 5001
+    }
+  },
+  "remoteconfig": {
+    "template": "remoteconfig.template.json"
+  }
+}

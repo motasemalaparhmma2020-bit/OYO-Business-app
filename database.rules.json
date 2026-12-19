@@ -1,0 +1,32 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "$uid === auth.uid",
+        ".write": "$uid === auth.uid",
+        ".validate": "newData.hasChildren(['profile', 'phone', 'kind', 'createdAt'])"
+      }
+    },
+    "transactions": {
+      "$transactionId": {
+        ".read": "root.child('transactions').child($transactionId).child('sender').val() === auth.uid || root.child('transactions').child($transactionId).child('receiver').val() === auth.uid",
+        ".write": "!data.exists() && newData.child('sender').val() === auth.uid",
+        ".validate": "newData.hasChildren(['sender', 'receiver', 'amount', 'status', 'items'])"
+      }
+    },
+    "ledgers": {
+      "$uid": {
+        ".read": "$uid === auth.uid",
+        ".write": "false",
+        ".validate": "newData.hasChildren(['accounts', 'balance', 'pending'])"
+      }
+    },
+    "sync-queue": {
+      "$uid": {
+        ".read": "$uid === auth.uid",
+        ".write": "$uid === auth.uid",
+        ".validate": "newData.isString()"
+      }
+    }
+  }
+}
