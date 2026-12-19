@@ -116,7 +116,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var cartOpen by remember { mutableStateOf(false) }
     var pendingTab by remember { mutableStateOf<Int?>(null) }
     var quickAdd by remember { mutableStateOf(false) }
-    var customizeServices by remember { mutableStateOf(false) }
+    var serviceSaveFailed by remember { mutableStateOf(false) }
     var homeServiceIds by remember { mutableStateOf(DefaultHomeServiceIds) }
     LaunchedEffect(active, books) {
         homeServiceIds = parseHomeServiceIds(runCatching { books?.setting("home.services.$active") }.getOrNull())
@@ -161,13 +161,13 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             DemoRole.CASHIER -> listOf(1)
                             DemoRole.PURCHASER -> listOf(3)
                             DemoRole.OBSERVER -> listOf(5)
-                            else -> (0..16).toList()
+                            else -> (0..17).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات")
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),OyoTab(2,"المخزون","boxes"),
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"المزيد","more"))
-                        val empty=repository.products.filter { it.stockQuantity==0.0 }
+                        val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         fun open(next:Int){
                             if(next !in allowed)return
                             if(next!=1 && cartOpen) { pendingTab=next; return }
@@ -180,7 +180,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 if (tab != 1) OyoHeader(
                                     title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; else -> titles[tab] },
                                     subtitle = shopName,
-                                    alerts = !staff && empty.isNotEmpty(),
+                                    alerts = !staff && stockAlerts.isNotEmpty(),
                                     tag = "business-header-action",
                                     actionIcon = if (staff) "gear" else "bell",
                                     actionName = if (staff) "صلاحيات الجهاز" else "التنبيهات",
@@ -214,13 +214,14 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         EncryptedBusinessBackup(repository){showBackup=false}
                                     }else when(tab){
                                         0 -> DashboardScreen(repository,::open,homeServiceIds,
-                                            if (books == null) null else ({ customizeServices = true }))
+                                            if (books == null) null else ({ open(17) }))
                                         1 -> PosScreen(repository) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
                                         3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
                                         4 -> CustomersSuppliersScreen(repository)
                                         13,14 -> CustomersSuppliersScreen(repository,if(tab==13)1 else 2)
                                         15 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)){
+                                            OyoServicesDirectory(::open)
                                             if(additional==null) OyoTools(repository,null,businessLink,false) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
                                             Panel(Modifier.fillMaxWidth()){
                                                 MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
@@ -260,6 +261,27 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 { id,code,kind,amount,note -> repository.postCurrencyCash(id,code,kind,amount,note) },
                                                 initialTab=2,onBase={open(7)})
                                         }
+                                        17 -> OyoHomeServicesCustomizer(
+                                            selected = homeServiceIds,
+                                            saveFailed = serviceSaveFailed,
+                                            onSelectionChanged = {
+                                                homeServiceIds = it
+                                                serviceSaveFailed = false
+                                            },
+                                            onSave = {
+                                                val saved = books?.let {
+                                                    runCatching {
+                                                        it.saveSetting("home.services.$active", homeServiceIds.joinToString(","))
+                                                    }.isSuccess
+                                                } ?: false
+                                                serviceSaveFailed = !saved
+                                                if (saved) open(0)
+                                            },
+                                            onReset = {
+                                                homeServiceIds = DefaultHomeServiceIds
+                                                serviceSaveFailed = false
+                                            },
+                                        )
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> InvoiceControlsScreen(repository,when(tab){
                                             11 -> InvoiceGroup.SALES
@@ -267,12 +289,43 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             else -> InvoiceGroup.ALL
                                         }){open(0)}
                                         9 -> JournalList(repository)
-                                        10 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)){
-                                            Panel(Modifier.fillMaxWidth()){
-                                                Heading("تنبيهات المخزون")
-                                                if(empty.isEmpty())Text("لا توجد أصناف نافدة.",color=Muted)
-                                                empty.forEach { p -> MenuRow(p.name,"box",{open(2)},"نفد المخزون") }
-                                                if(launch!=null)MenuRow("إشعارات OYO Connect","bell",launch)
+                                        10 -> Column(
+                                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            SectionTitle("تنبيهات المخزون")
+                                            if (stockAlerts.isEmpty()) {
+                                                EmptyState("لا توجد تنبيهات مخزون حالية", "ستظهر الأصناف عند بلوغ حد التنبيه", "check")
+                                            } else {
+                                                stockAlerts.forEach { product ->
+                                                    Panel(Modifier.fillMaxWidth(), onClick = { open(2) }) {
+                                                        Row(
+                                                            Modifier.fillMaxWidth(),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        ) {
+                                                            Tile("warning", color = Red, dim = 40)
+                                                            Column(Modifier.weight(1f)) {
+                                                                Text(
+                                                                    if (product.stockQuantity <= 0.0) "نفد المخزون" else "مخزون منخفض",
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    color = Red,
+                                                                )
+                                                                Text(product.name, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            }
+                                                            Text(
+                                                                product.stockQuantity.toString(),
+                                                                color = Red,
+                                                                fontWeight = FontWeight.Bold,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if (launch != null) {
+                                                Panel(Modifier.fillMaxWidth()) {
+                                                    MenuRow("إشعارات OYO Connect", "bell", launch)
+                                                }
                                             }
                                         }
                                     }
@@ -282,6 +335,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 }else OyoNavigation(nav,when{
                                     showBackup -> 6
                                     tab==15 || tab==16 -> 6
+                                    tab==17 -> 0
                                     tab in listOf(3,4,13,14) -> 0
                                     tab in listOf(7,8,9,10,11,12) -> 0
                                     else -> tab
@@ -314,43 +368,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         }
                                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
-                                }
-                            }
-                        }
-                        if (customizeServices) OyoSheet(onDismiss = { customizeServices = false }, title = "تخصيص خدمات الرئيسية") {
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("اختر من $MinHomeServices إلى $MaxHomeServices خدمات تظهر في الرئيسية.",
-                                    fontSize = 12.sp, color = Muted)
-                                OyoHomeServiceCatalog.forEach { service ->
-                                    val checked = service.id in homeServiceIds
-                                    fun toggle() {
-                                        homeServiceIds = when {
-                                            checked && homeServiceIds.size > MinHomeServices -> homeServiceIds - service.id
-                                            !checked && homeServiceIds.size < MaxHomeServices -> homeServiceIds + service.id
-                                            else -> homeServiceIds
-                                        }
-                                    }
-                                    Row(Modifier.fillMaxWidth().clip(OyoRadius.buttonShape)
-                                        .clickable(role = Role.Checkbox) { toggle() }
-                                        .padding(vertical = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Checkbox(checked, onCheckedChange = { toggle() })
-                                        Tile(service.icon, dim = 32)
-                                        Text(service.label, Modifier.weight(1f), fontSize = 14.sp, maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                                Row(Modifier.fillMaxWidth().padding(top = 6.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    BigButton({
-                                        runCatching { books?.saveSetting("home.services.$active", homeServiceIds.joinToString(",")) }
-                                        customizeServices = false
-                                    }, Modifier.weight(1f)) { Text("حفظ") }
-                                    BigButton({
-                                        homeServiceIds = DefaultHomeServiceIds
-                                        runCatching { books?.saveSetting("home.services.$active", "") }
-                                    }, Modifier.weight(1f), variant = OyoButtonVariant.Outline) { Text("استعادة") }
                                 }
                             }
                         }

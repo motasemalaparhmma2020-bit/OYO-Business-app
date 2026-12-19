@@ -3,6 +3,7 @@ package com.oyoplast.myoyobusinessapp.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -260,8 +261,7 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
 }
 
 @Composable private fun EntryRow(entry:JournalEntry,open:()->Unit){
-    val funds=BusinessRepository.FundsAccount.entries.map { it.accountId }
-    val cash=entry.lines.filter { it.accountId in funds }.fold(0L){s,line -> checkedAdd(s,line.debit-line.credit)}
+    val cash=entry.cashMovement()
     val amount=if(cash!=0L)cash else entry.lines.fold(0L){s,line->checkedAdd(s,line.debit)}
     Row(Modifier.fillMaxWidth().testTag("journal-"+entry.id).oyoTap(open)
         .heightIn(min=60.dp).padding(vertical = 4.dp),verticalAlignment=Alignment.CenterVertically,
@@ -297,11 +297,61 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
     },confirmButton={TextButton(close){Text("إغلاق")}})
 }
 
+internal enum class JournalCategory(val label: String) {
+    ALL("الكل"), SALES("مبيعات"), PURCHASES("مشتريات"), RECEIPTS("قبض"), PAYMENTS("صرف"), OTHER("أخرى")
+}
+
+internal enum class JournalPeriod(val label: String) {
+    ALL("كل الفترات"), TODAY("اليوم"), WEEK("آخر 7 أيام"), MONTH("هذا الشهر")
+}
+
+internal enum class JournalDirection(val label: String) {
+    ALL("الكل"), INCOMING("وارد"), OUTGOING("صادر")
+}
+
+internal fun journalCategory(description: String): JournalCategory = when {
+    description.contains("سند قبض") -> JournalCategory.RECEIPTS
+    description.contains("سند صرف") -> JournalCategory.PAYMENTS
+    description.contains("بيع") || description.contains("مبيعات") -> JournalCategory.SALES
+    description.contains("شراء") || description.contains("مشريات") || description.contains("مشتريات") ->
+        JournalCategory.PURCHASES
+    else -> JournalCategory.OTHER
+}
+
+private fun JournalEntry.cashMovement(): Long {
+    val funds = BusinessRepository.FundsAccount.entries.map { it.accountId }.toSet()
+    return lines.filter { it.accountId in funds }.fold(0L) { total, line ->
+        checkedAdd(total, line.debit - line.credit)
+    }
+}
+
 @Composable internal fun JournalList(repo:BusinessRepository){
     var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf(JournalCategory.ALL) }
+    var period by remember { mutableStateOf(JournalPeriod.ALL) }
+    var direction by remember { mutableStateOf(JournalDirection.ALL) }
     var detail by remember { mutableStateOf<JournalEntry?>(null) }
+    val now = remember { Clock.System.now().toEpochMilliseconds() }
+    val todayStart = dayStart(now)
+    val currentMonth = personalDate(now).take(7)
     val rows=repo.accountingEngine.getJournalEntries().asReversed().filter { entry ->
-        entry.id.contains(query,true)||entry.description.contains(query,true)||entry.lines.any { it.accountName.contains(query,true) }
+        val search = query.trim()
+        val textMatch = search.isEmpty() || entry.id.contains(search,true) ||
+            entry.description.contains(search,true) || entry.lines.any { it.accountName.contains(search,true) }
+        val categoryMatch = category == JournalCategory.ALL || journalCategory(entry.description) == category
+        val periodMatch = when (period) {
+            JournalPeriod.ALL -> true
+            JournalPeriod.TODAY -> entry.timestamp in todayStart until todayStart + OYO_DAY
+            JournalPeriod.WEEK -> entry.timestamp in (todayStart - 6 * OYO_DAY) until todayStart + OYO_DAY
+            JournalPeriod.MONTH -> personalDate(entry.timestamp).take(7) == currentMonth
+        }
+        val cash = entry.cashMovement()
+        val directionMatch = when (direction) {
+            JournalDirection.ALL -> true
+            JournalDirection.INCOMING -> cash > 0
+            JournalDirection.OUTGOING -> cash < 0
+        }
+        textMatch && categoryMatch && periodMatch && directionMatch
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         item {
@@ -318,6 +368,29 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(query,{query=it.take(100)},singleLine=true,shape = OyoRadius.buttonShape,
                 label={Text("اسم الحساب أو رقم القيد أو البيان")},modifier=Modifier.fillMaxWidth())
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    JournalCategory.entries.forEach { option ->
+                        OyoChip(option.label, category == option) { category = option }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    JournalPeriod.entries.forEach { option ->
+                        OyoChip(option.label, period == option) { period = option }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    JournalDirection.entries.forEach { option ->
+                        OyoChip(option.label, direction == option) { direction = option }
+                    }
+                }
+                Text("${rows.size} عملية", fontSize = 12.sp, color = Muted)
+            }
         }
         if(rows.isEmpty())item { EmptyState("لا توجد حركات مطابقة", icon = "search") }
         items(rows,key={it.id}){e->Panel(Modifier.fillMaxWidth()){EntryRow(e){detail=e}}}
