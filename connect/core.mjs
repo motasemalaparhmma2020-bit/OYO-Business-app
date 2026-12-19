@@ -23,7 +23,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
 
 
     CREATE TABLE IF NOT EXISTS parts(k TEXT,n INTEGER,v TEXT,PRIMARY KEY(k,n));
-    -- OYO-SYNC-01: favourite counterparties. Phone is the identity key; no financial data is stored here.
+    -- OYO-SYNC-01: favourite counterparties keyed by phone, no financial data stored
     CREATE TABLE IF NOT EXISTS favourites(uid TEXT REFERENCES users,phone TEXT,label TEXT,name TEXT,kind TEXT,created INTEGER,PRIMARY KEY(uid,phone));
     CREATE TABLE IF NOT EXISTS otp(k TEXT PRIMARY KEY,digest TEXT,untilms INTEGER,tries INTEGER);
     CREATE TABLE IF NOT EXISTS throttle(k TEXT PRIMARY KEY,n INTEGER,untilms INTEGER);
