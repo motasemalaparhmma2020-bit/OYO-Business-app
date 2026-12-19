@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,8 +23,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.oyoplast.myoyobusinessapp.ui.theme.Ink
-import com.oyoplast.myoyobusinessapp.ui.theme.Muted
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryDeep
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoDanger

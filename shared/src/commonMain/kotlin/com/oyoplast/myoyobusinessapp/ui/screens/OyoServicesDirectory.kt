@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -24,8 +23,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.oyoplast.myoyobusinessapp.ui.theme.Ink
-import com.oyoplast.myoyobusinessapp.ui.theme.Muted
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 
 private data class ServiceGroup(val id: String, val label: String, val icon: String, val serviceIds: List<String>)
