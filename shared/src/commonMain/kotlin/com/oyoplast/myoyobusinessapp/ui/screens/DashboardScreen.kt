@@ -97,7 +97,8 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
                         Modifier.weight(1f).padding(start = 10.dp))
                 }
             }
-            Column(Modifier.width(94.dp).padding(start = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.padding(start = 10.dp).width(1.dp).height(108.dp).background(white.copy(alpha = 0.28f)))
+            Column(Modifier.width(102.dp).padding(start = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("مقارنة بالأمس", fontSize = 11.sp, color = white.copy(alpha = 0.9f), textAlign = TextAlign.Center,
                     maxLines = 1)
                 Spacer(Modifier.height(5.dp))
@@ -116,7 +117,7 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
                         color = white.copy(alpha = 0.85f), textAlign = TextAlign.Center)
                 }
                 Spacer(Modifier.height(8.dp))
-                MiniSparkline(series, Modifier.fillMaxWidth().height(44.dp))
+                MiniSparkline(series, Modifier.fillMaxWidth().height(52.dp))
             }
         }
     }
@@ -168,9 +169,9 @@ private fun HomeServices(open: (Int) -> Unit, ids: List<String>, onCustomize: ((
         }
     })
     val services = ids.mapNotNull { id -> OyoHomeServiceCatalog.firstOrNull { it.id == id } }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         services.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { service ->
                     ServiceTile(service.icon, service.label, { open(service.tab) }, modifier = Modifier.weight(1f))
                 }
@@ -245,12 +246,14 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
     var details by remember { mutableStateOf<JournalEntry?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)){
+        verticalArrangement = Arrangement.spacedBy(12.dp)){
         HeroCard(salesToday,cash,receivables,change,series,
             onSales={open(11)},onCash={open(7)},onReceivables={open(4)})
         WeeklyCard(currentWeek,previousWeek){open(5)}
+        Spacer(Modifier.height(8.dp))
         HomeServices(open, homeServiceIds, onCustomizeServices)
-        RecentEntries(history.take(3),{open(9)}){details=it}
+        Spacer(Modifier.height(8.dp))
+        RecentEntries(history.take(2),{open(9)}){details=it}
         Spacer(Modifier.height(10.dp))
     }
     details?.let { EntryDetails(it){details=null} }
