@@ -554,10 +554,12 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         return ok(q('SELECT phone,label,name,kind,created FROM favourites WHERE uid=? ORDER BY created DESC').all(u.id))
       }
       if(b.op==='favoriteAdd'){
-        check(phone(b.phone)&&clean(b.label||b.name||'',70),'أدخل الرقم والاسم')
+        check(phone(b.phone),'أدخل رقمًا يمنيًا من ٩ أرقام')
         const peer=q('SELECT name,kind FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
         check(peer,'لا يوجد حساب مطابق',404)
-        q('INSERT OR REPLACE INTO favourites VALUES(?,?,?,?,?,?)').run(u.id,b.phone,(b.label||peer.name).trim(),peer.name,peer.kind,Date.now())
+        const label=b.label||b.name||peer.name
+        check(clean(label,70),'الاسم طويل جدًا')
+        q('INSERT OR REPLACE INTO favourites VALUES(?,?,?,?,?,?)').run(u.id,b.phone,label.trim(),peer.name,peer.kind,Date.now())
         return ok({phone:b.phone})
       }
       if(b.op==='favoriteRemove'){
