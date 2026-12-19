@@ -20,6 +20,13 @@ class OyoHomeServicesTest {
             parseHomeServiceIds("pos,reports,pos,unknown,inventory"))
     }
 
+    @Test fun replacesThePreviousDefaultShortcutsWithTheApprovedHomeSet() {
+        assertEquals(listOf("pos", "sales", "purchase", "inventory", "contacts", "reports"), DefaultHomeServiceIds)
+        assertEquals(DefaultHomeServiceIds, parseHomeServiceIds("pos,purchase,receipt,payment,inventory,reports"))
+        assertEquals(listOf(1, 11, 3, 2, 4, 5),
+            DefaultHomeServiceIds.map { id -> OyoHomeServiceCatalog.first { it.id == id }.tab })
+    }
+
     @Test fun limitsToTheMaximum() {
         val all = OyoHomeServiceCatalog.map { it.id }.joinToString(",")
         assertEquals(MaxHomeServices, parseHomeServiceIds(all).size)

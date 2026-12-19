@@ -124,11 +124,25 @@ internal fun Glyph(kind: String, color: Color = Blue, modifier: Modifier = Modif
             "box" -> { poly(3f, 7f, 12f, 2f, 21f, 7f, 21f, 17f, 12f, 22f, 3f, 17f, close = true); poly(3f, 7f, 12f, 12f, 21f, 7f); line(12f, 12f, 12f, 22f); line(7.5f, 4.5f, 16.5f, 9.5f) }
             "home" -> poly(2f, 11f, 12f, 2f, 22f, 11f, 22f, 22f, 15f, 22f, 15f, 15f, 9f, 15f, 9f, 22f, 2f, 22f, close = true)
             "person" -> { circle(12f, 7f, 4f); drawArc(color, 180f, 180f, false, p(3f, 13f), Size(18 * u, 14 * u), style = Stroke(w)); line(3f, 20f, 21f, 20f) }
+            "people" -> {
+                circle(8f, 7f, 4f); circle(17f, 8f, 3f)
+                drawArc(color, 180f, 180f, false, p(1f, 13f), Size(15 * u, 13 * u), style = Stroke(w))
+                drawArc(color, 180f, 180f, false, p(12f, 14f), Size(11 * u, 11 * u), style = Stroke(w))
+            }
             "pie" -> { drawArc(color, 0f, 270f, true, p(2f, 2f), Size(20 * u, 20 * u), style = Stroke(w)); line(12f, 12f, 12f, 1f); line(12f, 12f, 23f, 12f) }
             "coins" -> { for ((x, y) in listOf(4f to 10f, 13f to 3f)) { drawOval(color, p(x, y), Size(9 * u, 5 * u), style = Stroke(w)); line(x, y + 2, x, y + 10); line(x + 9, y + 2, x + 9, y + 10); drawArc(color, 0f, 180f, false, p(x, y + 7), Size(9 * u, 5 * u), style = Stroke(w)) } }
             "wallet" -> { rect(2f, 5f, 20f, 15f, 3f); line(4f, 5f, 16f, 2f); rect(15f, 10f, 7f, 5f); dot(18f, 12.5f, 0.9f) }
             "cart" -> { poly(1f, 3f, 4f, 3f, 7f, 16f, 20f, 16f, 23f, 6f, 5f, 6f); circle(9f, 20f, 1.5f); circle(19f, 20f, 1.5f) }
             "calculator" -> { rect(5f, 2f, 14f, 20f, 2.5f); line(9f, 7f, 15f, 7f); for (x in listOf(9f, 12f, 15f)) for (y in listOf(11f, 14.5f, 18f)) dot(x, y, 0.8f) }
+            "boxes" -> {
+                poly(12f, 2f, 17f, 5f, 17f, 10f, 12f, 13f, 7f, 10f, 7f, 5f, close = true)
+                line(7f, 5f, 12f, 8f); line(12f, 8f, 17f, 5f); line(12f, 8f, 12f, 13f)
+                poly(7f, 11f, 12f, 14f, 12f, 20f, 7f, 23f, 2f, 20f, 2f, 14f, close = true)
+                line(2f, 14f, 7f, 17f); line(7f, 17f, 12f, 14f); line(7f, 17f, 7f, 23f)
+                poly(17f, 11f, 22f, 14f, 22f, 20f, 17f, 23f, 12f, 20f, 12f, 14f, close = true)
+                line(12f, 14f, 17f, 17f); line(17f, 17f, 22f, 14f); line(17f, 17f, 17f, 23f)
+            }
+            "more" -> for (x in listOf(4f, 12f, 20f)) dot(x, 12f, 1.8f)
             "plus" -> { rect(3f, 3f, 18f, 18f, 4f); line(12f, 7f, 12f, 17f); line(7f, 12f, 17f, 12f) }
             "bell" -> { poly(4f, 18f, 7f, 14f, 7f, 8f, 9f, 5f, 15f, 5f, 17f, 8f, 17f, 14f, 20f, 18f, close = true); drawArc(color, 0f, 180f, false, p(9f, 18f), Size(6 * u, 5 * u), style = Stroke(w)) }
             "calendar" -> { rect(3f, 4f, 18f, 18f); line(3f, 10f, 21f, 10f); line(8f, 2f, 8f, 7f); line(16f, 2f, 16f, 7f); for (x in listOf(8f, 12f, 16f)) for (y in listOf(13f, 17f)) dot(x, y) }
@@ -163,6 +177,11 @@ internal fun Glyph(kind: String, color: Color = Blue, modifier: Modifier = Modif
             "share" -> { circle(6f, 12f, 2.5f); circle(18f, 6f, 2.5f); circle(18f, 18f, 2.5f); line(8f, 11f, 16f, 7f); line(8f, 13f, 16f, 17f) }
             "flash" -> poly(13f, 2f, 5f, 14f, 11f, 14f, 9f, 22f, 19f, 9f, 13f, 9f, close = true)
             "doc" -> { poly(5f, 2f, 16f, 2f, 20f, 6f, 20f, 22f, 5f, 22f, close = true); line(15f, 2f, 15f, 7f); line(15f, 7f, 20f, 7f); line(9f, 12f, 16f, 12f); line(9f, 16f, 16f, 16f) }
+            "report" -> {
+                poly(5f, 2f, 16f, 2f, 20f, 6f, 20f, 22f, 5f, 22f, close = true)
+                line(15f, 2f, 15f, 7f); line(15f, 7f, 20f, 7f)
+                line(9f, 18f, 9f, 15f); line(13f, 18f, 13f, 11f); line(17f, 18f, 17f, 13f)
+            }
             else -> { circle(12f, 12f, 10f); line(12f, 11f, 12f, 17f); dot(12f, 7f) }
         }
     }

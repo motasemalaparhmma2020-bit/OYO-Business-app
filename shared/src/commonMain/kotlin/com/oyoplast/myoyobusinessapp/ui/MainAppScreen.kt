@@ -165,8 +165,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
                         val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات")
-                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"البيع","cart"),OyoTab(2,"المخزون","box"),
-                            OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
+                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),OyoTab(2,"المخزون","boxes"),
+                            OyoTab(5,"التقارير","chart"),OyoTab(6,"المزيد","more"))
                         val empty=repository.products.filter { it.stockQuantity==0.0 }
                         fun open(next:Int){
                             if(next !in allowed)return
