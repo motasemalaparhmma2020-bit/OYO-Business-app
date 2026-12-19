@@ -54,5 +54,16 @@
 
 - `node connect/test.mjs` — نجح (يتضمن الآن فحوص البحث والمفضلة ومنع كشف البيانات المالية).
 - `node connect/statement-test.mjs` — نجح.
-- `./gradlew.bat :shared:testAndroidHostTest :webApp:wasmJsBrowserDistribution` — يُحدّث نتيجته في تقرير التسليم.
-- التحقق الحي بعد النشر: فحص رقم الهاتف وتبادل تجريبي بين حسابين، مع تطابق `version.txt` مع معرّف الـcommit.
+- `./gradlew.bat :shared:testAndroidHostTest :webApp:wasmJsBrowserDistribution` — نجح. وفحص ترجمة نهائي بعد الدمج `:shared:compileKotlinWasmJs` نجح.
+- تحقق حي على `https://oyo-business-app.yemenpack.com/` بعد النشر:
+  - `version.txt` = `050408c83d3b493aaa590bfb539144db03abfbc2` (معرّف Commit النهائي).
+  - واجهة Connect تعرض نافذة تأكيد الإرسال، وقائمة المفضلة، ولا تعرض رموز الربط أو الترحيل اليدوي.
+  - بحث برقم هاتف بين حسابين تجريبيين: ظهر الاسم ونوع الحساب فقط، دون أي حقل مالي.
+  - إضافة/إزالة المفضلة، وإرسال سند بقيمة 25000 ر.ي، واعتماده، وتطابق قيدين متقابلين (`receive`/`pay`) لدى الطرفين، ومنع التكرار عند إعادة الإرسال أو إعادة الاعتماد.
+
+## معرّف التسليم
+
+- المستودع: `motasemalaparhmma2020-bit/OYO-Business-app` — الفرع: `main`.
+- Commit النهائي: `050408c83d3b493aaa590bfb539144db03abfbc2`.
+- تم دمج تحديثات `origin/main` التسعة مع الحفاظ على الالتزام المحلي السابق (`Assistant: keep personal-mode answers...`).
+- النشر: Cloudflare Workers Builds نجح تلقائيًا من `main`; الخادم والواجهة متاحان على رابط المعاينة.
