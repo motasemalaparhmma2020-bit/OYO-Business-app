@@ -106,7 +106,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     Column(Modifier.fillMaxSize().background(Bg)) {
         PosHeader(
             when (step) {
-                PosStep.CATALOG -> "نقطة البيع السريع"
+                PosStep.CATALOG -> "نقطة البيع السريع (POS)"
                 PosStep.CART -> "سلة المبيعات"
                 PosStep.PAYMENT -> "العميل وطريقة الدفع"
                 PosStep.RECEIPT -> "فاتورة البيع"
@@ -129,7 +129,8 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                         message = "مسح الكاميرا غير متاح في هذه الشاشة. اكتب الباركود في مربع البحث."
                     }
                     val categories = repository.products.map { it.category }.filter { it.isNotBlank() }.distinct()
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // Reference chip row: gap-2 (8px), "الكل" first and active (pos.tsx:78-85).
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         item { OyoChip("الكل", category.isEmpty()) { category = "" } }
                         items(categories) { c -> OyoChip(c, category == c) { category = c } }
                     }
@@ -144,30 +145,39 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                 "جرّب اسمًا آخر أو امسح الباركود", "box")
                         }
                     } else {
-                        LazyVerticalGrid(columns = GridCells.Adaptive(150.dp), modifier = Modifier.weight(1f),
+                        // Reference grid is a fixed three columns, gap-2 (pos.tsx:88).
+                        LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(visible, key = { it.id }) { product ->
                                 val available = repository.warehouseQuantity(product.id, "MAIN")
-                                Column(Modifier.oyoCard().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(Pale), contentAlignment = Alignment.Center) {
-                                            Glyph("box", OyoPrimaryDeep, Modifier.size(18.dp))
-                                        }
-                                        Text(product.name, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Ink,
-                                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                // Reference card (pos.tsx:88-105): rounded-2xl, p-2, centered content,
+                                // name 14px bold truncate, unit 12px muted truncate, then a row with a
+                                // 24px primary "+" square and the price at 14px.
+                                Column(Modifier.oyoCard().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(OyoRadius.lg)).background(OyoCss.primarySoft),
+                                        contentAlignment = Alignment.Center) {
+                                        Glyph("box", OyoCss.primary, Modifier.size(22.dp))
                                     }
-                                    Text(product.sellPrice.rials(), color = Blue, fontWeight = FontWeight.Bold, fontSize = 15.sp,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    OyoPill("المتاح: $available", if (available >= 1.0) OyoTone.Success else OyoTone.Danger, "box")
-                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                                        .background(if (available >= 1.0) Blue else Muted)
-                                        .clickable(enabled = available >= 1.0, role = Role.Button) { changeQuantity(product, 1, product.sellPrice) }
-                                        .padding(vertical = 7.dp),
-                                        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                                        Glyph("plus", if (available >= 1.0) Color.White else Muted, Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("إضافة حبة", color = if (available >= 1.0) Color.White else Muted,
-                                            fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(product.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = OyoCss.foreground,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth())
+                                    Text(
+                                        if (product.cartonUnit.isNotBlank()) "المتاح $available · ${product.cartonUnit}"
+                                        else "المتاح $available",
+                                        fontSize = 12.sp, color = if (available >= 1.0) OyoCss.mutedForeground else OyoCss.destructive,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
+                                        modifier = Modifier.fillMaxWidth())
+                                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp))
+                                            .background(if (available >= 1.0) OyoCss.primary else OyoCss.muted)
+                                            .clickable(enabled = available >= 1.0, role = Role.Button) { changeQuantity(product, 1, product.sellPrice) },
+                                            contentAlignment = Alignment.Center) {
+                                            Glyph("plus", if (available >= 1.0) Color.White else OyoCss.mutedForeground, Modifier.size(15.dp))
+                                        }
+                                        Spacer(Modifier.weight(1f))
+                                        Text(product.sellPrice.rials(), color = OyoCss.foreground, fontWeight = FontWeight.Bold,
+                                            fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (product.unitsPerCarton > 1 && product.wholesalePrice > 0L &&
                                         product.wholesalePrice <= Long.MAX_VALUE / product.unitsPerCarton) {
@@ -185,27 +195,50 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                     }
                     CartBar(cart.size, subtotal)
                     BigButton(onClick = { message = null; step = PosStep.CART }, enabled = cart.isNotEmpty() && subtotal != null) {
-                        Text("متابعة البيع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("إتمام البيع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 PosStep.CART -> {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(cart.toList(), key = { "${it.productId}:${it.unitPrice}" }) { item ->
                             val product = repository.products.find { it.id == item.productId }
-                            Panel(Modifier.fillMaxWidth()) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Text(item.productName, Modifier.weight(1f), fontWeight = FontWeight.Bold,
-                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(item.total.rials(), fontWeight = FontWeight.Bold, color = Blue, maxLines = 1)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    QtyButton("−") { product?.let { changeQuantity(it, -1, item.unitPrice) } }
-                                    Text(item.quantity.toLong().toString(), fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.widthIn(min = 24.dp), textAlign = TextAlign.Center)
-                                    QtyButton("+") { product?.let { changeQuantity(it, 1, item.unitPrice) } }
-                                    Spacer(Modifier.weight(1f))
-                                    IconText("trash", "حذف", Red) { cart.remove(item) }
+                            // Reference cart line (cart.tsx:61-79): Panel p-2.5, 56px rounded-xl image,
+                            // name text-base bold / unit text-xs / "qty × price ريال", then a column
+                            // holding the qty stepper and the line total, and a bare destructive trash.
+                            Panel(Modifier.fillMaxWidth().padding(10.dp)) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp))
+                                        .background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
+                                        Glyph("box", OyoCss.primary, Modifier.size(30.dp))
+                                    }
+                                    Column(Modifier.weight(1f)) {
+                                        Text(item.productName, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                                            color = OyoCss.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(product?.cartonUnit?.takeIf { it.isNotBlank() } ?: "حبة",
+                                            fontSize = 12.sp, color = OyoCss.mutedForeground,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${item.quantity} × ${item.unitPrice.rials()} ريال",
+                                            fontSize = 12.sp, color = OyoCss.foreground,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Column(horizontalAlignment = Alignment.End,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            QtyButton("−") { product?.let { changeQuantity(it, -1, item.unitPrice) } }
+                                            Text(item.quantity.toLong().toString(), fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.widthIn(min = 24.dp), textAlign = TextAlign.Center)
+                                            QtyButton("+") { product?.let { changeQuantity(it, 1, item.unitPrice) } }
+                                        }
+                                        Text(item.total.rials(), fontWeight = FontWeight.Bold,
+                                            color = OyoCss.foreground, fontSize = 14.sp, maxLines = 1)
+                                    }
+                                    Box(Modifier.clip(OyoRadius.pillShape)
+                                        .clickable(role = Role.Button) { cart.remove(item) }
+                                        .padding(4.dp), contentAlignment = Alignment.Center) {
+                                        Glyph("trash", OyoCss.destructive, Modifier.size(20.dp))
+                                    }
                                 }
                             }
                         }
@@ -216,7 +249,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                     PosTotals(subtotal, discount, due)
                     BigButton(onClick = { message = null; step = PosStep.PAYMENT },
                         enabled = cart.isNotEmpty() && due != null && due > 0L) {
-                        Text("متابعة للدفع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("متابعة", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 PosStep.PAYMENT -> {
@@ -395,16 +428,18 @@ private fun PosSearch(value: String, onChange: (String) -> Unit, onScan: () -> U
 
 @Composable
 private fun CartBar(count: Int, total: Long?) {
-    Row(Modifier.fillMaxWidth().oyoCard().padding(horizontal = 14.dp, vertical = 10.dp),
+    // Reference cart bar (pos.tsx:39-52): h-12, rounded-2xl, border, bg-card, shadow-card, px-4;
+    // "الإجمالي" at text-lg, amount at text-xl in foreground, cart icon size-7 with a 20px badge.
+    Row(Modifier.fillMaxWidth().height(48.dp).oyoCard().padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("الإجمالي", fontWeight = FontWeight.Bold, color = Ink, fontSize = 15.sp)
+        Text("الإجمالي", fontWeight = FontWeight.Bold, color = OyoCss.foreground, fontSize = 18.sp)
         Spacer(Modifier.weight(1f))
-        Text(total?.rials() ?: "—", fontWeight = FontWeight.Bold, color = Blue, fontSize = 16.sp, maxLines = 1)
+        Text(total?.rials() ?: "—", fontWeight = FontWeight.Bold, color = OyoCss.foreground, fontSize = 20.sp, maxLines = 1)
         Box(contentAlignment = Alignment.TopEnd) {
-            Glyph("cart", Ink, Modifier.size(26.dp))
-            if (count > 0) Box(Modifier.offset(x = 6.dp, y = (-6).dp).size(18.dp).clip(RoundedCornerShape(50))
-                .background(Red), contentAlignment = Alignment.Center) {
-                Text(count.toString(), color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Glyph("cart", OyoCss.foreground, Modifier.size(28.dp))
+            if (count > 0) Box(Modifier.offset(x = 8.dp, y = (-8).dp).size(20.dp).clip(RoundedCornerShape(50))
+                .background(OyoCss.destructive), contentAlignment = Alignment.Center) {
+                Text(count.toString(), color = OyoCss.destructiveForeground, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

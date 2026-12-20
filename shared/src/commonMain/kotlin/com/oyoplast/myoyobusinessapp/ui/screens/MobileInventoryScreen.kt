@@ -68,8 +68,13 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
             InventoryPage.HOME -> LazyColumn(Modifier.fillMaxSize().padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
-                    val value=runCatching { products.fold(0L){ sum,p -> checkedAdd(sum,p.inventoryValue) }.rials() }.getOrNull()
-                    AmountBanner("قيمة المخزون بالتكلفة",value ?: "تعذّر الحساب","box",{stockList(0)})
+                    // Reference values stock at selling prices and says so explicitly
+                    // (inventory.tsx:48: "قيمة المخزون بأسعار البيع"). inventoryValue is the
+                    // cost figure, so it must not be labelled as a sale value.
+                    val saleValue = runCatching {
+                        products.fold(0L) { sum, p -> checkedAdd(sum, (p.sellPrice * p.stockQuantity).toLong()) }.rials()
+                    }.getOrNull()
+                    AmountBanner("قيمة المخزون بأسعار البيع", saleValue ?: "تعذّر الحساب", "box", { stockList(0) })
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

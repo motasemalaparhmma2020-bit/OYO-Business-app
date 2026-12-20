@@ -30,3 +30,4 @@ google-services.json
 
 .wrangler/
 assistant-ui.json
+build-web*.log

@@ -3,7 +3,10 @@ package com.oyoplast.myoyobusinessapp
 import androidx.compose.ui.graphics.Color
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoBackground
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoBorder
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoDanger
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoMuted
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoMutedInk
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoElevation
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoGradientColors
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
@@ -11,7 +14,12 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryDeep
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryStrong
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoSuccess
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoSuccessSoft
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoSurface
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoTextPrimary
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoTextSecondary
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoWarning
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoWarningSoft
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -72,5 +80,47 @@ class OyoDesignTokensTest {
     @Test
     fun gradientUsesTheTwoPrimaryStops() {
         assertEquals(listOf(OyoPrimary, OyoPrimaryStrong), OyoGradientColors)
+    }
+
+    /**
+     * The canonical `OyoCss` mirror is generated from the reference styles.css.
+     * Every legacy alias must resolve to the same value, otherwise a screen
+     * using the old name silently drifts from the reference.
+     */
+    @Test
+    fun canonicalTokensMatchLegacyAliases() {
+        assertEquals(OyoCss.primary, OyoPrimary)
+        assertEquals(OyoCss.background, OyoBackground)
+        assertEquals(OyoCss.card, OyoSurface)
+        assertEquals(OyoCss.foreground, OyoTextPrimary)
+        assertEquals(OyoCss.mutedForeground, OyoTextSecondary)
+        assertEquals(OyoCss.mutedForeground, OyoMutedInk)
+        assertEquals(OyoCss.muted, OyoMuted)
+        assertEquals(OyoCss.destructive, OyoDanger)
+        assertEquals(OyoCss.success, OyoSuccess)
+        assertEquals(OyoCss.border, OyoBorder)
+        assertEquals(OyoCss.primaryStrong, OyoPrimaryStrong)
+        assertEquals(OyoCss.primaryDeep, OyoPrimaryDeep)
+        assertEquals(OyoCss.primarySoft, OyoPrimarySoft)
+        assertEquals(OyoCss.successSoft, OyoSuccessSoft)
+        assertEquals(OyoCss.warning, OyoWarning)
+        assertEquals(OyoCss.warningSoft, OyoWarningSoft)
+    }
+
+    /** Tokens the app previously lacked entirely; pinned so they cannot regress. */
+    @Test
+    fun referenceOnlyTokensAreAvailable() {
+        assertEquals(Color(0xFFFFFFFF), OyoCss.primaryForeground)
+        assertEquals(Color(0xFFFFFFFF), OyoCss.destructiveForeground)
+        assertEquals(Color(0xFFE5E9F0), OyoCss.input)
+        assertEquals(Color(0xFF1677FF), OyoCss.ring)
+        assertEquals(Color(0xFFEEF2F7), OyoCss.secondary)
+        assertEquals(Color(0xFFE0EDFF), OyoCss.accent)
+        assertEquals(Color(0xFF0B2A6B), OyoCss.accentForeground)
+        assertEquals(Color(0xFFF54900), OyoCss.chart1)
+        assertEquals(Color(0xFF009689), OyoCss.chart2)
+        assertEquals(Color(0xFF104E64), OyoCss.chart3)
+        assertEquals(Color(0xFFFFB900), OyoCss.chart4)
+        assertEquals(Color(0xFFFE9A00), OyoCss.chart5)
     }
 }

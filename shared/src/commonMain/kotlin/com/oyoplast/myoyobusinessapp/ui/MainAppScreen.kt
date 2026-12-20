@@ -195,16 +195,18 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 if (businessLink.message.value.contains("تعذر") || businessLink.message.value.contains("متوقفة")) OyoTone.Warning else OyoTone.Info,
                                                 "cloud", Modifier.weight(1f, fill = false))
                                             Spacer(Modifier.weight(1f))
-                                            Row(Modifier.clip(OyoRadius.pillShape).background(Color.White)
+                                            // Reference renders the branch as a plain muted caption:
+                                            // "{branch} · المزامنة غير مفعّلة بعد" (index.tsx:73) — no white pill.
+                                            Row(Modifier.clip(OyoRadius.pillShape)
                                                 .clickable(role = Role.Button) { open(6) }
-                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                                .padding(horizontal = 4.dp, vertical = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                Glyph("store", OyoPrimaryDeep, Modifier.size(14.dp))
-                                                Text(shopName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Ink,
+                                                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                Text("$shopName · المزامنة غير مفعّلة بعد",
+                                                    fontSize = 12.sp, color = Muted,
                                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.widthIn(max = 130.dp))
-                                                Glyph("chevronDown", Muted, Modifier.size(14.dp))
+                                                    modifier = Modifier.widthIn(max = 210.dp))
+                                                Glyph("chevronDown", Muted, Modifier.size(12.dp))
                                             }
                                         }
                                     }) else null

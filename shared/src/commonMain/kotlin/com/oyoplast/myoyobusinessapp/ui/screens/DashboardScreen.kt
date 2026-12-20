@@ -64,7 +64,7 @@ private fun heroAmountSize(text: String) = when {
     text.length > 14 -> 20.sp
     text.length > 11 -> 24.sp
     text.length > 8 -> 28.sp
-    else -> 34.sp
+    else -> 36.sp
 }
 
 @Composable
@@ -87,8 +87,9 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
                     Text(salesText, fontSize = heroAmountSize(salesText), lineHeight = 40.sp,
                         fontWeight = FontWeight.Bold, color = white, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.width(4.dp))
-                    Text("ر.ي", fontSize = 14.sp, color = white.copy(alpha = 0.9f),
-                        modifier = Modifier.padding(bottom = 6.dp))
+                    // Reference (index.tsx:86) renders the unit as "ريال" at text-lg (18px).
+                    Text("ريال", fontSize = 18.sp, fontWeight = FontWeight.Medium, color = white,
+                        modifier = Modifier.padding(bottom = 4.dp))
                 }
                 HorizontalDivider(Modifier.padding(vertical = 10.dp), color = white.copy(alpha = 0.28f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -131,29 +132,32 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
 private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, open: () -> Unit) {
     val change = if (currentWeek != null && previousWeek != null && previousWeek > 0)
         (((currentWeek - previousWeek) * 100) / previousWeek).toInt() else null
-    Row(Modifier.fillMaxWidth().oyoTap(open).oyoCard().padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.fillMaxWidth().oyoTap(open).oyoCard().padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
-            Text("أداء متجرك هذا الأسبوع", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Ink,
+            // Reference: text-lg (18px) bold title, text-sm muted subtitle (index.tsx:120-123).
+            Text("أداء متجرك هذا الأسبوع", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("المبيعات", fontSize = OyoType.caption, color = Muted, maxLines = 1)
+                Text("المبيعات", fontSize = 14.sp, color = OyoCss.mutedForeground, maxLines = 1)
                 if (change != null) {
                     Text((if (change >= 0) "↑ " else "↓ ") + (if (change >= 0) change else -change) + "%",
-                        fontSize = OyoType.caption, fontWeight = FontWeight.Bold,
-                        color = if (change >= 0) Green else Red, maxLines = 1)
-                    Text("مقارنة بالأسبوع الماضي", fontSize = OyoType.caption, color = Muted,
+                        fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                        color = if (change >= 0) OyoCss.success else OyoCss.destructive, maxLines = 1)
+                    Text("مقارنة بالأسبوع الماضي", fontSize = 14.sp, color = OyoCss.mutedForeground,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else {
-                    Text("سجّل مبيعاتك لمقارنة الأداء", fontSize = OyoType.caption, color = Muted,
+                    Text("سجّل مبيعاتك لمقارنة الأداء", fontSize = 14.sp, color = OyoCss.mutedForeground,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
-        Box(Modifier.size(52.dp).clip(CircleShape).background(Pale), contentAlignment = Alignment.Center) {
-            Glyph("trend", Blue, Modifier.size(26.dp))
+        // Reference: size-12 rounded-2xl (48px / 22px) on primary-soft, icon size-7 (28px).
+        Box(Modifier.size(48.dp).clip(RoundedCornerShape(OyoRadius.card)).background(OyoCss.primarySoft),
+            contentAlignment = Alignment.Center) {
+            Glyph("trend", OyoCss.primary, Modifier.size(28.dp))
         }
-        Glyph("back", Muted, Modifier.size(16.dp))
+        Glyph("back", OyoCss.mutedForeground, Modifier.size(20.dp))
     }
 }
 
@@ -162,17 +166,19 @@ private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, open: () -> Unit
 // ---------------------------------------------------------------------------
 @Composable
 private fun HomeServices(open: (Int) -> Unit, ids: List<String>, onCustomize: (() -> Unit)?) {
+    // Reference always shows the "تخصيص" link to /customize (index.tsx:132-137).
     SectionTitle("خدماتي", action = {
-        Row(Modifier.clip(OyoRadius.pillShape).oyoTap({ if (onCustomize != null) onCustomize() else open(15) })
+        Row(Modifier.clip(OyoRadius.pillShape).oyoTap({ onCustomize?.invoke() ?: open(15) })
             .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (onCustomize != null) "تخصيص" else "الكل", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue)
-            Glyph("chevronLeft", Blue, Modifier.size(14.dp))
+            Text("تخصيص", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.primary)
+            Glyph("chevronLeft", OyoCss.primary, Modifier.size(16.dp))
         }
     })
     val services = ids.mapNotNull { id -> OyoHomeServiceCatalog.firstOrNull { it.id == id } }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    // Reference grid: grid-cols-3 gap-3 (12px).
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         services.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 row.forEach { service ->
                     ServiceTile(service.icon, service.label, { open(service.tab) }, modifier = Modifier.weight(1f))
                 }
@@ -210,7 +216,8 @@ private fun RecentEntries(entries: List<JournalEntry>, openAll: () -> Unit, open
 // ---------------------------------------------------------------------------
 @Composable
 internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
-    homeServiceIds:List<String> = DefaultHomeServiceIds, onCustomizeServices:(()->Unit)? = null) {
+    homeServiceIds:List<String> = DefaultHomeServiceIds, onCustomizeServices:(()->Unit)? = null,
+    demoMode:Boolean = false) {
     val invoices=repository.invoices
     fun net(original:Invoice.InvoiceType,reversal:Invoice.InvoiceType,from:Long?=null,to:Long?=null)=runCatching {
         invoices.filter { it.status==Invoice.InvoiceStatus.COMPLETED &&
@@ -255,6 +262,12 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
         HomeServices(open, homeServiceIds, onCustomizeServices)
         Spacer(Modifier.height(8.dp))
         RecentEntries(history.take(2),{open(9)}){details=it}
+        // Reference footer (index.tsx:174). Only shown with demo data — with real ledgers the
+        // claim "الأرقام المعروضة بيانات تجريبية" would be false, so it stays out of that mode.
+        if (demoMode) {
+            Text("الأرقام المعروضة بيانات تجريبية", fontSize = 12.sp, color = OyoCss.mutedForeground,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+        }
         Spacer(Modifier.height(10.dp))
     }
     details?.let { EntryDetails(it){details=null} }
@@ -266,8 +279,9 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
     Row(Modifier.fillMaxWidth().testTag("journal-"+entry.id).oyoTap(open)
         .heightIn(min=60.dp).padding(vertical = 4.dp),verticalAlignment=Alignment.CenterVertically,
         horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Pale),contentAlignment=Alignment.Center){
-            Glyph(if(cash==0L)"receipt" else "wallet",OyoPrimaryDeep,Modifier.size(22.dp))
+        // Reference row: bare size-7 (28px) icon in primary-deep, no tinted container (index.tsx:161-162).
+        Box(Modifier.size(28.dp),contentAlignment=Alignment.Center){
+            Glyph(if(cash==0L)"receipt" else "wallet",OyoCss.primaryDeep,Modifier.size(28.dp))
         }
         Column(Modifier.weight(1f)){
             Text(entry.description.ifBlank { "قيد يومية" },fontSize=14.sp,fontWeight=FontWeight.SemiBold,
