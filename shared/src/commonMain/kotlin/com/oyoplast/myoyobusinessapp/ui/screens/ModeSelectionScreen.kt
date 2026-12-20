@@ -34,6 +34,7 @@ internal fun AccountFrame(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 internal fun ModeSelectionScreen(current: String?, personalName: String, books: DeviceBooks?,
+    onDemo: (() -> Unit)? = null,
     onOpen: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
@@ -58,6 +59,10 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
             if(switching) "المحل الرئيسي" else if(adding) "إضافة محل مستقل على هذا الجهاز" else "أدير مبيعات المحل ومخزونه",
             "store",switching,current=="business" && switching) {
             if(adding) naming=true else onOpen("business")
+        }
+        if (!switching && !adding && onDemo != null) {
+            AccountChoice("demo", "عرض تجريبي", "بيانات جاهزة تطابق التصميم — لا تُحفظ",
+                "grid", false, false) { onDemo() }
         }
         if (switching) {
             entries.getOrNull().orEmpty().forEach { row ->

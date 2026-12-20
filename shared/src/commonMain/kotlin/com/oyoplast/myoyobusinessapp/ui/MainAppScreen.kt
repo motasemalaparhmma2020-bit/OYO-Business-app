@@ -58,6 +58,9 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var retryExtra by remember { mutableStateOf(0) }
     var retryShop by remember { mutableStateOf(0) }
     var retryPerson by remember { mutableStateOf(0) }
+    // Showcase mode: seeded in-memory ledger used for design review and visual comparison.
+    var demoShowcase by remember { mutableStateOf(false) }
+    val demoRepository = remember { com.oyoplast.myoyobusinessapp.data.DemoShowcase.build() }
     val primary = remember(storage, retryShop) { runCatching { BusinessRepository(storage) }.getOrNull() }
     val personalResult = remember(personalStorage, personalSession, personalStorageFailed, retryPerson) { runCatching {
         check(!personalStorageFailed) { "Personal storage unavailable" }
@@ -100,7 +103,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         additional?.let { id -> runCatching { BusinessRepository(requireNotNull(books).shop(id)) }.getOrNull() }
     }
     val person = personalResult.getOrNull()
-    val repository = if(additional==null) primary else extraRepo
+    val repository = if (demoShowcase) (demoRepository ?: primary) else if(additional==null) primary else extraRepo
     val shopName = if(additional==null) "أويو للأعمال" else remember(additional,books) {
         runCatching { books?.names()?.firstOrNull { it.startsWith("$additional:") }?.substringAfter(':') }
             .getOrNull() ?: "المحل"
@@ -138,8 +141,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                     confirmButton={TextButton({preferenceFailed=false}) {Text("حسنًا")}})
                 when (appMode) {
                     AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
-                        books.takeIf { binding=="none" }) { id ->
-                        previousBook=active?.takeUnless { it=="personal" }
+                        books.takeIf { binding=="none" }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
+                        demoShowcase=false; previousBook=active?.takeUnless { it=="personal" }
                         active=id
                         selectedTab=0
                         showBackup=false
