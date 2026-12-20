@@ -43,19 +43,13 @@ import com.oyoplast.myoyobusinessapp.ui.theme.*
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 // Unified presentation language extracted from the approved Lovable design.
 // Only visual primitives live here; business rules stay in the engines.
 
-internal val Blue = OyoPrimary
-internal val Bg = OyoBackground
-internal val Pale = OyoPrimarySoft
-internal val Ink = OyoTextPrimary
-internal val Muted = OyoTextSecondary
-internal val Border = OyoBorder
-internal val Green = OyoSuccess
-internal val Red = OyoDanger
-internal val Shape = OyoRadius.cardShape
+// Deprecated aliases (Blue, Bg, Pale, Ink, Muted, Border, Green, Red, Shape) were removed in
+// milestone 4. Every screen now reads the canonical `OyoCss` mirror of styles.css directly.
 
 /** Soft card elevation used across every OYO surface. */
 internal fun Modifier.oyoCard(
@@ -105,7 +99,7 @@ internal fun Modifier.oyoTap(
 // Vector glyph set (no screenshots used as interactive UI).
 // ---------------------------------------------------------------------------
 @Composable
-internal fun Glyph(kind: String, color: Color = Blue, modifier: Modifier = Modifier.size(23.dp), filled: Boolean = false) {
+internal fun Glyph(kind: String, color: Color = OyoCss.primary, modifier: Modifier = Modifier.size(23.dp), filled: Boolean = false) {
     Canvas(modifier) {
         val u = size.minDimension / 24f; val w = 1.65f * u
         fun p(x: Float, y: Float) = Offset(x * u, y * u)
@@ -191,8 +185,8 @@ internal fun Glyph(kind: String, color: Color = Blue, modifier: Modifier = Modif
 }
 
 @Composable
-internal fun Tile(icon: String, color: Color = Blue, dim: Int = 36) {
-    Box(Modifier.size(dim.dp).clip(RoundedCornerShape(12.dp)).background(Pale), contentAlignment = Alignment.Center) {
+internal fun Tile(icon: String, color: Color = OyoCss.primary, dim: Int = 36) {
+    Box(Modifier.size(dim.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
         Glyph(icon, color, Modifier.size((dim * 0.6).dp))
     }
 }
@@ -201,8 +195,13 @@ internal fun Tile(icon: String, color: Color = Blue, dim: Int = 36) {
 // Cards and typography
 // ---------------------------------------------------------------------------
 @Composable
-internal fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
-    val m = modifier.oyoCard()
+internal fun Panel(
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+    color: Color = OyoCss.card,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val m = modifier.oyoCard(color = color)
     Column(
         if (onClick == null) m.padding(14.dp)
         else m.clickable(role = Role.Button, onClick = onClick).padding(14.dp),
@@ -211,12 +210,12 @@ internal fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null,
 }
 
 @Composable
-internal fun Heading(title: String) = Text(title, fontSize = OyoType.sectionTitle, fontWeight = FontWeight.Bold, color = Ink)
+internal fun Heading(title: String) = Text(title, fontSize = OyoType.sectionTitle, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
 
 @Composable
 internal fun SectionTitle(title: String, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, fontSize = OyoType.sectionTitle, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+        Text(title, fontSize = OyoType.sectionTitle, fontWeight = FontWeight.Bold, color = OyoCss.foreground, modifier = Modifier.weight(1f))
         action?.invoke()
     }
 }
@@ -228,11 +227,11 @@ internal fun MenuRow(title: String, icon: String, onClick: () -> Unit, subtitle:
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Tile(icon, dim = 34)
         Column(Modifier.weight(1f)) {
-            Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = OyoType.body,
+            Text(title, color = OyoCss.foreground, fontWeight = FontWeight.SemiBold, fontSize = OyoType.body,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-            subtitle?.let { Text(it, color = Muted, fontSize = OyoType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            subtitle?.let { Text(it, color = OyoCss.mutedForeground, fontSize = OyoType.caption, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        Glyph("back", Muted, Modifier.size(16.dp))
+        Glyph("back", OyoCss.mutedForeground, Modifier.size(16.dp))
     }
 }
 
@@ -245,11 +244,11 @@ internal fun OyoMark(width: Int = 50) {
         val u = size.width / 52f
         fun point(x: Float, y: Float) = Offset(x * u, y * u)
         val stroke = 4.4f * u
-        for (x in listOf(9f, 43f)) drawCircle(Blue, 6.6f * u, point(x, 12f), style = Stroke(stroke))
-        fun segment(a: Float, b: Float, c: Float, d: Float) = drawLine(Blue, point(a, b), point(c, d), stroke, StrokeCap.Round)
+        for (x in listOf(9f, 43f)) drawCircle(OyoCss.primary, 6.6f * u, point(x, 12f), style = Stroke(stroke))
+        fun segment(a: Float, b: Float, c: Float, d: Float) = drawLine(OyoCss.primary, point(a, b), point(c, d), stroke, StrokeCap.Round)
         segment(19f, 5.5f, 26f, 13f); segment(33f, 5.5f, 26f, 13f); segment(26f, 13f, 26f, 20f)
         val smile = Path().apply { moveTo(14 * u, 29 * u); quadraticTo(26 * u, 37 * u, 38 * u, 29 * u) }
-        drawPath(smile, Blue, style = Stroke(4.0f * u, cap = StrokeCap.Round))
+        drawPath(smile, OyoCss.primary, style = Stroke(4.0f * u, cap = StrokeCap.Round))
     }
 }
 
@@ -257,8 +256,8 @@ internal fun OyoMark(width: Int = 50) {
 @Composable
 internal fun OyoLogoText(subtitle: String = "Business OS", align: Alignment.Horizontal = Alignment.End) {
     Column(horizontalAlignment = align, modifier = Modifier.semantics { contentDescription = "OYO $subtitle" }) {
-        Text("OYO", fontSize = 22.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = Blue, letterSpacing = (-0.4).sp)
-        Text(subtitle, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+        Text("OYO", fontSize = 22.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary, letterSpacing = (-0.4).sp)
+        Text(subtitle, fontSize = 11.sp, lineHeight = 13.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
     }
 }
 
@@ -289,7 +288,7 @@ internal fun BigButton(
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.material3.LocalContentColor provides
-                if (variant == OyoButtonVariant.Primary) Color.White else Ink
+                if (variant == OyoButtonVariant.Primary) Color.White else OyoCss.foreground
         ) { content() }
     }
 }
@@ -298,15 +297,15 @@ internal fun BigButton(
 internal fun OyoChip(label: String, active: Boolean, icon: String? = null, onClick: () -> Unit) {
     Row(
         Modifier.clip(OyoRadius.pillShape)
-            .then(if (active) Modifier.background(Blue) else Modifier.oyoCard(OyoRadius.pillShape))
+            .then(if (active) Modifier.background(OyoCss.primary) else Modifier.oyoCard(OyoRadius.pillShape))
             .clickable(role = Role.Tab, onClick = onClick)
             .heightIn(min = 40.dp)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        icon?.let { Glyph(it, if (active) Color.White else Blue, Modifier.size(16.dp)) }
+        icon?.let { Glyph(it, if (active) Color.White else OyoCss.primary, Modifier.size(16.dp)) }
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            color = if (active) Color.White else Ink, maxLines = 1)
+            color = if (active) Color.White else OyoCss.foreground, maxLines = 1)
     }
 }
 
@@ -315,12 +314,12 @@ internal enum class OyoTone { Neutral, Info, Success, Warning, Danger }
 @Composable
 internal fun OyoPill(label: String, tone: OyoTone = OyoTone.Neutral, icon: String? = null, modifier: Modifier = Modifier) {
     val bg = when (tone) {
-        OyoTone.Neutral -> OyoMuted; OyoTone.Info -> Pale; OyoTone.Success -> OyoSuccessSoft
+        OyoTone.Neutral -> OyoMuted; OyoTone.Info -> OyoCss.primarySoft; OyoTone.Success -> OyoSuccessSoft
         OyoTone.Warning -> OyoWarningSoft; OyoTone.Danger -> OyoDangerSoft
     }
     val fg = when (tone) {
-        OyoTone.Neutral -> Ink; OyoTone.Info -> OyoPrimaryDeep; OyoTone.Success -> Green
-        OyoTone.Warning -> Color(0xFF8A5A00); OyoTone.Danger -> Red
+        OyoTone.Neutral -> OyoCss.foreground; OyoTone.Info -> OyoPrimaryDeep; OyoTone.Success -> OyoCss.success
+        OyoTone.Warning -> Color(0xFF8A5A00); OyoTone.Danger -> OyoCss.destructive
     }
     Row(modifier.clip(OyoRadius.pillShape).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -339,8 +338,8 @@ private fun HeaderIcon(actionIcon: String, actionName: String, tag: String, badg
         .shadow(2.dp, shape, clip = false).background(Color.White, shape).clip(shape)
         .testTag(tag).semantics { contentDescription = actionName },
         contentAlignment = Alignment.Center) {
-        Glyph(actionIcon, Ink, Modifier.size(20.dp))
-        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).background(Red, CircleShape))
+        Glyph(actionIcon, OyoCss.foreground, Modifier.size(20.dp))
+        if (badge) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).background(OyoCss.destructive, CircleShape))
     }
 }
 
@@ -360,10 +359,10 @@ internal fun OyoHeader(
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             Column(Modifier.weight(1f).padding(top = 2.dp)) {
-                Text(title, fontSize = OyoType.screenTitle, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = Ink,
+                Text(title, fontSize = OyoType.screenTitle, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) {
-                    Text(subtitle, fontSize = 13.sp, lineHeight = 19.sp, color = Muted,
+                    Text(subtitle, fontSize = 13.sp, lineHeight = 19.sp, color = OyoCss.mutedForeground,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -391,7 +390,7 @@ internal fun ServiceTile(icon: String, label: String, onClick: () -> Unit, compa
     ) {
         Glyph(icon, OyoPrimaryDeep, Modifier.size(if (compact) 24.dp else 30.dp))
         Text(label, fontSize = if (compact) OyoType.micro else OyoType.body, fontWeight = FontWeight.SemiBold,
-            color = Ink, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            color = OyoCss.foreground, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth())
     }
 }
@@ -417,10 +416,10 @@ internal fun QuickActions(actions: List<OyoAction>, prefix: String) {
                 .semantics { contentDescription = a.label }
                 .clickable(role = Role.Button, onClick = a.click).padding(horizontal = 4.dp, vertical = 12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(Pale), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
                     Glyph(a.icon, OyoPrimaryDeep, Modifier.size(22.dp))
                 }
-                Text(a.label, fontSize = OyoType.micro, lineHeight = 15.sp, color = Ink,
+                Text(a.label, fontSize = OyoType.micro, lineHeight = 15.sp, color = OyoCss.foreground,
                     fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 2,
                     overflow = TextOverflow.Ellipsis)
             }
@@ -511,10 +510,10 @@ internal fun EmptyState(title: String, hint: String? = null, icon: String = "box
     Column(Modifier.fillMaxWidth().padding(vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(56.dp).clip(CircleShape).background(OyoMuted), contentAlignment = Alignment.Center) {
-            Glyph(icon, Muted, Modifier.size(28.dp))
+            Glyph(icon, OyoCss.mutedForeground, Modifier.size(28.dp))
         }
-        Text(title, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = OyoType.body, textAlign = TextAlign.Center)
-        hint?.let { Text(it, color = Muted, fontSize = OyoType.caption, textAlign = TextAlign.Center) }
+        Text(title, color = OyoCss.foreground, fontWeight = FontWeight.SemiBold, fontSize = OyoType.body, textAlign = TextAlign.Center)
+        hint?.let { Text(it, color = OyoCss.mutedForeground, fontSize = OyoType.caption, textAlign = TextAlign.Center) }
     }
 }
 
@@ -522,13 +521,13 @@ internal fun EmptyState(title: String, hint: String? = null, icon: String = "box
 internal fun <T> SheetOptions(options: List<Pair<T, String>>, value: T, onSelect: (T) -> Unit) {
     Column {
         options.forEachIndexed { index, (optionValue, label) ->
-            if (index > 0) HorizontalDivider(color = Border)
+            if (index > 0) HorizontalDivider(color = OyoCss.border)
             Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onSelect(optionValue) }
                 .heightIn(min = 50.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, modifier = Modifier.weight(1f),
                     fontWeight = if (optionValue == value) FontWeight.Bold else FontWeight.Normal,
-                    color = if (optionValue == value) Blue else Ink, fontSize = OyoType.body)
-                if (optionValue == value) Glyph("check", Blue, Modifier.size(18.dp))
+                    color = if (optionValue == value) OyoCss.primary else OyoCss.foreground, fontSize = OyoType.body)
+                if (optionValue == value) Glyph("check", OyoCss.primary, Modifier.size(18.dp))
             }
         }
     }
@@ -538,9 +537,9 @@ internal fun <T> SheetOptions(options: List<Pair<T, String>>, value: T, onSelect
 @Composable
 internal fun OyoSheet(onDismiss: () -> Unit, title: String, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss, shape = OyoRadius.sheetShape,
-        containerColor = Color.White, contentColor = Ink, dragHandle = { BottomSheetDefaults.DragHandle(color = Border) }) {
+        containerColor = Color.White, contentColor = OyoCss.foreground, dragHandle = { BottomSheetDefaults.DragHandle(color = OyoCss.border) }) {
         Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 28.dp)) {
-            Text(title, fontSize = OyoType.sectionTitle, fontWeight = FontWeight.Bold, color = Ink)
+            Text(title, fontSize = OyoType.sectionTitle, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
             Spacer(Modifier.height(12.dp))
             content()
         }

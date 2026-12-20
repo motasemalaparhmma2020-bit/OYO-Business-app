@@ -24,7 +24,7 @@ import com.oyoplast.myoyobusinessapp.data.DeviceBooks
 
 @Composable
 internal fun AccountFrame(content: @Composable ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().background(Bg), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(OyoCss.background), contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=24.dp),
             horizontalAlignment=Alignment.CenterHorizontally, verticalArrangement=Arrangement.Center,
@@ -47,9 +47,9 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
         OyoMark(if (switching) 82 else 104)
         Spacer(Modifier.height(18.dp))
         Text(if (switching) "تبديل الحساب" else if (adding) "إضافة حساب" else "اختر حسابك",
-            fontSize=26.sp,fontWeight=FontWeight.Bold,color=Ink,textAlign=TextAlign.Center)
+            fontSize=26.sp,fontWeight=FontWeight.Bold,color=OyoCss.foreground,textAlign=TextAlign.Center)
         Text(if (switching) "اختر الدفتر الذي تريد فتحه." else if (adding) "اختر نوع الحساب الجديد." else "كيف تريد استخدام أويو؟",
-            fontSize=15.sp,color=Muted,textAlign=TextAlign.Center)
+            fontSize=15.sp,color=OyoCss.mutedForeground,textAlign=TextAlign.Center)
         Spacer(Modifier.height(26.dp))
         AccountChoice("personal", if(switching) personalName.ifBlank { "أويو للأفراد" } else "أويو للأفراد",
             if (switching) "حساب شخصي" else if (adding) "فتح الدفتر الشخصي على هذا الجهاز" else "أتابع الدخل والمصروفات والديون",
@@ -66,13 +66,13 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
             }
             if (entries.isFailure) Text("تعذّر تحميل قائمة المحلات الإضافية")
             if (books!=null) BigButton({adding=true},variant=OyoButtonVariant.Outline) {
-                Glyph("plus",Blue,Modifier.size(18.dp)); Text("إضافة حساب")
+                Glyph("plus",OyoCss.primary,Modifier.size(18.dp)); Text("إضافة حساب")
             }
         } else if(!adding) {
             Spacer(Modifier.height(14.dp))
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                Glyph("transfer",Blue,Modifier.size(19.dp))
-                Text("يمكنك التبديل لاحقًا من «حسابي»",color=Muted,fontSize=14.sp)
+                Glyph("transfer",OyoCss.primary,Modifier.size(19.dp))
+                Text("يمكنك التبديل لاحقًا من «حسابي»",color=OyoCss.mutedForeground,fontSize=14.sp)
             }
         }
     }
@@ -95,19 +95,19 @@ private fun AccountChoice(id:String,title:String,hint:String,icon:String,compact
     Surface(onClick=open,modifier=Modifier.padding(bottom=14.dp).fillMaxWidth().testTag("choose-"+id)
         .shadow(if (current) 6.dp else OyoElevation.card, shape, clip=false),
         shape=shape,color=Color.White,
-        border=if (current) BorderStroke(1.5.dp, Blue) else null) {
+        border=if (current) BorderStroke(1.5.dp, OyoCss.primary) else null) {
         Row(Modifier.fillMaxWidth().heightIn(min=if(compact)82.dp else 96.dp).padding(14.dp),
             verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
             Tile(icon,dim=48)
             Column(Modifier.weight(1f)){
-                Text(title,fontSize=17.sp,fontWeight=FontWeight.Bold,color=Ink,maxLines=1,
+                Text(title,fontSize=17.sp,fontWeight=FontWeight.Bold,color=OyoCss.foreground,maxLines=1,
                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Text(hint,fontSize=13.sp,color=Muted,maxLines=2,
+                Text(hint,fontSize=13.sp,color=OyoCss.mutedForeground,maxLines=2,
                     overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
-            if(current) Text("الحالي",Modifier.clip(OyoRadius.pillShape).background(Pale)
+            if(current) Text("الحالي",Modifier.clip(OyoRadius.pillShape).background(OyoCss.primarySoft)
                 .padding(horizontal=10.dp,vertical=4.dp),fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=OyoPrimaryDeep)
-            else Glyph("back",Muted,Modifier.size(18.dp))
+            else Glyph("back",OyoCss.mutedForeground,Modifier.size(18.dp))
         }
     }
 }

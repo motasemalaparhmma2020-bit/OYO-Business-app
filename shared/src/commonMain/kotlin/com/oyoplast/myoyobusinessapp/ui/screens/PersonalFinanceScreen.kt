@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import kotlin.math.abs
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 private val tabs=listOf("الرئيسية","الميزانية","الديون","حسابي")
 private val tabIcons=listOf("home","pie","coins","person")
@@ -63,7 +64,7 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
                 Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.CenterHorizontally,
                     verticalArrangement=Arrangement.spacedBy(3.dp)){
                     Tile(icon,dim=28)
-                    Text(title,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=Ink,
+                    Text(title,fontSize=12.sp,fontWeight=FontWeight.SemiBold,color=OyoCss.foreground,
                         textAlign=androidx.compose.ui.text.style.TextAlign.Center)
                     Text(money(value),fontSize=13.sp,fontWeight=FontWeight.Bold,color=color,
                         textAlign=androidx.compose.ui.text.style.TextAlign.Center)
@@ -71,7 +72,7 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
             } else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 Tile(icon,dim=36)
                 Column(Modifier.weight(1f)){
-                    Text(title,fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=Ink)
+                    Text(title,fontSize=13.sp,fontWeight=FontWeight.SemiBold,color=OyoCss.foreground)
                     Text(money(value),fontSize=15.sp,fontWeight=FontWeight.Bold,color=color)
                 }
             }
@@ -79,10 +80,10 @@ private fun categoryIcon(s:String)=when(s){"الطعام"->"food";"المواص�
     }
 }
 @Composable private fun Primary(label:String,onClick:()->Unit,modifier:Modifier=Modifier){
-    Button(onClick,modifier.heightIn(min=46.dp),shape=RoundedCornerShape(10.dp),colors=ButtonDefaults.buttonColors(containerColor=Blue)){Text(label,fontWeight=FontWeight.Bold)}
+    Button(onClick,modifier.heightIn(min=46.dp),shape=RoundedCornerShape(10.dp),colors=ButtonDefaults.buttonColors(containerColor=OyoCss.primary)){Text(label,fontWeight=FontWeight.Bold)}
 }
 @Composable private fun Secondary(label:String,onClick:()->Unit,modifier:Modifier=Modifier){
-    OutlinedButton(onClick,modifier.heightIn(min=44.dp),shape=RoundedCornerShape(9.dp)){Text(label,color=Blue,fontWeight=FontWeight.Medium)}
+    OutlinedButton(onClick,modifier.heightIn(min=44.dp),shape=RoundedCornerShape(9.dp)){Text(label,color=OyoCss.primary,fontWeight=FontWeight.Medium)}
 }
 @Composable
 fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable () -> Unit)?=null,onChangeAccount:()->Unit={}){
@@ -120,26 +121,26 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     val monthlyExpense=repository.monthAmount(month,PersonalKind.EXPENSE)
     val displayedDebts=repository.debts.filter{it.owed==owed && (it.name.contains(query,true)||it.phone.contains(query))}
     val activeDebts=displayedDebts.filter{repository.debtBalance(it.id)>0}
-    Box(Modifier.fillMaxSize().background(Bg),contentAlignment=Alignment.TopCenter){
+    Box(Modifier.fillMaxSize().background(OyoCss.background),contentAlignment=Alignment.TopCenter){
         Column(Modifier.widthIn(max=480.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
             OyoHeader("أويو للأفراد",page ?: listOf("ملخصي المالي","الميزانية الشهرية","الديون والأقساط","حسابي")[tab],
                 alerts.isNotEmpty(),"personal-notifications",logoSubtitle="Personal"){showPage("الإشعارات")}
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screenScroll).padding(horizontal=12.dp).testTag("personal-screen-"+tab),
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
-                if(!repository.durable) Text("معاينة فقط: الحفظ الدائم غير متاح.",color=Red,fontSize=12.sp)
+                if(!repository.durable) Text("معاينة فقط: الحفظ الدائم غير متاح.",color=OyoCss.destructive,fontSize=12.sp)
                 if(page!=null){
                     Row(verticalAlignment=Alignment.CenterVertically){Heading(page.orEmpty());Spacer(Modifier.weight(1f));TextButton({backPage()}){Text("رجوع")}}
                     when(page){
                         "خدمات أويو"->{ services?.invoke() }
                         "الإشعارات"->Panel(Modifier.fillMaxWidth()){
-                            if(alerts.isEmpty())Text("لا توجد تنبيهات حالياً.") else alerts.forEach{Text(it,color=Red);HorizontalDivider()}
+                            if(alerts.isEmpty())Text("لا توجد تنبيهات حالياً.") else alerts.forEach{Text(it,color=OyoCss.destructive);HorizontalDivider()}
                         }
                         "آخر الحركات","التقارير المالية","مصروفي هذا الشهر"->{
                             if(page=="التقارير المالية"){
-                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Metric("دخل الشهر",monthlyIncome,"coins",Green,Modifier.weight(1f));Metric("مصروف الشهر",monthlyExpense,"cart",Red,Modifier.weight(1f))}
+                                Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){Metric("دخل الشهر",monthlyIncome,"coins",OyoCss.success,Modifier.weight(1f));Metric("مصروف الشهر",monthlyExpense,"cart",OyoCss.destructive,Modifier.weight(1f))}
                                 MonthPicker(month){month=it}
-                                Metric("صافي الدخل",monthlyIncome-monthlyExpense,"chart",Blue,Modifier.fillMaxWidth())
-                                Text("رصيد محافظ "+repository.currency.title+": "+money(totals.cash),color=Muted)
+                                Metric("صافي الدخل",monthlyIncome-monthlyExpense,"chart",OyoCss.primary,Modifier.fillMaxWidth())
+                                Text("رصيد محافظ "+repository.currency.title+": "+money(totals.cash),color=OyoCss.mutedForeground)
                                 TextButton({showPage("حسابات العملات")}){Text("كشوف الحسابات بالعملات الأخرى")}
                             }
                             Panel(Modifier.fillMaxWidth()){
@@ -147,13 +148,13 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                                     page=="آخر الحركات" || (personalDate(e.timestamp).startsWith(month) &&
                                         (page!="مصروفي هذا الشهر" || e.kind==PersonalKind.EXPENSE))
                                 }
-                                if(page=="مصروفي هذا الشهر") Text(money(monthlyExpense),color=Red,fontWeight=FontWeight.Bold)
-                                if(visible.isEmpty())Text("لا توجد حركات في هذا العرض.",color=Muted)
+                                if(page=="مصروفي هذا الشهر") Text(money(monthlyExpense),color=OyoCss.destructive,fontWeight=FontWeight.Bold)
+                                if(visible.isEmpty())Text("لا توجد حركات في هذا العرض.",color=OyoCss.mutedForeground)
                                 visible.forEach{e->MovementRow(e){entry=e;showPage("تفاصيل العملية")};HorizontalDivider()}
                             }
                         }
                         "تفاصيل العملية"->entry?.let{e->Panel(Modifier.fillMaxWidth()){
-                            Text(e.kind.title,fontWeight=FontWeight.Bold);Text(money(e.amount),color=Blue,fontSize=20.sp)
+                            Text(e.kind.title,fontWeight=FontWeight.Bold);Text(money(e.amount),color=OyoCss.primary,fontSize=20.sp)
                             Text(e.note.ifBlank{"دون بيان"});Text("رقم الحركة: "+e.id);Text(personalDate(e.timestamp));Text("التصنيف: "+e.category)
                             Text("المحفظة: "+(repository.wallets.find{it.id==e.walletId}?.name?:e.walletId))
                         }}
@@ -161,9 +162,9 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             Panel(Modifier.fillMaxWidth()){
                                 Heading(d.name);Text(d.phone.ifBlank{"لا يوجد رقم هاتف"});Text(d.description)
                                 Text("الأصلي: "+money(repository.debtOriginal(d.id)))
-                                Text("المتبقي: "+money(repository.debtBalance(d.id)),color=Blue,fontWeight=FontWeight.Bold)
+                                Text("المتبقي: "+money(repository.debtBalance(d.id)),color=OyoCss.primary,fontWeight=FontWeight.Bold)
                                 Text("الاستحقاق الأول: "+d.dueDate.ifBlank{"غير محدد"})
-                                repository.nextInstallment(d.id)?.let { next -> Text("القسط التالي: "+money(next.amount)+" — "+next.dueDate,color=Blue) }
+                                repository.nextInstallment(d.id)?.let { next -> Text("القسط التالي: "+money(next.amount)+" — "+next.dueDate,color=OyoCss.primary) }
                                 if(d.installment>0)Text("القسط: "+money(d.installment))
                                 if(repository.debtBalance(d.id)>0)Primary(if(d.owed)"سند صرف" else "سند قبض",{openForm("settle")},Modifier.fillMaxWidth())
                             }
@@ -178,7 +179,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             Secondary("تعديل البيانات",{openForm("profile")},Modifier.fillMaxWidth())
                         }
                         "المحافظ والحسابات"->{
-                            Panel(Modifier.fillMaxWidth()){Heading("محافظ "+repository.currency.title);Text(money(totals.cash),color=Green,fontSize=22.sp)
+                            Panel(Modifier.fillMaxWidth()){Heading("محافظ "+repository.currency.title);Text(money(totals.cash),color=OyoCss.success,fontSize=22.sp)
                                 repository.wallets.forEach{w->MenuRow(w.name,"wallet",{openTransfer(source=w.id)},money(repository.walletBalance(w.id)));HorizontalDivider()}}
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 Secondary("إضافة محفظة",{openForm("wallet")},Modifier.weight(1f))
@@ -186,7 +187,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             }
                             Panel(Modifier.fillMaxWidth()) { MenuRow("حسابات العملات","coins",{showPage("حسابات العملات")})
                                 repository.currencyCash.links(repository.currencyCatalog,repository.currency.name).forEach{a->
-                                    Text(a.name+" • "+a.balance,color=Ink)
+                                    Text(a.name+" • "+a.balance,color=OyoCss.foreground)
                                 }
                             }
                         }
@@ -195,7 +196,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             repository.goals.forEach{g->Panel(Modifier.fillMaxWidth()){
                                 Heading(g.name);val current=repository.walletBalance(g.walletId)
                                 Text(money(current)+" من "+money(g.target))
-                                LinearProgressIndicator(progress={ (current.toDouble()/g.target).coerceIn(0.0,1.0).toFloat() },modifier=Modifier.fillMaxWidth(),color=Blue)
+                                LinearProgressIndicator(progress={ (current.toDouble()/g.target).coerceIn(0.0,1.0).toFloat() },modifier=Modifier.fillMaxWidth(),color=OyoCss.primary)
                                 Secondary("تحويل إلى الادخار",{openTransfer(target=g.walletId)},Modifier.fillMaxWidth())
                             }}
                             Primary("إضافة هدف",{openForm("goal")},Modifier.fillMaxWidth())
@@ -209,7 +210,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         "النسخ الاحتياطي والاستعادة"->PersonalBackup(repository)
                         "الإعدادات"->Panel(Modifier.fillMaxWidth()){
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("التنبيهات داخل التطبيق",Modifier.weight(1f));Switch(repository.profile.notifications,{ enabled -> scope.launch { settingsError = !repository.perform { saveProfile(profile.name,profile.phone,enabled) } } },enabled=!repository.saving)}
-                            if(settingsError)Text("تعذر حفظ الإعدادات.",color=Red)
+                            if(settingsError)Text("تعذر حفظ الإعدادات.",color=OyoCss.destructive)
                             PersonalNotificationControls()
                             Text("اللغة: العربية");Text("العملة: "+repository.currency.title);Text("الرصيد الافتتاحي: "+money(repository.openingBalance));Text("التخزين: "+if(repository.durable)"محلي" else "مؤقت")
                             Secondary("تغيير نوع الحساب",onChangeAccount,Modifier.fillMaxWidth())
@@ -234,17 +235,17 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             }
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",Red,Modifier.weight(1f)){month=repository.month;showPage("مصروفي هذا الشهر")}
-                            Metric("رصيد الدفتر",totals.cash,"coins",Blue,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
+                            Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",OyoCss.destructive,Modifier.weight(1f)){month=repository.month;showPage("مصروفي هذا الشهر")}
+                            Metric("رصيد الدفتر",totals.cash,"coins",OyoCss.primary,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                            Metric("ديوني عليّ",totals.owed,"hand",Red,Modifier.weight(1f)){debtPage(true)}
-                            Metric("ديون الناس لي",totals.receivable,"hand",Green,Modifier.weight(1f)){debtPage(false)}
+                            Metric("ديوني عليّ",totals.owed,"hand",OyoCss.destructive,Modifier.weight(1f)){debtPage(true)}
+                            Metric("ديون الناس لي",totals.receivable,"hand",OyoCss.success,Modifier.weight(1f)){debtPage(false)}
                         }
                         Panel(Modifier.fillMaxWidth()) {
                             MenuRow("حسابات العملات","coins",{showPage("حسابات العملات")})
                             repository.currencyCash.links(repository.currencyCatalog,repository.currency.name).forEach{a->
-                                Row(Modifier.fillMaxWidth()){Text(a.name,Modifier.weight(1f),color=Muted);Text(a.balance,color=Blue,fontWeight=FontWeight.Bold)}
+                                Row(Modifier.fillMaxWidth()){Text(a.name,Modifier.weight(1f),color=OyoCss.mutedForeground);Text(a.balance,color=OyoCss.primary,fontWeight=FontWeight.Bold)}
                             }
                         }
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -260,40 +261,40 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         ),"personal")
                         Panel(Modifier.fillMaxWidth()){
                             Row(verticalAlignment=Alignment.CenterVertically){Heading("حركات "+repository.currency.name);Spacer(Modifier.weight(1f));TextButton({showPage("آخر الحركات")}){Text("عرض الكل")}}
-                            if(repository.entries.isEmpty())Text("لا توجد حركات مسجلة بعد.",color=Muted)
+                            if(repository.entries.isEmpty())Text("لا توجد حركات مسجلة بعد.",color=OyoCss.mutedForeground)
                             repository.entries.asReversed().take(4).forEachIndexed{i,e->if(i>0)HorizontalDivider();MovementRow(e){entry=e;showPage("تفاصيل العملية")}}
                         }
                     }
                     1->{
                         Panel(Modifier.fillMaxWidth()){
-                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Tile("calendar",dim=42);Column{Heading("الميزانية الشهرية");Text("تابع خطتك المالية لهذا الشهر",color=Muted,fontSize=13.sp)}}
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Tile("calendar",dim=42);Column{Heading("الميزانية الشهرية");Text("تابع خطتك المالية لهذا الشهر",color=OyoCss.mutedForeground,fontSize=13.sp)}}
                         }
                         MonthPicker(month){month=it}
                         Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                            Metric("إجمالي الدخل",monthlyIncome,"coins",Green,Modifier.weight(1f))
-                            Metric("إجمالي المصروف",monthlyExpense,"cart",Red,Modifier.weight(1f))
-                            Metric("المتبقي",monthlyIncome-monthlyExpense,"wallet",Blue,Modifier.weight(1f))
+                            Metric("إجمالي الدخل",monthlyIncome,"coins",OyoCss.success,Modifier.weight(1f))
+                            Metric("إجمالي المصروف",monthlyExpense,"cart",OyoCss.destructive,Modifier.weight(1f))
+                            Metric("المتبقي",monthlyIncome-monthlyExpense,"wallet",OyoCss.primary,Modifier.weight(1f))
                         }
                         Panel(Modifier.fillMaxWidth()){
                             Heading("تفاصيل الميزانية")
                             val lines=repository.budgets.filter{it.month==month}
-                            if(lines.isEmpty())Text("لا توجد بنود ميزانية لهذا الشهر.",color=Muted)
+                            if(lines.isEmpty())Text("لا توجد بنود ميزانية لهذا الشهر.",color=OyoCss.mutedForeground)
                             lines.forEach{b->
                                 val used=repository.monthAmount(month,PersonalKind.EXPENSE,b.category)
                                 val ratio=used.toDouble()/b.limit
                                 Row(Modifier.fillMaxWidth().clickable{category=b.category;openForm("budget")},verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
                                     Tile(categoryIcon(b.category),dim=32);Text(b.category,Modifier.weight(1f),fontSize=13.sp,fontWeight=FontWeight.Bold)
-                                    Column(Modifier.weight(1.8f)){Text(money(used)+" من "+money(b.limit),fontSize=11.sp,color=Muted);Spacer(Modifier.height(5.dp))
-                                        LinearProgressIndicator(progress={ratio.coerceIn(0.0,1.0).toFloat()},modifier=Modifier.fillMaxWidth().height(7.dp),color=Blue,trackColor=Pale)}
-                                    Text((ratio*100).coerceAtMost(999999.0).toInt().toString()+"%",fontSize=12.sp,color=Blue,modifier=Modifier.background(Pale,RoundedCornerShape(12.dp)).padding(4.dp))
+                                    Column(Modifier.weight(1.8f)){Text(money(used)+" من "+money(b.limit),fontSize=11.sp,color=OyoCss.mutedForeground);Spacer(Modifier.height(5.dp))
+                                        LinearProgressIndicator(progress={ratio.coerceIn(0.0,1.0).toFloat()},modifier=Modifier.fillMaxWidth().height(7.dp),color=OyoCss.primary,trackColor=OyoCss.primarySoft)}
+                                    Text((ratio*100).coerceAtMost(999999.0).toInt().toString()+"%",fontSize=12.sp,color=OyoCss.primary,modifier=Modifier.background(OyoCss.primarySoft,RoundedCornerShape(12.dp)).padding(4.dp))
                                 }
                                 HorizontalDivider()
                             }
                         }
                         Heading("تنبيه الميزانية")
                         val warning=repository.budgets.filter{it.month==month && repository.monthAmount(month,PersonalKind.EXPENSE,it.category).toDouble()/it.limit>=0.85}
-                        if(warning.isEmpty())Panel(Modifier.fillMaxWidth()){Text("لا توجد تنبيهات ميزانية لهذا الشهر.",color=Muted)}
-                        warning.forEach{b->Panel(Modifier.fillMaxWidth()){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Glyph("warning",Red);Text("المتبقي في "+b.category+": "+money(b.limit-repository.monthAmount(month,PersonalKind.EXPENSE,b.category)),color=Red)}}}
+                        if(warning.isEmpty())Panel(Modifier.fillMaxWidth()){Text("لا توجد تنبيهات ميزانية لهذا الشهر.",color=OyoCss.mutedForeground)}
+                        warning.forEach{b->Panel(Modifier.fillMaxWidth()){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){Glyph("warning",OyoCss.destructive);Text("المتبقي في "+b.category+": "+money(b.limit-repository.monthAmount(month,PersonalKind.EXPENSE,b.category)),color=OyoCss.destructive)}}}
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Primary("تعديل الميزانية",{category=repository.budgets.firstOrNull{it.month==month}?.category.orEmpty();openForm("budget")},Modifier.weight(1f))
                             Secondary("إضافة بند",{category="";openForm("budget")},Modifier.weight(1f))
@@ -305,24 +306,24 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         val remaining=if(owed)totals.owed else totals.receivable
                         val upcoming=all.mapNotNull{repository.nextInstallment(it.id)}.minByOrNull{it.dueDate}
                         Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){
-                            if(total!=null) Metric("إجمالي الديون",total,"coins",if(owed)Red else Green,Modifier.weight(1f))
-                            else Panel(Modifier.weight(1f)){Text("إجمالي الديون");Text("يتجاوز نطاق العرض العددي",color=Red,fontSize=12.sp)}
-                            Metric("القسط القادم",upcoming?.amount?:0,"calendar",Red,Modifier.weight(1f))
+                            if(total!=null) Metric("إجمالي الديون",total,"coins",if(owed)OyoCss.destructive else OyoCss.success,Modifier.weight(1f))
+                            else Panel(Modifier.weight(1f)){Text("إجمالي الديون");Text("يتجاوز نطاق العرض العددي",color=OyoCss.destructive,fontSize=12.sp)}
+                            Metric("القسط القادم",upcoming?.amount?:0,"calendar",OyoCss.destructive,Modifier.weight(1f))
                         }
-                        Metric("المتبقي",remaining,"wallet",Blue,Modifier.fillMaxWidth())
-                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(owed,{owed=true},label={Text("ديوني عليّ")});FilterChip(!owed,{owed=false},label={Text("ديون الناس لي")})}
+                        Metric("المتبقي",remaining,"wallet",OyoCss.primary,Modifier.fillMaxWidth())
+                        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){OyoChip("ديوني عليّ", owed) { owed=true };OyoChip("ديون الناس لي", !owed) { owed=false }}
                         OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth(),singleLine=true,label={Text("بحث بالاسم أو الهاتف")})
                         Heading("قائمة ديوني")
-                        if(displayedDebts.isEmpty())Panel(Modifier.fillMaxWidth()){Text("لا توجد ديون مسجلة.",color=Muted)}
+                        if(displayedDebts.isEmpty())Panel(Modifier.fillMaxWidth()){Text("لا توجد ديون مسجلة.",color=OyoCss.mutedForeground)}
                         displayedDebts.forEach{d->
                             val left=repository.debtBalance(d.id);val next=repository.nextInstallment(d.id);val late=next!=null&&next.dueDate<repository.today
                             Panel(Modifier.fillMaxWidth()){
-                                Row(verticalAlignment=Alignment.CenterVertically){Tile("coins");Column(Modifier.weight(1f)){Text(d.name,fontWeight=FontWeight.Bold);Text(d.description,color=Muted,fontSize=12.sp)}
-                                    Text(if(left==0L)"مسدد" else if(late)"متأخر" else "نشط",color=if(late)Red else Green,fontSize=12.sp)}
+                                Row(verticalAlignment=Alignment.CenterVertically){Tile("coins");Column(Modifier.weight(1f)){Text(d.name,fontWeight=FontWeight.Bold);Text(d.description,color=OyoCss.mutedForeground,fontSize=12.sp)}
+                                    Text(if(left==0L)"مسدد" else if(late)"متأخر" else "نشط",color=if(late)OyoCss.destructive else OyoCss.success,fontSize=12.sp)}
                                 Row(horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                                    Column(Modifier.weight(1f)){Text("المبلغ الأصلي",fontSize=11.sp,color=Muted);Text(money(repository.debtOriginal(d.id)),fontSize=12.sp,fontWeight=FontWeight.Bold)}
-                                    Column(Modifier.weight(1f)){Text("المتبقي",fontSize=11.sp,color=Muted);Text(money(left),fontSize=12.sp,color=if(late)Red else Blue)}
-                                    Column(Modifier.weight(1.2f)){Text("تاريخ الاستحقاق",fontSize=11.sp,color=Muted);Text(next?.dueDate ?: "—",fontSize=12.sp)}
+                                    Column(Modifier.weight(1f)){Text("المبلغ الأصلي",fontSize=11.sp,color=OyoCss.mutedForeground);Text(money(repository.debtOriginal(d.id)),fontSize=12.sp,fontWeight=FontWeight.Bold)}
+                                    Column(Modifier.weight(1f)){Text("المتبقي",fontSize=11.sp,color=OyoCss.mutedForeground);Text(money(left),fontSize=12.sp,color=if(late)OyoCss.destructive else OyoCss.primary)}
+                                    Column(Modifier.weight(1.2f)){Text("تاريخ الاستحقاق",fontSize=11.sp,color=OyoCss.mutedForeground);Text(next?.dueDate ?: "—",fontSize=12.sp)}
                                 }
                                 HorizontalDivider()
                                 Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -347,7 +348,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             val items=listOf("البيانات الشخصية" to "person","المحافظ والحسابات" to "wallet","العملات" to "coins","الأهداف والادخار" to "target",
                                 "التقارير المالية" to "chart","النسخ الاحتياطي والاستعادة" to "cloud","الإشعارات" to "bell",
                                 "الإعدادات" to "gear","المساعدة والدعم" to "info","حول أويو" to "info")
-                            items.forEachIndexed{i,(label,icon)->if(i>0)HorizontalDivider(color=Border);MenuRow(label,icon,{showPage(label)})}
+                            items.forEachIndexed{i,(label,icon)->if(i>0)HorizontalDivider(color=OyoCss.border);MenuRow(label,icon,{showPage(label)})}
                         }
                     }
                 }
@@ -385,8 +386,8 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     val neutral=e.kind in listOf(PersonalKind.TRANSFER,PersonalKind.OPEN_OWED,PersonalKind.OPEN_RECEIVABLE)
     Row(Modifier.fillMaxWidth().testTag("personal-movement-"+e.id).clickable(role=Role.Button,onClick=onClick).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
         Tile(movementIcon(e.kind),dim=34)
-        Column(Modifier.weight(1f)){Text(e.note.ifBlank{e.kind.title},fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(e.kind.title,fontSize=11.sp,color=Muted)}
-        Column(horizontalAlignment=Alignment.End){Text((if(neutral)"" else if(incoming(e.kind))"+" else "−")+money(e.amount),fontSize=13.sp,fontWeight=FontWeight.Bold,color=if(neutral)Blue else if(incoming(e.kind))Green else Red);Text(personalDate(e.timestamp),fontSize=11.sp,color=Muted)}
+        Column(Modifier.weight(1f)){Text(e.note.ifBlank{e.kind.title},fontSize=13.sp,fontWeight=FontWeight.Bold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(e.kind.title,fontSize=11.sp,color=OyoCss.mutedForeground)}
+        Column(horizontalAlignment=Alignment.End){Text((if(neutral)"" else if(incoming(e.kind))"+" else "−")+money(e.amount),fontSize=13.sp,fontWeight=FontWeight.Bold,color=if(neutral)OyoCss.primary else if(incoming(e.kind))OyoCss.success else OyoCss.destructive);Text(personalDate(e.timestamp),fontSize=11.sp,color=OyoCss.mutedForeground)}
     }
 }
 
@@ -428,7 +429,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     AlertDialog(onDismissRequest={if(!repo.saving)onClose()},title={Text(title)},text={
         Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             if(kind=="profile") {
-                if(repo.profile.identity==null && repo.profile.name.isNotBlank()) Text("الاسم الحالي: "+repo.profile.name,color=Muted)
+                if(repo.profile.identity==null && repo.profile.name.isNotBlank()) Text("الاسم الحالي: "+repo.profile.name,color=OyoCss.mutedForeground)
                 PersonalDetailsFields(identityDraft,!repo.saving,error)
             }
             if(kind in listOf("debt","advance","wallet","goal","budget"))OutlinedTextField(name,{name=it.take(120);error=false},label={Text(if(kind=="budget")"اسم البند / التصنيف" else "الاسم")},singleLine=true,modifier=Modifier.fillMaxWidth(),readOnly=editingBudget,enabled=!repo.saving)
@@ -436,25 +437,28 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
             if(kind !in listOf("profile","wallet"))OutlinedTextField(amount,{amount=it.take(19);error=false},label={Text("المبلغ ("+repo.currency.symbol+")")},singleLine=true)
             if(kind=="expense"){
                 Text("التصنيف")
-                (categories+repo.budgets.map{it.category}).distinct().forEach{c->FilterChip(cat==c,{cat=c},label={Text(c)})}
+                (categories+repo.budgets.map{it.category}).distinct().forEach{c->OyoChip(c, cat==c) { cat=c }}
             }
             if(kind=="debt"||kind=="advance"){
-                Row{FilterChip(owed,{owed=true},label={Text("عليّ")});Spacer(Modifier.width(5.dp));FilterChip(!owed,{owed=false},label={Text("لي")})}
+                Row{OyoChip("عليّ", owed) { owed=true };Spacer(Modifier.width(5.dp));OyoChip("لي", !owed) { owed=false }}
                 Row(verticalAlignment=Alignment.CenterVertically){Text("سلفة نقدية جديدة (لا دين سابق)",Modifier.weight(1f));Switch(cash,{cash=it})}
                 OutlinedTextField(due,{due=it.take(10)},label={Text("تاريخ الاستحقاق YYYY-MM-DD")},singleLine=true)
                 OutlinedTextField(installment,{installment=it.take(19)},label={Text("مبلغ القسط الشهري — اختياري")},singleLine=true)
             }
             if(kind in listOf("income","expense","settle","legacy","transfer")||((kind=="debt"||kind=="advance")&&cash)){
                 Text(if(kind=="transfer")"من محفظة" else "المحفظة")
-                repo.wallets.forEach{w->FilterChip(wallet==w.id,{
-                    wallet=w.id
-                    if(kind=="transfer"&&target==wallet)target=repo.wallets.firstOrNull{it.id!=wallet}?.id.orEmpty()
-                    error=false
-                },label={Text(w.name+" · "+money(repo.walletBalance(w.id)))},enabled=!repo.saving)}
+                repo.wallets.forEach{w->
+                    OyoChip(w.name+" · "+money(repo.walletBalance(w.id)), wallet==w.id) {
+                        if (repo.saving) return@OyoChip
+                        wallet=w.id
+                        if(kind=="transfer"&&target==wallet)target=repo.wallets.firstOrNull{it.id!=wallet}?.id.orEmpty()
+                        error=false
+                    }
+                }
             }
-            if(kind=="transfer"){Text("إلى محفظة");repo.wallets.filter{it.id!=wallet}.forEach{w->FilterChip(target==w.id,{target=w.id;error=false},label={Text(w.name)},enabled=!repo.saving)};if(repo.wallets.size<2)Text("أضف محفظة أخرى أولاً.",color=Red)}
+            if(kind=="transfer"){Text("إلى محفظة");repo.wallets.filter{it.id!=wallet}.forEach{w->FilterChip(target==w.id,{target=w.id;error=false},label={Text(w.name)},enabled=!repo.saving)};if(repo.wallets.size<2)Text("أضف محفظة أخرى أولاً.",color=OyoCss.destructive)}
             if(kind in listOf("income","expense","debt","advance","settle","legacy","transfer"))OutlinedTextField(note,{note=it.take(240)},label={Text("البيان")})
-            if(error)Text(if(kind=="budget"&&!editingBudget&&repo.budgets.any{it.month==month&&it.category==name.trim()})"البند موجود. اختره من قائمة الميزانية لتعديله." else "تعذر الحفظ. تحقق من البيانات والرصيد والاستحقاق أو أعد فتح التطبيق.",color=Red)
+            if(error)Text(if(kind=="budget"&&!editingBudget&&repo.budgets.any{it.month==month&&it.category==name.trim()})"البند موجود. اختره من قائمة الميزانية لتعديله." else "تعذر الحفظ. تحقق من البيانات والرصيد والاستحقاق أو أعد فتح التطبيق.",color=OyoCss.destructive)
         }
     },confirmButton={TextButton(onClick={scope.launch { if(repo.perform { save(this) })onClose() else error=true }},enabled=!repo.saving&&id.isNotBlank()&&(kind!="transfer"||(wallet!=target&&target.isNotBlank()))&&(kind in listOf("profile","wallet")||(a!=null&&a>0L))){Text("حفظ")}},dismissButton={TextButton(onClick=onClose,enabled=!repo.saving){Text("إلغاء")}})
 }
@@ -512,8 +516,8 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
 // Used by the existing commercial screens; retained unchanged in behavior.
 @Composable
 fun MetricCard(label:String,value:String,color:Color,modifier:Modifier=Modifier){
-    Card(shape=RoundedCornerShape(12.dp),colors=CardDefaults.cardColors(containerColor=Color.White),modifier=modifier){
-        Column(Modifier.padding(16.dp)){Text(label,fontSize=13.sp,color=Muted);Spacer(Modifier.height(6.dp));Text(value,fontSize=18.sp,fontWeight=FontWeight.Bold,color=color)}
+    Panel(modifier = modifier) {
+        Column(Modifier.padding(16.dp)){Text(label,fontSize=13.sp,color=OyoCss.mutedForeground);Spacer(Modifier.height(6.dp));Text(value,fontSize=18.sp,fontWeight=FontWeight.Bold,color=color)}
     }
 }
 

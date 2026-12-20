@@ -33,6 +33,7 @@ import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.model.*
 import com.oyoplast.myoyobusinessapp.ui.theme.*
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 private enum class PosStep { CATALOG, CART, PAYMENT, RECEIPT }
 private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("آجل"), PARTIAL("جزئي وآجل") }
@@ -106,7 +107,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
         step = PosStep.CATALOG
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
+    Column(Modifier.fillMaxSize().background(OyoCss.background)) {
         PosHeader(
             when (step) {
                 PosStep.CATALOG -> "نقطة البيع السريع (POS)"
@@ -626,8 +627,8 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
             message?.let {
                 Row(Modifier.fillMaxWidth().clip(OyoRadius.buttonShape).background(OyoDangerSoft).padding(10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Glyph("warning", Red, Modifier.size(16.dp))
-                    Text(it, color = Red, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    Glyph("warning", OyoCss.destructive, Modifier.size(16.dp))
+                    Text(it, color = OyoCss.destructive, fontSize = 12.sp, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -653,7 +654,7 @@ private fun PosHeader(title: String, icon: String, back: (() -> Unit)?) {
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Bg))
+        Box(Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(OyoCss.background))
     }
 }
 
@@ -661,22 +662,22 @@ private fun PosHeader(title: String, icon: String, back: (() -> Unit)?) {
 private fun PosSearch(value: String, onChange: (String) -> Unit, onScan: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).height(48.dp).oyoCard(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.padding(4.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).background(Blue), contentAlignment = Alignment.Center) {
+            Box(Modifier.padding(4.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primary), contentAlignment = Alignment.Center) {
                 Glyph("search", Color.White, Modifier.size(20.dp))
             }
             androidx.compose.foundation.text.BasicTextField(value, onChange,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp), singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = Ink),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = OyoCss.foreground),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) Text("ابحث عن صنف أو امسح الباركود", fontSize = 13.sp, color = Muted,
+                        if (value.isEmpty()) Text("ابحث عن صنف أو امسح الباركود", fontSize = 13.sp, color = OyoCss.mutedForeground,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         inner()
                     }
                 })
         }
         Box(Modifier.size(48.dp).oyoCard().clickable(role = Role.Button, onClick = onScan), contentAlignment = Alignment.Center) {
-            Glyph("scan", Blue, Modifier.size(24.dp))
+            Glyph("scan", OyoCss.primary, Modifier.size(24.dp))
         }
     }
 }
@@ -702,9 +703,9 @@ private fun CartBar(count: Int, total: Long?) {
 
 @Composable
 private fun QtyButton(label: String, onClick: () -> Unit) {
-    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(Pale)
+    Box(Modifier.size(36.dp).clip(RoundedCornerShape(10.dp)).background(OyoCss.primarySoft)
         .clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Text(label, color = Blue, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(label, color = OyoCss.primary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
     }
 }
 
@@ -724,7 +725,7 @@ private fun PosTotals(primary: Long?, secondary: Long?, net: Long?, label: Strin
         PosRow(label, primary)
         if (secondary != null) PosRow("الخصم", secondary)
         if (net != null) {
-            HorizontalDivider(color = Border)
+            HorizontalDivider(color = OyoCss.border)
             PosRow("الصافي", net, strong = true)
         }
     }
@@ -733,9 +734,9 @@ private fun PosTotals(primary: Long?, secondary: Long?, net: Long?, label: Strin
 @Composable
 private fun PosRow(label: String, amount: Long?, strong: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = if (strong) Ink else Muted, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal,
+        Text(label, color = if (strong) OyoCss.foreground else OyoCss.mutedForeground, fontWeight = if (strong) FontWeight.Bold else FontWeight.Normal,
             fontSize = if (strong) 16.sp else 14.sp)
-        Text(amount?.rials() ?: "—", color = if (strong) Blue else Ink,
+        Text(amount?.rials() ?: "—", color = if (strong) OyoCss.primary else OyoCss.foreground,
             fontWeight = if (strong) FontWeight.Bold else FontWeight.SemiBold,
             fontSize = if (strong) 18.sp else 14.sp, maxLines = 1)
     }
@@ -746,7 +747,7 @@ private fun PosLine(label: String, amount: Long?) {
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
-            Text(amount?.rials() ?: "—", color = Blue, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
+            Text(amount?.rials() ?: "—", color = OyoCss.primary, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
         }
     }
 }

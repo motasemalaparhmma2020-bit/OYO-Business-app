@@ -47,36 +47,36 @@ internal data class VoucherAccount(val id:String,val code:String,val name:String
     val valid=amount!=null && rate!=null && account!=null && equivalent!=null && equivalent<=debtBalance &&
         (receipt || amount<=account.balance)
     val title=if(receipt)"سند قبض" else "سند صرف"
-    AlertDialog(onDismissRequest={if(!busy)onClose()},containerColor=Color.White,titleContentColor=Ink,textContentColor=Ink,
+    AlertDialog(onDismissRequest={if(!busy)onClose()},containerColor=Color.White,titleContentColor=OyoCss.foreground,textContentColor=OyoCss.foreground,
         title={Text(title,fontWeight=FontWeight.Bold)},text={
             Column(Modifier.fillMaxWidth().heightIn(max=520.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
-                Text(party,fontWeight=FontWeight.Bold,color=Ink,fontSize=18.sp)
-                Text("الدين المتبقي: "+money(base,debtBalance),color=Blue,fontWeight=FontWeight.Bold)
+                Text(party,fontWeight=FontWeight.Bold,color=OyoCss.foreground,fontSize=18.sp)
+                Text("الدين المتبقي: "+money(base,debtBalance),color=OyoCss.primary,fontWeight=FontWeight.Bold)
                 if(saved!=null){
                     Surface(color=OyoCss.primarySoft,shape=androidx.compose.foundation.shape.RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()){
                         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
-                            Text("تم حفظ السند محليًا",color=Blue,fontWeight=FontWeight.Bold)
+                            Text("تم حفظ السند محليًا",color=OyoCss.primary,fontWeight=FontWeight.Bold)
                             Text("رقم السند: "+saved)
-                            Text(money(code,savedAmount),fontSize=24.sp,fontWeight=FontWeight.Bold,color=Blue)
+                            Text(money(code,savedAmount),fontSize=24.sp,fontWeight=FontWeight.Bold,color=OyoCss.primary)
                             Text("تسوية الدين: "+money(base,savedEquivalent))
                             if(code!=base)Text("سعر الصرف المسجل: "+formatFx(savedRate,4)+" ر.ي")
                             Text("الحساب: "+(account?.name?:code))
                             Text(note.ifBlank{"دون بيان"})
                         }
                     }
-                    Text("لم يُرسل للطرف الآخر. هذه عملية محلية.",color=Muted,fontSize=12.sp)
+                    Text("لم يُرسل للطرف الآخر. هذه عملية محلية.",color=OyoCss.mutedForeground,fontSize=12.sp)
                 }else{
-                    Text("العملة",color=Muted,fontSize=13.sp)
+                    Text("العملة",color=OyoCss.mutedForeground,fontSize=13.sp)
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(5.dp)){
                         listOf("YER" to "يمني","SAR" to "سعودي","USD" to "دولار").forEach{(c,label)->
                             FilterChip(code==c,{code=c;error=""},label={Text(label)},enabled=!busy,modifier=Modifier.weight(1f).testTag("voucher-code-"+c))
                         }
                     }
-                    Text(if(receipt)"الإيداع في" else "الدفع من",color=Muted,fontSize=13.sp)
+                    Text(if(receipt)"الإيداع في" else "الدفع من",color=OyoCss.mutedForeground,fontSize=13.sp)
                     available.forEach{a->
                         Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                             RadioButton(accountId==a.id,{accountId=a.id;error=""},enabled=!busy)
-                            Column(Modifier.weight(1f)){Text(a.name);Text(money(code,a.balance),color=Muted,fontSize=12.sp)}
+                            Column(Modifier.weight(1f)){Text(a.name);Text(money(code,a.balance),color=OyoCss.mutedForeground,fontSize=12.sp)}
                         }
                     }
                     OutlinedTextField(amountText,{amountText=it.take(18);error=""},Modifier.fillMaxWidth().testTag("voucher-amount"),
@@ -84,13 +84,13 @@ internal data class VoucherAccount(val id:String,val code:String,val name:String
                         enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
                     if(code!=base && code!="YER")OutlinedTextField(rateText,{rateText=it.take(16);error=""},Modifier.fillMaxWidth().testTag("voucher-rate"),
                         label={Text("سعر هذه العملية بالريال اليمني")},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
-                    if(code!=base && code=="YER") Text("الريال اليمني: السعر المرجعي 1",color=Muted,fontSize=12.sp)
+                    if(code!=base && code=="YER") Text("الريال اليمني: السعر المرجعي 1",color=OyoCss.mutedForeground,fontSize=12.sp)
                     if(equivalent!=null)Surface(color=OyoCss.primarySoft,modifier=Modifier.fillMaxWidth()){
-                        Column(Modifier.padding(10.dp)){Text("المبلغ المخصوم من الدين",color=Muted,fontSize=12.sp);Text(money(base,equivalent),color=Blue,fontSize=19.sp,fontWeight=FontWeight.Bold)}
+                        Column(Modifier.padding(10.dp)){Text("المبلغ المخصوم من الدين",color=OyoCss.mutedForeground,fontSize=12.sp);Text(money(base,equivalent),color=OyoCss.primary,fontSize=19.sp,fontWeight=FontWeight.Bold)}
                     }
                     OutlinedTextField(note,{note=it.take(240)},Modifier.fillMaxWidth().testTag("voucher-note"),label={Text("البيان (اختياري)")},enabled=!busy)
                     if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error,fontSize=13.sp)
-                    if(!enabled)Text("الحفظ غير متاح لهذا الحساب.",color=Muted,fontSize=12.sp)
+                    if(!enabled)Text("الحفظ غير متاح لهذا الحساب.",color=OyoCss.mutedForeground,fontSize=12.sp)
                 }
             }
         },confirmButton={
@@ -141,9 +141,9 @@ internal data class VoucherAccount(val id:String,val code:String,val name:String
 @Composable internal fun CurrencyVoucherLine(catalog:CurrencyCatalog,base:String,movement:CurrencyCashMovement){
     val v=movement.settlement?:return
     Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){
-        Text(movement.kind.title+" • "+catalog.nativeMoney(movement.code,movement.amount),fontWeight=FontWeight.Bold,color=Blue)
-        Text("سدد: "+catalog.nativeMoney(base,v.baseAmount)+" • سعر الصرف "+formatFx(movement.rate,4),fontSize=12.sp,color=Muted)
-        Text(movement.id+" • "+personalDate(movement.at),fontSize=12.sp,color=Muted)
+        Text(movement.kind.title+" • "+catalog.nativeMoney(movement.code,movement.amount),fontWeight=FontWeight.Bold,color=OyoCss.primary)
+        Text("سدد: "+catalog.nativeMoney(base,v.baseAmount)+" • سعر الصرف "+formatFx(movement.rate,4),fontSize=12.sp,color=OyoCss.mutedForeground)
+        Text(movement.id+" • "+personalDate(movement.at),fontSize=12.sp,color=OyoCss.mutedForeground)
         if(movement.note.isNotBlank())Text(movement.note,fontSize=13.sp)
     }
 }

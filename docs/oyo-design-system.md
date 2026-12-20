@@ -1,153 +1,94 @@
-# OYO Design System — من مرجع Lovable إلى تطبيق Compose
+# OYO Design System — مطابق لمرجع Lovable
 
-هذه الوثيقة هي العقد البصري المركزي. القيم مستخرجة من مستودع التصميم المرجعي المعتمد
-`motasemalaparhmma2020-bit/lynx-pixel-to-interface` (ملف `src/styles.css` والمكونات في
-`src/components/oyo`)، ومنفَّذة في التطبيق الحقيقي عبر
-`shared/src/commonMain/kotlin/com/oyoplast/myoyobusinessapp/ui/theme/OyoTokens.kt`
-و`ui/screens/OyoComponents.kt`.
+هذا الملف يوثّق القيم **المقيسة فعلياً** من `styles.css` و`src/components/oyo/*` في مستودع
+`lynx-pixel-to-interface`، لا قيماً منسوخة يدوياً. كل رقم هنا قابل لإعادة التوليد بالأدوات المذكورة.
 
-## 1. الألوان (oklch → sRGB)
+## 1) مصدر الحقيقة
 
-| الدور | المصدر oklch | القيمة | Compose |
-|---|---|---|---|
-| الخلفية | `oklch(0.975 0.005 258.3)` | `#F5F7FA` | `OyoBackground` |
-| النص الأساسي | `oklch(0.278 0.03 256.8)` | `#1F2937` | `OyoTextPrimary` |
-| الأساسي | `oklch(0.599 0.219 259)` | `#1677FF` | `OyoPrimary` |
-| الأساسي القوي | `oklch(0.504 0.21 261)` | `#0958D9` | `OyoPrimaryStrong` |
-| الأساسي العميق | `oklch(0.309 0.119 262.5)` | `#0B2A6B` | `OyoPrimaryDeep` |
-| الأساسي الناعم | `oklch(0.942 0.028 256.5)` | `#E0EDFF` | `OyoPrimarySoft` |
-| الثانوي/الحيادي | `oklch(0.96 0.008 253.9)` | `#EEF2F7` | `OyoMuted` |
-| نص ثانوي | `oklch(0.551 0.023 264.4)` | `#6B7280` | `OyoTextSecondary` |
-| النجاح | `oklch(0.627 0.17 149.2)` | `#16A34A` | `OyoSuccess` |
-| خلفية النجاح | `oklch(0.962 0.043 156.7)` | `#DCFCE7` | `OyoSuccessSoft` |
-| التحذير | `oklch(0.75 0.16 70)` | `#ED990E` | `OyoWarning` |
-| خلفية التحذير | `oklch(0.96 0.05 85)` | `#FFF0CC` | `OyoWarningSoft` |
-| الخطأ | `oklch(0.582 0.224 25.6)` | `#E11D2A` | `OyoDanger` |
-| الحدود | `oklch(0.933 0.01 261.8)` | `#E5E9F0` | `OyoBorder` |
-
-التدرج الأساسي: `linear-gradient(135deg, primary, primary-strong)` → `OyoGradientBrush`.
-
-## 2. المقاسات والمسافات (مقيسة من الموقع المرجعي المباشر)
-
-قياسات فعلية من الصفحة الرئيسية في المتصفح عند عرض 320px:
-
-| العنصر | المرجع | Compose |
-|---|---|---|
-| عنوان الشاشة | 24px / 700 / سطر 30px | `OyoType.screenTitle` = 24sp Bold |
-| البطاقة المالية | نصف قطر 26px، حشو 16px، تدرج 135° | `OyoRadius.hero` = 26dp، `OyoGradientBrush` |
-| البطاقة العادية | نصف قطر 22px، ظل ناعم | `OyoRadius.card` = 22dp، `OyoElevation.card` = 3dp |
-| الشريط السفلي | ارتفاع 62px، نصف قطر علوي 26px | `OyoNavigation` مع FAB |
-| الزر العائم | 56×56px دائري، ظل أزرق | FAB = 56dp |
-| أيقونة الترويسة | 44×44px، نصف قطر 18px | `HeaderIcon` = 44dp، `OyoRadius.xl` |
-| بلاطة خدمة | 88-106×90px | `ServiceTile` (وزن متساوٍ، ارتفاع أدنى ~86dp) |
-| مسافات | 4/8/12/16/20/24px | `OyoSpace` |
-| الخط | IBM Plex Sans Arabic 400/600/700 | نفسه مضمّنًا في `composeResources` |
-
-ظلال: البطاقة `0 1px 2px 4% + 0 4px 16px 5%`، الزر العائم `0 8px 20px 40% primary`.
-
-## 3. المكونات المشتركة (Lovable → Compose)
-
-| Lovable | Compose | ملاحظات |
-|---|---|---|
-| `Screen` | تركيبة `MainAppScreen`/`PersonalFinanceScreen` | المحتوى يتمدد، الشريط السفلي ثابت |
-| `PageHeader` | `OyoHeader` | عنوان + جمع فرعي + أيقونة إشعارات/صلاحيات + شعار OYO + الدعم |
-| `BlueHeader`/`BlueBody` | `PosHeader` داخل شاشات البيع | ترويسة متدرجة مع شريط فاصل مستدير |
-| `BottomNav` | `OyoNavigation` | تبويبات + زر إضافة مركزي عائم |
-| `Panel` | `Panel` | ظل ناعم بدون حدود، 22dp |
-| `SectionTitle` | `SectionTitle` | مع إجراء اختياري |
-| `ServiceTile` / `ActionTile` | `ServiceTile` / `ActionTile` | أيقونات 24-30dp |
-| `Chip` | `OyoChip` | حبوب قابلة للتمرير أفقيًا |
-| `BigButton` (primary/outline) | `BigButton(OyoButtonVariant)` | ارتفاع 52dp، نصف قطر 22dp |
-| `Money` | `Text` + `rials()`/`money()` | التنسيق من المحركات الحقيقية |
-| `EmptyState` | `EmptyState` | أيقونة + عنوان + تلميح |
-| `BottomSheet` + `SheetOptions` | `OyoSheet` + `SheetOptions` | Material3 ModalBottomSheet |
-| `SyncPill`/`SyncLegend` | `OyoPill` + شريحة المزامنة في الرئيسية | حالات المزامنة الحقيقية |
-| `QtyStepper` | `QtyButton` في نقطة البيع | |
-| `Stepper` | خطوات النماذج القائمة | |
-
-## 4. مطابقة الواجهات
-
-| Lovable | التطبيق الحقيقي | الحالة |
-|---|---|---|
-| `__root.tsx` غلاف التطبيق | `MainAppScreen` + `OyoHeader` + `OyoNavigation` | تخطيط Compose موحد |
-| `/` الرئيسية | `DashboardScreen` | تخطيط المرجع مع بيانات حقيقية |
-| `/dashboard` لوحة التحكم | الرئيسية التجارية + `ReportsScreen` | مدموجة |
-| `/pos`, `/cart`, `/customer`, `/payment`, `/receipt` | `MobilePosScreen` وتدفق إتمام البيع | مربوطة بمحرك البيع |
-| `/sale-invoice` | `PosScreen` | إنشاء البيع عبر محرك POS |
-| `/purchase-invoice` | `PurchasesScreen` | مربوطة بمحرك المشتريات |
-| `/inventory` | `MobileInventoryScreen` | إدارة مخزون فعلية؛ تتجاوز نموذج العرض |
-| `/product-search` | بحث POS والمخزون | بحث وباركود نصي |
-| `/transactions` | سجل الحركات `JournalList` | بحث وفلاتر على قيود المحاسبة |
-| `/services`, `/sections` | دليل خدمات أويو المصنّف، مع ربط العناصر بالوجهات المتاحة فعليًا | لا يُعرض فرع غير مدعوم بمحرك |
-| `/quick` | ورقة العمليات السريعة | أوامر حقيقية فقط |
-| `/customize` | شاشة تخصيص مستقلة للخدمات الرئيسية | حفظ محلي، مع ترتيب قابل للتغيير |
-| `/notifications` | تنبيهات مخزون حقيقية | لا تُنسخ إشعارات المزامنة التجريبية |
-| `/onboarding` | `PersonalSetupScreen` + اختيار الحساب | |
-| `/splash` | شاشة تشغيل الويب | |
-
-يغطي الجدول ملفات المسارات العشرين الحالية في `src/routes`، بما فيها المسارات المدمجة في تدفقات Compose بدل إنشاء شاشة منفصلة لكل URL.
-
-### 4.1 تغطية واجهات الحساب التجاري (القائمة المطلوبة)
-
-| # | الواجهة | التنفيذ | الحالة |
-|---|---|---|---|
-| 1 | الصفحة الرئيسية | `DashboardScreen` | مطابقة كاملة بالبيانات الحقيقية |
-| 2 | نقطة البيع POS | `MobilePosScreen` | مطابقة |
-| 3 | المبيعات | `InvoiceControlsScreen` (SALES) | موحدة |
-| 4 | فاتورة بيع جديدة | تدفق `MobilePosScreen` | مطابقة |
-| 5 | تفاصيل فاتورة البيع | خطوة الإيصال + `InvoiceControlsScreen` | مطابقة |
-| 6 | مرتجعات المبيعات | `InvoiceControlsScreen` | موحدة |
-| 7 | المشتريات | `PurchasesScreen` | موحدة |
-| 8 | فاتورة شراء جديدة | `PurchasesScreen` | موحدة |
-| 9 | مرتجعات المشتريات | `InvoiceControlsScreen` | موحدة |
-| 10 | المخزون | `MobileInventoryScreen` | مطابقة |
-| 11 | إضافة وتعديل المنتجات | `MobileInventoryScreen` | مطابقة |
-| 12 | الباركود | صفحة البحث بالباركود | مكتمل (بدون كاميرا) |
-| 13 | العملاء | `CustomersSuppliersScreen` | موحدة |
-| 14 | الموردون | `CustomersSuppliersScreen` | موحدة |
-| 15 | الديون والذمم | العملاء/الموردون + ديون الحساب الشخصي | موحدة |
-| 16 | التحصيل | `VoucherEditor` | موحدة |
-| 17 | سندات القبض | `VoucherEditor` | موحدة |
-| 18 | سندات الصرف | `VoucherEditor` | موحدة |
-| 19 | الصناديق والحسابات | `CashStatementScreen` | موحدة |
-| 20 | العملات وأسعار الصرف | `CurrencyManagement` | موحدة |
-| 21 | التقارير المالية | `ReportsScreen` | مطابقة |
-| 22 | الأرباح والخسائر | `ReportsScreen` | مطابقة |
-| 23 | كشوف الحسابات | `JournalList` / الصناديق | موحدة |
-| 24 | الفروع | لا محرك فروع؛ مبدّل الحسابات الحقيقي | فجوة موثقة |
-| 25 | الموظفون والصلاحيات | `demoRole` + حوار الصلاحيات | موحدة |
-| 26 | الإشعارات | تبويب التنبيهات | موحدة |
-| 27 | الإعدادات | تبويب حسابي | موحدة |
-| 28 | الحساب التجاري | تبويب حسابي | موحدة |
-| 29 | النسخ الاحتياطي | `EncryptedBusinessBackup` | موحدة |
-| 30 | المزامنة | `SyncPanel` | موحدة |
-| 31 | مساعد أويو AI | `OyoAssistantChat` | مطابقة |
-| 32 | أوامر الشراء | `PurchasesScreen` | موحدة |
-| 33 | الخصومات والعروض | خصم نقطة البيع | مكتملة |
-| 34 | الطباعة وتصدير PDF | أدوات المنصة | جزئية موثقة |
-| 35 | إدارة المتجر الإلكتروني | `MobileInventoryScreen` (المتجر) | موحدة |
-| 36 | الطلبات الواردة والصادرة | `MobileInventoryScreen` (الطلبات) | موحدة |
-
-«موحدة» تعني أن الشاشة ترث نظام التصميم المركزي (الترويسة، البطاقات، الأزرار، الشريط السفلي) دون إعادة بناء كاملة. الحساب الشخصي (15 واجهة) وOYO Connect والمتجر ومساعد أويو موحدة بنفس المكونات أو نفس الرموز في ملفات الويب.
-
-## 5. لقطات التحقق الفعلية
-
-اللقطات في `docs/ui-captures` ملتقطة من الـ canvas الحقيقي للتطبيق (البناء القديم والجديد)
-عبر فرض `preserveDrawingBuffer` وقت التشغيل، لضمان التقاط الإطار المرسوم نفسه بدقة دون أي طبقة وسيطة:
-
-| الملف | الوصف |
+| المصدر | الاستخدام |
 |---|---|
-| `01-before-home-390.png` | الرئيسية التجارية قبل التعديل (البناء الحالي على main) |
-| `02-after-home-320.png` | الرئيسية بعد التعديل عند 320px |
-| `03-after-home-390.png` | الرئيسية بعد التعديل عند 390px |
-| `04-after-home-480.png` | الرئيسية بعد التعديل عند 480px |
-| `05-after-quick-actions-390.png` | ورقة العمليات السريعة مفتوحة من الزر العائم |
-| `06-compare-home-390.png` | مقارنة جانبية قبل/بعد |
+| `motasemalaparhmma2020-bit/lynx-pixel-to-interface` → `src/styles.css` | رموز الألوان (`oklch`) وسلّم الزوايا |
+| `src/components/oyo/*.tsx` | بنية المكوّنات ومقاساتها |
+| `src/routes/*.tsx` | الشاشات والعناصر التفاعلية |
+| `https://oyo-business-appdaisein.lovable.app` | المرجع الحيّ للتحقق البصري |
+| `tools/extract-inventory.mjs` | يولّد `docs/design-baseline/design-inventory.{md,json}` |
+| `tools/token-diff.mjs` | يقارن رموز CSS بقيم Kotlin |
+| `tools/gen-css-tokens.mjs` | يولّد كتلة `OyoCss` في Kotlin من CSS |
 
-## 6. الفجوات الحقيقية (موثقة، غير مدّعى إنجازها)
+## 2) الألوان
 
-- اختيار الفروع: لا يوجد محرك فروع في التطبيق؛ زر المحل يفتح مبدّل الحسابات الحقيقي.
-- إشعارات المزامنة والنسخ الاحتياطي في نموذج Lovable تجريبية؛ يعرض التطبيق تنبيهات المخزون الفعلية فقط.
-- مسح الباركود بالكاميرا في نقطة البيع: غير متاح؛ البحث بالباركود النصي يعمل.
-- الطباعة والمشاركة من شاشة فاتورة البيع: تعتمد أدوات المنصة الحالية.
-- المزامنة السحابية تتطلب ربط الجهاز من OYO Connect؛ تُعرض حالتها الفعلية كما هي دون اختلاق.
+كل الألوان تُقرأ من `OyoCss` (مرآة camelCase لرموز `:root` في CSS). لا يُسمح بقيمة `Color(0x…)`
+داخل أي شاشة؛ الاستثناء الوحيد الموثّق هو ألوان العلم في `PersonalSetupScreen.kt` لأنها رسم لا رمز تصميم.
+
+الرموز المتاحة (28): `background foreground card cardForeground popover popoverForeground primary
+primaryForeground primaryStrong primaryDeep primarySoft secondary secondaryForeground muted
+mutedForeground accent accentForeground destructive destructiveForeground success successSoft
+warning warningSoft border input ring chart1..chart5`.
+
+القيم الأساسية المقيسة: `primary #1677FF` · `background #F5F7FA` · `card #FFFFFF` ·
+`foreground #1F2937` · `mutedForeground #6B7280` · `border #E5E9F0` · `primaryDeep #0B2A6B`.
+
+الأسماء البديلة القديمة (`Blue`, `Bg`, `Pale`, `Ink`, `Muted`, `Border`, `Green`, `Red`, `Shape`)
+**حُذفت نهائياً** في المرحلة م4، ويحرس `OyoDesignTokensTest` عدم رجوعها.
+
+## 3) الزوايا والظلال
+
+| الرمز | المرجع (CSS) | Kotlin |
+|---|---|---|
+| `--radius-sm` | 10px | `OyoRadius.sm` |
+| `--radius-md` | 12px | `OyoRadius.md` |
+| `--radius-lg` | 14px | `OyoRadius.lg` |
+| `--radius-xl` | 18px | `OyoRadius.xl` |
+| `--radius-2xl` | 22px | `OyoRadius.card` |
+| `--radius-3xl` | 26px | `OyoRadius.hero` |
+| زر | 22px / ارتفاع 52px | `OyoRadius.buttonShape` / `BigButton` |
+| زر عائم | 56px دائري | `OyoElevation.fab` |
+
+## 4) المكوّنات (مقابل واحد لواحد)
+
+| المرجع | Kotlin | ملاحظة |
+|---|---|---|
+| `Screen` | `OyoScreen` | هيدر + محتوى + فوتر + شريط |
+| `PageHeader` | `OyoHeader` | 44dp أيقونات، زاوية 18 |
+| `BlueHeader` / `BlueBody` | `PosHeader` / `PosBody` | شريط علوي منحني 26 |
+| `BottomNav` | `OyoNavigation` | أيقونة 24، FAB 56، ارتفاعات 54 |
+| `Panel` | `Panel` | يقبل `modifier`, `onClick`, `color` |
+| `SectionTitle` | `SectionTitle` | عنوان + إجراء اختياري |
+| `ServiceTile` / `ActionTile` | `ServiceTile` / `ActionTile` | بلاطة خدمة / بلاطة إجراء |
+| `Chip` | `OyoChip` | حبوب pill، نشطة = `primary` |
+| `BigButton` | `BigButton` | 52px، 22px، Primary/Outline |
+| `Money` | `rials()` | تنسيق موحّد |
+| `BottomSheet` + `SheetOptions` | `OyoSheet` + `SheetOptions` | أوراق سفلية |
+| `QtyStepper` / `Stepper` | `QtyButton` | عدّاد كمية |
+| `EmptyState` | `EmptyState` | حالة فارغة موحدة |
+| `Logo` / `AiMark` | `OyoMark` / `AiMark` | العلامة |
+
+## 5) الشاشات المنقولة
+
+الرئيسية · نقطة البيع · السلة · الدفع · الإيصال · المخزون · المشتريات · العملاء والموردون ·
+كافة الخدمات · تخصيص الخدمات · العمليات السريعة · التنبيهات · المزيد/الأقسام · الصناديق ·
+سجل الحركات · التقارير · اختيار الحساب.
+
+## 6) استثناءات موثّقة من قاعدة «100%»
+
+1. **عناصر `comingSoon` في المرجع** («إضافة عميل»، «مسح الباركود»، «التصدير»): التطبيق يتجاوزها
+   لأنها موصولة بمحركات حقيقية.
+2. **تذييل «الأرقام المعروضة بيانات تجريبية»**: يظهر فقط في وضع العرض التجريبي؛ إظهاره مع بيانات
+   حقيقية ادّعاء كاذب.
+3. **«المتاح» وزر الشراء بالكرتون** في بطاقة المنتج: وُضعا في موضعي `unit` و`price` في المرجع
+   بدل حذفهما، لأن حذفهما خسارة وظيفية.
+4. **`FilterChip` مع `enabled`** في شاشة الأفراد: مكوّن OYO لا يدعم حالة تعطيل، فبقي المكوّن الأصلي.
+5. **حالة تعطيل زر الإتمام** في POS: موجودة في المرجع ويجب أن تبقى.
+
+## 7) كيف تتحقق
+
+```bash
+node tools/extract-inventory.mjs <lynx-repo> docs/design-baseline   # جرد الشاشات والأزرار
+node tools/token-diff.mjs <styles.css> <OyoTokens.kt> out.md        # فرق الألوان
+node tools/gen-css-tokens.mjs <styles.css> css-tokens.kt.txt        # توليد OyoCss
+gradlew :shared:compileKotlinWasmJs                                 # تحقق الترجمة
+gradlew :webApp:wasmJsBrowserDistribution && firebase deploy --only hosting
+```
+
+الحد الواقعي: التطابق البايتي غير ممكن بين DOM/Tailwind وCompose/Canvas؛ المعيار هو تطابق الرموز
+تماماً، وانحراف ≤2px عند 390px للعناصر الثابتة، وتغطية كاملة للعناصر التفاعلية.

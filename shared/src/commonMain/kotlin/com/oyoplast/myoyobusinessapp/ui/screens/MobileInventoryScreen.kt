@@ -49,8 +49,8 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
     fun navigate(target: InventoryPage) { message = null; page = target }
 
     fun stockList(index:Int) { filter=index; query=""; navigate(InventoryPage.LIST) }
-    Column(Modifier.fillMaxSize().background(Bg)) {
-        if (page != InventoryPage.HOME) Surface(color = Bg, contentColor = Ink) {
+    Column(Modifier.fillMaxSize().background(OyoCss.background)) {
+        if (page != InventoryPage.HOME) Surface(color = OyoCss.background, contentColor = OyoCss.foreground) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(page.title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold)
@@ -61,7 +61,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                             InventoryPage.DETAIL, InventoryPage.ADD -> InventoryPage.LIST
                             else -> InventoryPage.HOME
                         })
-                    }, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("رجوع") }
+                    }, colors = ButtonDefaults.textButtonColors(contentColor = OyoCss.primary)) { Text("رجوع") }
                 }
             }
         }
@@ -118,7 +118,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                     label = { Text("ابحث بالاسم أو الباركود") })
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("الكل", "متوفر", "نفد").forEachIndexed { index, title ->
-                        FilterChip(filter == index, { filter = index }, label = { Text(title) })
+                        OyoChip(title, filter == index) { filter = index }
                     }
                 }
                 val visible = products.filter { p ->
@@ -154,7 +154,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         item { InventoryItemCard(p) }
                         item {
-                            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Panel {
                                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                     InventoryLine("الوحدة الأساسية", p.unit)
                                     InventoryLine("المتاح في المخزن الرئيسي", repository.warehouseQuantity(p.id, "MAIN").toString())
@@ -171,7 +171,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                                     InventoryLine("القيمة الدفترية", p.inventoryValue.rials())
                                     if (p.description.isNotBlank()) {
                                         Spacer(Modifier.height(8.dp))
-                                        Text("الوصف", color = Muted)
+                                        Text("الوصف", color = OyoCss.mutedForeground)
                                         Text(p.description)
                                     }
                                 }
@@ -182,7 +182,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                         if (movements.isEmpty()) item { Text("لا توجد فواتير لهذا الصنف.") }
                         items(movements, key = { it.id }) { invoice ->
                             val quantity = invoice.items.filter { it.productId == p.id }.sumOf { it.quantity }
-                            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                            Panel {
                                 Column(Modifier.fillMaxWidth().padding(10.dp)) {
                                     InventoryLine(when (invoice.type) {
                                         Invoice.InvoiceType.SALE -> "فاتورة بيع"
@@ -292,7 +292,7 @@ private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<S
     val cartTotal = storefrontCartTotal(products, cart)
 
     Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Card(colors = CardDefaults.cardColors(containerColor = OyoPrimary)) {
+        Panel(color = OyoCss.primary) {
             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                 Text("متجر المحل", color = Color.White, fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleLarge)
@@ -303,19 +303,19 @@ private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<S
             label = { Text("ابحث عن منتج أو تصنيف") })
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(categories, key = { it }) { item ->
-                FilterChip(selected = category == item, onClick = { category = item }, label = { Text(item) })
+                OyoChip(item, category == item) { category = item }
             }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (visible.isEmpty()) item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Panel {
                     Text(if (published.isEmpty()) "لا توجد منتجات منشورة ومتوفرة حالياً."
                     else "لا توجد نتائج مطابقة.", Modifier.fillMaxWidth().padding(16.dp))
                 }
             }
             items(visible, key = { "store-" + it.id }) { product ->
                 val quantity = cart[product.id] ?: 0
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                Panel {
                     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ProductImagePreview(product.imageUrls.firstOrNull(),
@@ -324,7 +324,7 @@ private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<S
                             Text(product.name, fontWeight = FontWeight.Bold)
                             if (product.description.isNotBlank()) Text(product.description,
                                 maxLines = 2, style = MaterialTheme.typography.bodySmall,
-                                color = Muted)
+                                color = OyoCss.mutedForeground)
                             Text(product.sellPrice.rials(), color = OyoPrimary, fontWeight = FontWeight.Bold)
                             Text("متوفر: ${product.stockQuantity} ${product.unit}",
                                 style = MaterialTheme.typography.labelSmall)
@@ -346,16 +346,18 @@ private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<S
                 }
             }
         }
-        Card(onClick = { if (cartCount > 0) showCart = true },
-            colors = CardDefaults.cardColors(containerColor = if (cartCount > 0) OyoPrimary else Border)) {
+        Panel(
+            onClick = { if (cartCount > 0) showCart = true },
+            color = if (cartCount > 0) OyoCss.primary else OyoCss.border,
+        ) {
             Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("السلة: $cartCount منتج", color = if (cartCount > 0) Color.White else Ink,
+                    Text("السلة: $cartCount منتج", color = if (cartCount > 0) Color.White else OyoCss.foreground,
                         fontWeight = FontWeight.Bold)
                     Text(cartTotal?.rials() ?: "تعذّر حساب الإجمالي",
-                        color = if (cartCount > 0) Color.White else Ink)
+                        color = if (cartCount > 0) Color.White else OyoCss.foreground)
                 }
-                Text("عرض السلة", color = if (cartCount > 0) Color.White else Ink)
+                Text("عرض السلة", color = if (cartCount > 0) Color.White else OyoCss.foreground)
             }
         }
         cartMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
@@ -423,12 +425,12 @@ private fun StoreOrdersScreen(repository: BusinessRepository) {
             AmountBanner("طلبات بانتظار المراجعة", pending.toString(), "list", {})
         }
         if (orders.isEmpty()) item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Panel {
                 Text("لا توجد طلبات متجر حتى الآن.", Modifier.fillMaxWidth().padding(16.dp))
             }
         }
         items(orders, key = { it.id }) { order ->
-            Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Panel {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(order.customerName, fontWeight = FontWeight.Bold)
@@ -440,7 +442,7 @@ private fun StoreOrdersScreen(repository: BusinessRepository) {
                             StoreOrder.Status.CANCELLED -> "ألغاه العميل"
                         }, color = when (order.status) {
                             StoreOrder.Status.PENDING -> OyoCss.warning
-                            StoreOrder.Status.COMPLETED, StoreOrder.Status.DELIVERED -> Green
+                            StoreOrder.Status.COMPLETED, StoreOrder.Status.DELIVERED -> OyoCss.success
                             StoreOrder.Status.REJECTED, StoreOrder.Status.CANCELLED -> MaterialTheme.colorScheme.error
                         })
                     }
@@ -483,9 +485,9 @@ private fun StoreOrdersScreen(repository: BusinessRepository) {
 private fun InventoryMetric(label: String, value: String, modifier: Modifier, open:()->Unit) {
     Column(modifier.oyoCard().clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = open)
         .padding(vertical = 12.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, fontSize = 11.sp, color = Muted, maxLines = 1,
+        Text(label, fontSize = 11.sp, color = OyoCss.mutedForeground, maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Text(value, color = Blue, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
+        Text(value, color = OyoCss.primary, fontWeight = FontWeight.Bold, fontSize = 18.sp, maxLines = 1)
     }
 }
 
@@ -499,18 +501,18 @@ private fun InventoryItemCard(p: Product, onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().oyoCard()
         .then(if (onClick != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else Modifier)
         .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Pale), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
             Glyph("box", OyoPrimaryDeep, Modifier.size(22.dp))
         }
         Column(Modifier.weight(1f)) {
-            Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink, maxLines = 1,
+            Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = OyoCss.foreground, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(listOf(p.id, p.barcode, p.unit).filter { it.isNotBlank() }.joinToString(" • "),
-                fontSize = 11.sp, color = Muted, maxLines = 1,
+                fontSize = 11.sp, color = OyoCss.mutedForeground, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(p.stockQuantity.toString(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Ink)
+            Text(p.stockQuantity.toString(), fontWeight = FontWeight.Bold, fontSize = 14.sp, color = OyoCss.foreground)
             OyoPill(stockLabel.first, stockLabel.second)
         }
     }
@@ -519,7 +521,7 @@ private fun InventoryItemCard(p: Product, onClick: (() -> Unit)? = null) {
 @Composable
 private fun InventoryLine(label: String, value: String) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, Modifier.weight(1f), color = Muted)
+        Text(label, Modifier.weight(1f), color = OyoCss.mutedForeground)
         Text(value, fontWeight = FontWeight.Medium)
     }
 }
@@ -547,7 +549,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
     var advanced by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(OyoCss.background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Panel {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("بيانات الصنف", color = OyoPrimaryDeep, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("اسم الصنف") }, singleLine = true)
@@ -562,7 +564,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                     )
                 }
             }
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Panel {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("الوحدات والمخزون", color = OyoPrimaryDeep, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     OutlinedTextField(unit, { unit = it }, Modifier.fillMaxWidth(), label = { Text("الوحدة الأساسية (مثلاً حبة)") }, singleLine = true)
@@ -577,7 +579,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                     }
                 }
             }
-            Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+            Panel {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("أسعار البيع (اختيارية)", color = OyoPrimaryDeep, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     OutlinedTextField(wholesale, { wholesale = it }, Modifier.fillMaxWidth(), label = { Text("سعر الوحدة الفرعية كاملة") }, singleLine = true)

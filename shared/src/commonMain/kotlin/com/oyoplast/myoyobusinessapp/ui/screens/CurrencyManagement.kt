@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import kotlinx.coroutines.launch
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable
 internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyAccountLink>, writable:Boolean,
@@ -40,30 +41,30 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             titles.forEachIndexed { i,title ->
                 Surface(onClick={tab=i;message=""},modifier=Modifier.weight(1f).heightIn(min=44.dp).testTag("fx-tab-$i"),
-                    color=if(tab==i)Blue else Bg,shape=RoundedCornerShape(10.dp)) {
+                    color=if(tab==i)OyoCss.primary else OyoCss.background,shape=RoundedCornerShape(10.dp)) {
                     Box(Modifier.padding(horizontal=3.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
-                        Text(title,color=if(tab==i)Color.White else Ink,fontSize=13.sp,fontWeight=FontWeight.Medium)
+                        Text(title,color=if(tab==i)Color.White else OyoCss.foreground,fontSize=13.sp,fontWeight=FontWeight.Medium)
                     }
                 }
             }
         }
     }
-    if(!writable) Text("إدارة العملات للمالك، ويتطلب الحفظ دفترًا محليًا.",color=Muted,fontSize=13.sp)
+    if(!writable) Text("إدارة العملات للمالك، ويتطلب الحفظ دفترًا محليًا.",color=OyoCss.mutedForeground,fontSize=13.sp)
     when(tab) {
         0 -> {
             catalog.currencies.forEach { c ->
                 Panel(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        Glyph("coins",Blue,Modifier.size(27.dp))
+                        Glyph("coins",OyoCss.primary,Modifier.size(27.dp))
                         Column(Modifier.weight(1f)) {
                             Heading(c.name)
-                            Text(c.code+" · "+c.symbol,color=Muted,fontSize=13.sp)
+                            Text(c.code+" · "+c.symbol,color=OyoCss.mutedForeground,fontSize=13.sp)
                         }
-                        Text("${accounts.count{it.code==c.code}} حساب",color=Blue,fontWeight=FontWeight.Bold)
+                        Text("${accounts.count{it.code==c.code}} حساب",color=OyoCss.primary,fontWeight=FontWeight.Bold)
                     }
-                    HorizontalDivider(color=Border)
-                    Text("الوحدة الفرعية: "+c.fraction.ifBlank{"دون وحدة فرعية"},color=Ink,fontSize=14.sp)
-                    Text("عدد الوحدات: "+c.minorPerMajor,color=Muted,fontSize=13.sp)
+                    HorizontalDivider(color=OyoCss.border)
+                    Text("الوحدة الفرعية: "+c.fraction.ifBlank{"دون وحدة فرعية"},color=OyoCss.foreground,fontSize=14.sp)
+                    Text("عدد الوحدات: "+c.minorPerMajor,color=OyoCss.mutedForeground,fontSize=13.sp)
                 }
             }
             Button({newCurrency=true},Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("fx-add"),enabled=writable&&!busy) {
@@ -71,19 +72,19 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
             }
         }
         1 -> {
-            Text("سعر الوحدة الواحدة مقابل الريال اليمني",color=Muted,fontSize=14.sp)
+            Text("سعر الوحدة الواحدة مقابل الريال اليمني",color=OyoCss.mutedForeground,fontSize=14.sp)
             catalog.currencies.forEach { c ->
                 val rate=catalog.rate(c.code)
                 Panel(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)) {
                         Column(Modifier.weight(1f)) {
                             Heading(c.name)
-                            Text(c.code,color=Muted,fontSize=13.sp)
+                            Text(c.code,color=OyoCss.mutedForeground,fontSize=13.sp)
                         }
-                        if(rate!=null)Text(formatFx(rate.scaled,4)+" ر.ي",color=Blue,fontWeight=FontWeight.Bold,fontSize=18.sp)
-                        else Text("غير محدد",color=Muted)
+                        if(rate!=null)Text(formatFx(rate.scaled,4)+" ر.ي",color=OyoCss.primary,fontWeight=FontWeight.Bold,fontSize=18.sp)
+                        else Text("غير محدد",color=OyoCss.mutedForeground)
                     }
-                    if(c.code=="YER") Text("العملة المرجعية — سعر ثابت",color=Muted,fontSize=13.sp)
+                    if(c.code=="YER") Text("العملة المرجعية — سعر ثابت",color=OyoCss.mutedForeground,fontSize=13.sp)
                     else Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         OutlinedButton({editRate=c.code},Modifier.weight(1f).testTag("fx-edit-"+c.code),enabled=writable&&!busy) {
                             Text(if(rate==null)"إضافة سعر" else "تعديل السعر")
@@ -95,24 +96,24 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
             val noRate=catalog.currencies.filter{catalog.rate(it.code)==null}
             if(noRate.isNotEmpty()) Button({editRate=noRate.first().code},Modifier.fillMaxWidth(),enabled=writable&&!busy) {Text("＋ إضافة سعر عملة")}
             if(noRate.isEmpty()) OutlinedButton({newCurrency=true},Modifier.fillMaxWidth(),enabled=writable&&!busy) {Text("＋ إضافة عملة أخرى")}
-            Text("القيم الابتدائية 140 و535 حسب إعداد المشروع. يمكن تحديثها يدويًا. يحتفظ التطبيق بالسعر السابق في السجل.",color=Muted,fontSize=13.sp)
+            Text("القيم الابتدائية 140 و535 حسب إعداد المشروع. يمكن تحديثها يدويًا. يحتفظ التطبيق بالسعر السابق في السجل.",color=OyoCss.mutedForeground,fontSize=13.sp)
         }
         else -> {
-            Text("الحسابات المالية المرتبطة فعليًا بكل عملة",color=Muted,fontSize=14.sp)
+            Text("الحسابات المالية المرتبطة فعليًا بكل عملة",color=OyoCss.mutedForeground,fontSize=14.sp)
             catalog.currencies.forEach { c ->
                 val linked=accounts.filter{it.code==c.code}
                 Panel(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment=Alignment.CenterVertically) {
                         Heading(c.name)
                         Spacer(Modifier.weight(1f))
-                        Text("${linked.size} حساب",color=Blue,fontWeight=FontWeight.Bold)
+                        Text("${linked.size} حساب",color=OyoCss.primary,fontWeight=FontWeight.Bold)
                     }
-                    if(linked.isEmpty()) Text("لم تُربط حسابات مالية بهذه العملة بعد.",color=Muted,fontSize=13.sp)
+                    if(linked.isEmpty()) Text("لم تُربط حسابات مالية بهذه العملة بعد.",color=OyoCss.mutedForeground,fontSize=13.sp)
                     linked.forEach { account ->
-                        HorizontalDivider(color=Border)
+                        HorizontalDivider(color=OyoCss.border)
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                            Text(account.name,Modifier.weight(1f),color=Ink)
-                            Text(account.balance,color=Blue,fontWeight=FontWeight.Bold)
+                            Text(account.name,Modifier.weight(1f),color=OyoCss.foreground)
+                            Text(account.balance,color=OyoCss.primary,fontWeight=FontWeight.Bold)
                         }
                         if(account.cashCode!=null) {
                             OutlinedButton({cashCode=account.cashCode},Modifier.fillMaxWidth().testTag("fx-cash-"+account.cashCode)) {Text("فتح الحساب")}
@@ -123,17 +124,17 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
                     }
                 }
             }
-            Text("الأرصدة منفصلة حسب العملة. افتح الحساب لتسجيل الحركات وعرض كشفه.",color=Muted,fontSize=13.sp)
+            Text("الأرصدة منفصلة حسب العملة. افتح الحساب لتسجيل الحركات وعرض كشفه.",color=OyoCss.mutedForeground,fontSize=13.sp)
         }
     }
-    if(message.isNotBlank()) Text(message,color=Ink,fontSize=14.sp,modifier=Modifier.testTag("fx-message"))
+    if(message.isNotBlank()) Text(message,color=OyoCss.foreground,fontSize=14.sp,modifier=Modifier.testTag("fx-message"))
     if(newCurrency) {
         var code by remember{mutableStateOf("")};var name by remember{mutableStateOf("")}
         var symbol by remember{mutableStateOf("")};var fraction by remember{mutableStateOf("")}
         var units by remember{mutableStateOf(100)};var tried by remember{mutableStateOf(false)}
         val def=CurrencyDefinition(code.trim().uppercase(),name.trim(),symbol.trim(),fraction.trim(),units)
         val valid=def.valid()&&catalog.currencies.none{it.code==def.code}
-        AlertDialog(containerColor=Color.White,titleContentColor=Ink,textContentColor=Ink,onDismissRequest={if(!busy)newCurrency=false},title={Text("إضافة عملة جديدة")},text={
+        AlertDialog(containerColor=Color.White,titleContentColor=OyoCss.foreground,textContentColor=OyoCss.foreground,onDismissRequest={if(!busy)newCurrency=false},title={Text("إضافة عملة جديدة")},text={
             Column(Modifier.heightIn(max=450.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name,{name=it.take(60)},label={Text("اسم العملة")},singleLine=true,enabled=!busy)
                 OutlinedTextField(code,{code=it.uppercase().take(8)},label={Text("كود العملة (مثال EUR)")},singleLine=true,enabled=!busy)
@@ -141,9 +142,9 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
                 OutlinedTextField(fraction,{fraction=it.take(24)},label={Text("الوحدة الفرعية")},singleLine=true,enabled=!busy)
                 Text("عدد الوحدات الفرعية لكل وحدة")
                 Row(horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                    listOf(1,10,100,1000).forEach{u->FilterChip(selected=units==u,onClick={units=u},label={Text(u.toString())},enabled=!busy,colors=FilterChipDefaults.filterChipColors(selectedContainerColor=Blue,selectedLabelColor=Color.White))}
+                    listOf(1,10,100,1000).forEach{u->FilterChip(selected=units==u,onClick={units=u},label={Text(u.toString())},enabled=!busy,colors=FilterChipDefaults.filterChipColors(selectedContainerColor=OyoCss.primary,selectedLabelColor=Color.White))}
                 }
-                if(tried&&!valid)Text("راجع الاسم والكود والرمز والوحدة. لا يمكن تكرار الكود.",color=Ink,fontSize=13.sp)
+                if(tried&&!valid)Text("راجع الاسم والكود والرمز والوحدة. لا يمكن تكرار الكود.",color=OyoCss.foreground,fontSize=13.sp)
             }
         },confirmButton={TextButton(enabled=!busy,onClick={
             tried=true
@@ -158,13 +159,13 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
         var input by remember(code){mutableStateOf(catalog.rate(code)?.let{formatFx(it.scaled,4)}.orEmpty())}
         var tried by remember(code){mutableStateOf(false)}
         val parsed=parseFxDecimal(input,4)?.takeIf{it in 1..10_000_000_000L}
-        AlertDialog(containerColor=Color.White,titleContentColor=Ink,textContentColor=Ink,onDismissRequest={if(!busy)editRate=null},title={Text("سعر "+currency.name)},text={
+        AlertDialog(containerColor=Color.White,titleContentColor=OyoCss.foreground,textContentColor=OyoCss.foreground,onDismissRequest={if(!busy)editRate=null},title={Text("سعر "+currency.name)},text={
             Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("1 "+currency.code+" يساوي كم ريالًا يمنيًا؟")
                 OutlinedTextField(input,{input=it.take(16)},label={Text("السعر بالريال اليمني")},singleLine=true,
                     keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal),enabled=!busy,modifier=Modifier.testTag("fx-rate-input"))
-                Text("يحفظ السعر الجديد دون تعديل سجل الأسعار السابقة.",color=Muted,fontSize=13.sp)
-                if(tried&&parsed==null)Text("أدخل سعرًا موجبًا بحد أقصى أربع منازل عشرية.",color=Ink)
+                Text("يحفظ السعر الجديد دون تعديل سجل الأسعار السابقة.",color=OyoCss.mutedForeground,fontSize=13.sp)
+                if(tried&&parsed==null)Text("أدخل سعرًا موجبًا بحد أقصى أربع منازل عشرية.",color=OyoCss.foreground)
             }
         },confirmButton={TextButton(enabled=!busy,onClick={
             tried=true
@@ -175,17 +176,17 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
         }){Text("حفظ")}},dismissButton={TextButton({editRate=null},enabled=!busy){Text("إلغاء")}})
     }
     historyCode?.let { code ->
-        AlertDialog(containerColor=Color.White,titleContentColor=Ink,textContentColor=Ink,onDismissRequest={historyCode=null},title={Text("سجل أسعار "+code)},text={
+        AlertDialog(containerColor=Color.White,titleContentColor=OyoCss.foreground,textContentColor=OyoCss.foreground,onDismissRequest={historyCode=null},title={Text("سجل أسعار "+code)},text={
             Column(Modifier.heightIn(max=360.dp).verticalScroll(rememberScrollState())) {
                 catalog.history.filter{it.code==code}.asReversed().forEach{r->
                     Row(Modifier.fillMaxWidth().padding(vertical=10.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text(if(r.changedAt==0L)"السعر الابتدائي" else personalDate(r.changedAt),color=Ink)
-                            Text("تحديث "+r.revision,color=Muted,fontSize=12.sp)
+                            Text(if(r.changedAt==0L)"السعر الابتدائي" else personalDate(r.changedAt),color=OyoCss.foreground)
+                            Text("تحديث "+r.revision,color=OyoCss.mutedForeground,fontSize=12.sp)
                         }
-                        Text(formatFx(r.scaled,4)+" ر.ي",fontWeight=FontWeight.Bold,color=Blue)
+                        Text(formatFx(r.scaled,4)+" ر.ي",fontWeight=FontWeight.Bold,color=OyoCss.primary)
                     }
-                    HorizontalDivider(color=Border)
+                    HorizontalDivider(color=OyoCss.border)
                 }
             }
         },confirmButton={TextButton({historyCode=null}){Text("إغلاق")}})
@@ -205,7 +206,7 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
         Spacer(Modifier.weight(1f))
         TextButton(back){Text("رجوع")}
     }
-    Surface(color=Blue,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) {
+    Surface(color=OyoCss.primary,shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("الرصيد الفعلي • "+code,color=Color.White,fontSize=14.sp)
             Text(catalog.nativeMoney(code,balance.amount),color=Color.White,fontWeight=FontWeight.Bold,fontSize=30.sp)
@@ -215,12 +216,12 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
     Panel(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
-                Text("إجمالي الدخل",color=Muted,fontSize=13.sp)
-                Text(catalog.nativeMoney(code,balance.income),color=Blue,fontWeight=FontWeight.Bold)
+                Text("إجمالي الدخل",color=OyoCss.mutedForeground,fontSize=13.sp)
+                Text(catalog.nativeMoney(code,balance.income),color=OyoCss.primary,fontWeight=FontWeight.Bold)
             }
             Column(Modifier.weight(1f)) {
-                Text("إجمالي المصروف",color=Muted,fontSize=13.sp)
-                Text(catalog.nativeMoney(code,balance.expense),color=Ink,fontWeight=FontWeight.Bold)
+                Text("إجمالي المصروف",color=OyoCss.mutedForeground,fontSize=13.sp)
+                Text(catalog.nativeMoney(code,balance.expense),color=OyoCss.foreground,fontWeight=FontWeight.Bold)
             }
         }
         if(book.canOpen(code))OutlinedButton({kind=CurrencyCashKind.OPENING},Modifier.fillMaxWidth().testTag("cash-opening"),enabled=canPost&&!busy) {
@@ -235,24 +236,24 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
             OutlinedButton({kind=CurrencyCashKind.WITHDRAWAL},Modifier.weight(1f),enabled=canPost&&!busy){Text("مسحوبات المالك")}
         }
     }
-    if(feedback.isNotBlank())Text(feedback,color=Ink)
+    if(feedback.isNotBlank())Text(feedback,color=OyoCss.foreground)
     Panel(Modifier.fillMaxWidth()) {
         Heading("كشف الحساب")
         val moves=book.movements.filter{it.code==code}.asReversed()
-        if(moves.isEmpty())Text("لا توجد حركات بعد.",color=Muted)
+        if(moves.isEmpty())Text("لا توجد حركات بعد.",color=OyoCss.mutedForeground)
         moves.forEach { m->
-            HorizontalDivider(color=Border)
+            HorizontalDivider(color=OyoCss.border)
             Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f)) {
-                    Text(m.kind.title,fontWeight=FontWeight.Bold,color=Ink)
-                    if(m.note.isNotBlank())Text(m.note,color=Muted,fontSize=13.sp)
-                    Text(personalDate(m.at)+" • "+m.id,color=Muted,fontSize=12.sp)
-                    Text("سعر الصرف: "+formatFx(m.rate,4)+" ر.ي",color=Muted,fontSize=12.sp)
-                    Text("قيمة الحركة: "+formatFx(m.yerValue,2)+" ر.ي",color=Muted,fontSize=12.sp)
-                    m.settlement?.let{Text("تسوية دين",color=Muted,fontSize=12.sp)}
+                    Text(m.kind.title,fontWeight=FontWeight.Bold,color=OyoCss.foreground)
+                    if(m.note.isNotBlank())Text(m.note,color=OyoCss.mutedForeground,fontSize=13.sp)
+                    Text(personalDate(m.at)+" • "+m.id,color=OyoCss.mutedForeground,fontSize=12.sp)
+                    Text("سعر الصرف: "+formatFx(m.rate,4)+" ر.ي",color=OyoCss.mutedForeground,fontSize=12.sp)
+                    Text("قيمة الحركة: "+formatFx(m.yerValue,2)+" ر.ي",color=OyoCss.mutedForeground,fontSize=12.sp)
+                    m.settlement?.let{Text("تسوية دين",color=OyoCss.mutedForeground,fontSize=12.sp)}
                 }
                 Text((if(m.kind.incoming)"+" else "−")+catalog.nativeMoney(code,m.amount),
-                    color=if(m.kind.incoming)Blue else Ink,fontWeight=FontWeight.Bold)
+                    color=if(m.kind.incoming)OyoCss.primary else OyoCss.foreground,fontWeight=FontWeight.Bold)
             }
         }
     }
@@ -263,7 +264,7 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
         val parsed=parseFxDecimal(amount,decimalPlaces(definition.minorPerMajor))?.takeIf{it>0}
         val quote=parsed?.let{catalog.quote(it,code,"YER")}
         val valid=quote!=null && (operation.incoming || parsed!!<=balance.amount)
-        AlertDialog(containerColor=Color.White,titleContentColor=Ink,textContentColor=Ink,
+        AlertDialog(containerColor=Color.White,titleContentColor=OyoCss.foreground,textContentColor=OyoCss.foreground,
             onDismissRequest={if(!busy)kind=null},title={Text(operation.title+" • "+code)},text={
                 Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(amount,{amount=it.take(18)},label={Text("المبلغ ("+definition.symbol+")")},
@@ -271,11 +272,11 @@ internal fun CurrencyManagement(catalog:CurrencyCatalog, accounts:List<CurrencyA
                         modifier=Modifier.testTag("cash-amount"))
                     OutlinedTextField(note,{note=it.take(240)},label={Text("البيان")},enabled=!busy,modifier=Modifier.testTag("cash-note"))
                     quote?.let {
-                        Text("سعر الصرف: "+formatFx(it.sourceRate.scaled,4)+" ر.ي",color=Muted,fontSize=13.sp)
-                        Text("القيمة بالريال اليمني: "+formatFx(it.targetMinor,2),color=Blue,fontWeight=FontWeight.Bold)
+                        Text("سعر الصرف: "+formatFx(it.sourceRate.scaled,4)+" ر.ي",color=OyoCss.mutedForeground,fontSize=13.sp)
+                        Text("القيمة بالريال اليمني: "+formatFx(it.targetMinor,2),color=OyoCss.primary,fontWeight=FontWeight.Bold)
                     }
-                    if(operation==CurrencyCashKind.OPENING)Text("يسجّل مرة واحدة ولا يعتبر دخلًا.",color=Muted,fontSize=13.sp)
-                    if(attempted&&!valid)Text("تحقق من المبلغ والرصيد وسعر الصرف.",color=Ink,fontSize=13.sp)
+                    if(operation==CurrencyCashKind.OPENING)Text("يسجّل مرة واحدة ولا يعتبر دخلًا.",color=OyoCss.mutedForeground,fontSize=13.sp)
+                    if(attempted&&!valid)Text("تحقق من المبلغ والرصيد وسعر الصرف.",color=OyoCss.foreground,fontSize=13.sp)
                 }
             },confirmButton={TextButton(enabled=!busy&&canPost,onClick={
                 attempted=true

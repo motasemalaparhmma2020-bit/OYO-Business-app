@@ -22,6 +22,7 @@ import com.oyoplast.myoyobusinessapp.model.InvoiceItem
 import com.oyoplast.myoyobusinessapp.model.Product
 import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable
 fun PosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
@@ -65,7 +66,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
+            .background(OyoCss.background)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -79,7 +80,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                 text = "نقطة البيع (POS)",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = Ink
+                color = OyoCss.foreground
             )
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -94,7 +95,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
 
             if (repository.products.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد منتجات. أضف منتجات من قسم المخزون.", color = Muted)
+                    Text("لا توجد منتجات. أضف منتجات من قسم المخزون.", color = OyoCss.mutedForeground)
                 }
             } else {
                 LazyVerticalGrid(
@@ -154,7 +155,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                     text = "سلة المبيعات",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Ink
+                    color = OyoCss.foreground
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -175,7 +176,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.productName, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                                Text("${item.quantity} × ${item.unitPrice.toFormattedMoney()}", fontSize = 12.sp, color = Muted)
+                                Text("${item.quantity} × ${item.unitPrice.toFormattedMoney()}", fontSize = 12.sp, color = OyoCss.mutedForeground)
                             }
                             Text(item.total.toFormattedMoney(), fontWeight = FontWeight.Bold, color = OyoPrimary, fontSize = 14.sp)
                         }
@@ -226,7 +227,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                             }
                         }
                     } else {
-                        Text("لا يوجد عملاء. أضف عميلاً من قسم العملاء والموردين.", fontSize = 11.sp, color = Red)
+                        Text("لا يوجد عملاء. أضف عميلاً من قسم العملاء والموردين.", fontSize = 11.sp, color = OyoCss.destructive)
                     }
                 }
 
@@ -279,7 +280,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         msg,
-                        color = if (msg.contains("نجاح")) Green else Red,
+                        color = if (msg.contains("نجاح")) OyoCss.success else OyoCss.destructive,
                         fontSize = 13.sp
                     )
                 }
@@ -303,7 +304,7 @@ fun ProductPosCard(product: Product, onClick: () -> Unit) {
             Text(product.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
             Spacer(modifier = Modifier.height(4.dp))
             Text("السعر: ${product.sellPrice.toFormattedMoney()}", fontSize = 13.sp, color = OyoPrimary)
-            Text("المتاح: ${product.stockQuantity} ${product.unit}", fontSize = 12.sp, color = Muted)
+            Text("المتاح: ${product.stockQuantity} ${product.unit}", fontSize = 12.sp, color = OyoCss.mutedForeground)
         }
     }
 }

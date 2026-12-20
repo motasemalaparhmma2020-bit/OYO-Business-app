@@ -31,6 +31,7 @@ import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.model.*
 import com.oyoplast.myoyobusinessapp.ui.theme.*
 import kotlin.time.Clock
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 internal fun Long.rials():String {
     val value=toFormattedMoney()
@@ -196,8 +197,8 @@ private fun RecentEntries(entries: List<JournalEntry>, openAll: () -> Unit, open
     SectionTitle("آخر العمليات", action = {
         Row(Modifier.clip(OyoRadius.pillShape).oyoTap(openAll)
             .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("عرض الكل", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue)
-            Glyph("chevronLeft", Blue, Modifier.size(14.dp))
+            Text("عرض الكل", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.primary)
+            Glyph("chevronLeft", OyoCss.primary, Modifier.size(14.dp))
         }
     })
     Panel(Modifier.fillMaxWidth()) {
@@ -205,7 +206,7 @@ private fun RecentEntries(entries: List<JournalEntry>, openAll: () -> Unit, open
             EmptyState("ستظهر العمليات هنا بعد أول حركة", "كل قيد محاسبي يُسجَّل تلقائيًا", "receipt")
         }
         entries.forEachIndexed { i, e ->
-            if (i > 0) HorizontalDivider(color = Border)
+            if (i > 0) HorizontalDivider(color = OyoCss.border)
             EntryRow(e) { openEntry(e) }
         }
     }
@@ -285,13 +286,13 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
         }
         Column(Modifier.weight(1f)){
             Text(entry.description.ifBlank { "قيد يومية" },fontSize=14.sp,fontWeight=FontWeight.SemiBold,
-                color=Ink,maxLines=1,overflow=TextOverflow.Ellipsis)
-            Text(if(cash==0L)"قيمة القيد" else "صافي النقدية",color=Muted,fontSize=12.sp)
+                color=OyoCss.foreground,maxLines=1,overflow=TextOverflow.Ellipsis)
+            Text(if(cash==0L)"قيمة القيد" else "صافي النقدية",color=OyoCss.mutedForeground,fontSize=12.sp)
         }
         Column(horizontalAlignment=Alignment.End){
             Text((if(cash>0)"+" else "")+amount.rials(),fontWeight=FontWeight.Bold,fontSize=14.sp,
-                color=if(cash>0)Green else if(cash<0)Red else Blue,maxLines=1)
-            Text(personalDate(entry.timestamp),color=Muted,fontSize=12.sp)
+                color=if(cash>0)OyoCss.success else if(cash<0)OyoCss.destructive else OyoCss.primary,maxLines=1)
+            Text(personalDate(entry.timestamp),color=OyoCss.mutedForeground,fontSize=12.sp)
         }
     }
 }
@@ -300,12 +301,12 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
     AlertDialog(onDismissRequest=close,title={Text("تفاصيل الحركة")},text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(7.dp)){
             Text(entry.description,fontWeight=FontWeight.Bold)
-            Text(entry.id,color=Muted)
+            Text(entry.id,color=OyoCss.mutedForeground)
             Text(personalDate(entry.timestamp))
             entry.lines.forEach { line ->
-                HorizontalDivider(color = Border)
+                HorizontalDivider(color = OyoCss.border)
                 Text(line.accountName)
-                Text(if(line.debit!=0L)"مدين  "+line.debit.rials() else "دائن  "+line.credit.rials(),color=Blue)
+                Text(if(line.debit!=0L)"مدين  "+line.debit.rials() else "دائن  "+line.credit.rials(),color=OyoCss.primary)
             }
         }
     },confirmButton={TextButton(close){Text("إغلاق")}})
@@ -404,7 +405,7 @@ private fun JournalEntry.cashMovement(): Long {
                         OyoChip(option.label, direction == option) { direction = option }
                     }
                 }
-                Text("${rows.size} عملية", fontSize = 12.sp, color = Muted)
+                Text("${rows.size} عملية", fontSize = 12.sp, color = OyoCss.mutedForeground)
             }
         }
         if(rows.isEmpty())item { EmptyState("لا توجد حركات مطابقة", icon = "search") }

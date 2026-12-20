@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 enum class AppMode { NONE, BUSINESS, PERSONAL }
 
@@ -206,10 +207,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text("$shopName · المزامنة غير مفعّلة بعد",
-                                                    fontSize = 12.sp, color = Muted,
+                                                    fontSize = 12.sp, color = OyoCss.mutedForeground,
                                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.widthIn(max = 210.dp))
-                                                Glyph("chevronDown", Muted, Modifier.size(12.dp))
+                                                Glyph("chevronDown", OyoCss.mutedForeground, Modifier.size(12.dp))
                                             }
                                         }
                                     }) else null

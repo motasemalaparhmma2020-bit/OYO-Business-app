@@ -14,6 +14,7 @@ import com.oyoplast.myoyobusinessapp.data.*
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.model.Invoice
 import kotlin.time.Instant
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 internal enum class InvoiceGroup(val label:String) {
     ALL("الكل"), SALES("المبيعات"), PURCHASES("المشتريات")
@@ -55,7 +56,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
             style = MaterialTheme.typography.bodySmall)
         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             items(InvoiceGroup.entries) { option ->
-                FilterChip(group==option,{group=option},label={ Text(option.label) })
+                OyoChip(option.label, group==option) { group=option }
             }
         }
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
@@ -64,7 +65,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (visible.isEmpty()) item { Text("لا توجد فواتير مطابقة.") }
             items(visible, key = { it.id }) { invoice ->
-                Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+                Panel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp)) {
                         val kind = when (invoice.type) {
                             Invoice.InvoiceType.SALE -> "بيع"
@@ -77,11 +78,11 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                         val debt=repository.invoiceDebt(invoice.id)
                         if(debt==null)Text(invoice.totalAmount.rials())else{
                             val catalog=repository.currencyCatalog
-                            Text(catalog.nativeMoney(debt.terms.code,debt.terms.total),fontWeight=FontWeight.Bold,color=Blue)
+                            Text(catalog.nativeMoney(debt.terms.code,debt.terms.total),fontWeight=FontWeight.Bold,color=OyoCss.primary)
                             Text("مدفوع: "+catalog.nativeMoney(debt.terms.code,debt.terms.total-debt.native)+" • متبقي: "+catalog.nativeMoney(debt.terms.code,debt.native))
                             Text("سعر الفاتورة: "+formatFx(debt.terms.rate,4)+" ر.ي",fontSize=12.sp)
                             if(debt.native>0)TextButton({nativeVoucher=invoice.id}){Text("تسوية الفاتورة")}
-                            Text("مرتجع العملة الأجنبية غير متاح بعد",fontSize=12.sp,color=Muted)
+                            Text("مرتجع العملة الأجنبية غير متاح بعد",fontSize=12.sp,color=OyoCss.mutedForeground)
                         }
                         if (invoice.type == Invoice.InvoiceType.SALE || invoice.type == Invoice.InvoiceType.PURCHASE) {
                             val returned = repository.isFullyReturned(invoice.id)

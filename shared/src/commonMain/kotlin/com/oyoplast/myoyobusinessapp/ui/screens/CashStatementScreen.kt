@@ -51,14 +51,14 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
         action = kind
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
-        Surface(color = Bg, contentColor = Ink) {
+    Column(Modifier.fillMaxSize().background(OyoCss.background)) {
+        Surface(color = OyoCss.background, contentColor = OyoCss.foreground) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("الصناديق والمحافظ والبنوك", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("المقبوضات والمدفوعات والأرصدة", style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("رجوع") }
+                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = OyoCss.primary)) { Text("رجوع") }
             }
         }
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp),

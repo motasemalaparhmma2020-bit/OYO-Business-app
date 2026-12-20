@@ -29,12 +29,13 @@ internal fun WarehouseScreen(repository: BusinessRepository) {
         if (message.isNotBlank()) Text(message)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             items(locations, key = { "warehouse-" + it.id }) { location ->
-                FilterChip(selected = selected == location.id, onClick = { selected = location.id },
-                    label = { Text(location.name) }, modifier = Modifier.fillMaxWidth())
+                Box(Modifier.fillMaxWidth()) {
+                    OyoChip(location.name, selected == location.id) { selected = location.id }
+                }
             }
             item { Text("أرصدة الأصناف", fontWeight = FontWeight.Bold) }
             items(products, key = { "product-" + it.id }) { product ->
-                Card(Modifier.fillMaxWidth()) {
+                Panel(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(10.dp)) {
                         Text(product.name, Modifier.weight(1f))
                         Text(repository.warehouseQuantity(product.id, selected).toString() + " " + product.unit)
@@ -43,7 +44,7 @@ internal fun WarehouseScreen(repository: BusinessRepository) {
             }
             item { Text("سجل التحويلات", fontWeight = FontWeight.Bold) }
             items(repository.stockTransfers.asReversed().filter { it.fromId == selected || it.toId == selected }, key = { "movement-" + it.id }) { move ->
-                Card(Modifier.fillMaxWidth()) {
+                Panel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp)) {
                         Text(products.find { it.id == move.productId }?.name ?: move.productId)
                         Text((locations.find { it.id == move.fromId }?.name ?: move.fromId) + " إلى " +
@@ -87,15 +88,15 @@ internal fun WarehouseScreen(repository: BusinessRepository) {
                 LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     item { Text("الصنف") }
                     items(products, key = { "product-" + it.id }) { product ->
-                        FilterChip(productId == product.id, { productId = product.id; error = false }, label = { Text(product.name) })
+                        OyoChip(product.name, productId == product.id) { productId = product.id; error = false }
                     }
                     item { Text("من") }
                     items(locations, key = { "from-" + it.id }) { location ->
-                        FilterChip(from == location.id, { from = location.id; error = false }, label = { Text(location.name) })
+                        OyoChip(location.name, from == location.id) { from = location.id; error = false }
                     }
                     item { Text("إلى") }
                     items(locations.filter { it.id != from }, key = { "to-" + it.id }) { location ->
-                        FilterChip(to == location.id, { to = location.id; error = false }, label = { Text(location.name) })
+                        OyoChip(location.name, to == location.id) { to = location.id; error = false }
                     }
                     item {
                         Text("المتاح: " + available)

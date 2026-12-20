@@ -53,7 +53,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
         return formatFx(converted,2)
     }
     SideEffect{onCart(items.isNotEmpty()&&step!=2)}
-    Column(Modifier.fillMaxSize().background(Bg).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    Column(Modifier.fillMaxSize().background(OyoCss.background).padding(12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         Row(verticalAlignment=Alignment.CenterVertically){
             Heading(if(sale)"فاتورة مبيعات" else "فاتورة مشتريات")
             Spacer(Modifier.weight(1f))
@@ -69,17 +69,17 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
                         }
                     }
                     if(code!="YER")OutlinedTextField(rateText,{rateText=it.take(16)},Modifier.fillMaxWidth().testTag("invoice-rate"),label={Text("سعر الصرف (ريال يمني)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
-                    if(items.isNotEmpty())Text("عملة واحدة لكل فاتورة.",color=Muted,fontSize=12.sp)
+                    if(items.isNotEmpty())Text("عملة واحدة لكل فاتورة.",color=OyoCss.mutedForeground,fontSize=12.sp)
                 }
                 Panel(Modifier.fillMaxWidth()){
                     Heading("إضافة صنف")
                     OutlinedTextField(query,{query=it.take(100)},Modifier.fillMaxWidth(),label={Text("بحث بالاسم أو الباركود")},singleLine=true)
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         repository.products.filter{it.name.contains(query,true)||it.barcode.contains(query)}.forEach{p->
-                            FilterChip(product?.id==p.id,{product=p;price=suggested(p);qty="1"},label={Text(p.name)})
+                            OyoChip(p.name, product?.id==p.id) { product=p;price=suggested(p);qty="1" }
                         }
                     }
-                    product?.let{if(sale)Text("المتاح: "+repository.warehouseQuantity(it.id,"MAIN"),color=Muted,fontSize=12.sp)}
+                    product?.let{if(sale)Text("المتاح: "+repository.warehouseQuantity(it.id,"MAIN"),color=OyoCss.mutedForeground,fontSize=12.sp)}
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                         OutlinedTextField(qty,{qty=it.take(18)},Modifier.weight(1f).testTag("invoice-qty"),label={Text("الكمية")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
                         OutlinedTextField(price,{price=it.take(18)},Modifier.weight(1f).testTag("invoice-price"),label={Text("سعر الوحدة")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
@@ -98,11 +98,11 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
                 }
                 Panel(Modifier.fillMaxWidth()){
                     Heading("الأصناف ("+items.size+")")
-                    if(items.isEmpty())Text("أضف صنفًا للفاتورة.",color=Muted)
+                    if(items.isEmpty())Text("أضف صنفًا للفاتورة.",color=OyoCss.mutedForeground)
                     items.forEach{l->
                         Row(verticalAlignment=Alignment.CenterVertically){
-                            Column(Modifier.weight(1f)){Text(l.productName,fontWeight=FontWeight.Bold);Text("${l.quantity} × "+money(l.unitPrice),color=Muted,fontSize=12.sp)}
-                            Text(money(l.total),fontWeight=FontWeight.Bold,color=Blue)
+                            Column(Modifier.weight(1f)){Text(l.productName,fontWeight=FontWeight.Bold);Text("${l.quantity} × "+money(l.unitPrice),color=OyoCss.mutedForeground,fontSize=12.sp)}
+                            Text(money(l.total),fontWeight=FontWeight.Bold,color=OyoCss.primary)
                             TextButton({items.remove(l)}){Text("حذف")}
                         }
                     }
@@ -114,21 +114,21 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
                 Panel(Modifier.fillMaxWidth()){
                     Heading(if(sale)"العميل" else "المورد")
                     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        if(sale)FilterChip(partyId==null,{partyId=null},label={Text("عميل نقدي")})
-                        parties.forEach{p->FilterChip(partyId==p.id,{partyId=p.id},label={Text(p.name)})}
+                        if(sale)OyoChip("عميل نقدي", partyId==null) { partyId=null }
+                        parties.forEach{p->OyoChip(p.name, partyId==p.id) { partyId=p.id }}
                     }
-                    if(!sale&&parties.isEmpty())Text("أضف موردًا من العملاء والموردين.",color=Muted)
+                    if(!sale&&parties.isEmpty())Text("أضف موردًا من العملاء والموردين.",color=OyoCss.mutedForeground)
                     Heading("طريقة الدفع")
                     Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                        listOf("نقدي","آجل","جزئي").forEachIndexed{i,label->FilterChip(payment==i,{payment=i},label={Text(label)},modifier=Modifier.weight(1f))}
+                        listOf("نقدي","آجل","جزئي").forEachIndexed{i,label->Box(Modifier.weight(1f)){OyoChip(label,payment==i){payment=i}}}
                     }
                     if(payment==2)OutlinedTextField(paidText,{paidText=it.take(18)},Modifier.fillMaxWidth().testTag("invoice-paid"),label={Text("المدفوع")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
                     if(payment!=1){
                         Text(if(sale)"حساب الاستلام" else "حساب الدفع",fontWeight=FontWeight.Bold)
                         if(code=="YER")Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                            BusinessRepository.FundsAccount.entries.forEach{a->FilterChip(funds==a,{funds=a},label={Text(a.title)})}
-                        }else Text("نقدية "+catalog.currencies.first{it.code==code}.name,color=Blue)
-                        Text("رصيد الحساب: "+money(available),color=Muted)
+                            BusinessRepository.FundsAccount.entries.forEach{a->OyoChip(a.title, funds==a) { funds=a }}
+                        }else Text("نقدية "+catalog.currencies.first{it.code==code}.name,color=OyoCss.primary)
+                        Text("رصيد الحساب: "+money(available),color=OyoCss.mutedForeground)
                     }
                 }
                 Panel(Modifier.fillMaxWidth()){
@@ -143,7 +143,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
                 if(doc!=null){
                     Surface(color=OyoCss.primarySoft,modifier=Modifier.fillMaxWidth()){
                         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                            Text("تم حفظ الفاتورة",color=Blue,fontWeight=FontWeight.Bold,fontSize=20.sp)
+                            Text("تم حفظ الفاتورة",color=OyoCss.primary,fontWeight=FontWeight.Bold,fontSize=20.sp)
                             Text(doc.id+" • "+(doc.contactName?:"عميل نقدي"))
                             InvoiceAmount("الإجمالي",money(native?.total?:doc.totalAmount))
                             InvoiceAmount("المدفوع",money(native?.paid?:doc.paidAmount))
@@ -159,7 +159,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
                 }
             }
         }
-        if(message.isNotBlank())Text(message,color=Red,fontSize=13.sp)
+        if(message.isNotBlank())Text(message,color=OyoCss.destructive,fontSize=13.sp)
         when(step){
             0->Button({step=1;message=""},Modifier.fillMaxWidth().testTag("invoice-next"),enabled=items.isNotEmpty()&&total!=null&&total>0&&rate!=null&&baseTotal!=null){Text("متابعة الدفع")}
             1->Button({
@@ -179,7 +179,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 }
 
 @Composable private fun InvoiceAmount(label:String,value:String){
-    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Text(value,color=Blue,fontWeight=FontWeight.Bold)}
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,Modifier.weight(1f));Text(value,color=OyoCss.primary,fontWeight=FontWeight.Bold)}
 }
 
 @Composable internal fun NativeDebtVoucherEditor(repository:BusinessRepository,invoiceId:String,onClose:()->Unit){
@@ -196,14 +196,14 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
     AlertDialog(onDismissRequest=onClose,title={Text(if(receipt)"سند قبض للفاتورة" else "سند صرف للفاتورة")},text={
         Column(Modifier.heightIn(max=440.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             Text(invoiceId+" • "+debt.invoice.contactName)
-            Text("الدين المتبقي: "+catalog.nativeMoney(code,debt.native),fontWeight=FontWeight.Bold,color=Blue)
-            Text("القيمة الدفترية: "+catalog.nativeMoney("YER",debt.carrying),color=Muted)
+            Text("الدين المتبقي: "+catalog.nativeMoney(code,debt.native),fontWeight=FontWeight.Bold,color=OyoCss.primary)
+            Text("القيمة الدفترية: "+catalog.nativeMoney("YER",debt.carrying),color=OyoCss.mutedForeground)
             Text("رصيد الحساب: "+catalog.nativeMoney(code,repository.currencyCash.balance(code).amount))
             OutlinedTextField(amountText,{amountText=it.take(18)},label={Text("المبلغ بعملة الفاتورة")},singleLine=true)
             OutlinedTextField(rateText,{rateText=it.take(16)},label={Text("سعر صرف السداد")},singleLine=true)
-            if(release!=null)Text("تخفيض القيمة الدفترية للدين: "+catalog.nativeMoney("YER",release),color=Blue)
+            if(release!=null)Text("تخفيض القيمة الدفترية للدين: "+catalog.nativeMoney("YER",release),color=OyoCss.primary)
             OutlinedTextField(note,{note=it.take(240)},label={Text("البيان")})
-            if(message.isNotBlank())Text(message,color=Red)
+            if(message.isNotBlank())Text(message,color=OyoCss.destructive)
         }
     },confirmButton={TextButton({
         if(amount!=null&&rate!=null&&repository.settleNativeInvoice(repository.currencyCash.nextId(),invoiceId,amount,rate,note))onClose()

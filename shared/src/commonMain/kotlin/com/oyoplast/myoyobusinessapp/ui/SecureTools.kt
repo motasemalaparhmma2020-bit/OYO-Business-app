@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.ui.screens.*
 import kotlinx.coroutines.launch
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable internal expect fun postingReader(): suspend (String) -> String
 @Composable internal expect fun connectLauncher(): (() -> Unit)?
@@ -35,13 +36,13 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
         Heading(if(individual)"خدمات الحساب الشخصي" else "خدمات النشاط التجاري")
         Panel(Modifier.fillMaxWidth()){
             MenuRow("OYO Connect","transfer",{ unavailable=open==null || runCatching{open.invoke()}.isFailure },"ابحث برقم الهاتف وأرسل العمليات بالريال اليمني")
-            if(unavailable) Text("لم يُضبط رابط الخدمة الآمن لهذا الإصدار.",color=Red)
+            if(unavailable) Text("لم يُضبط رابط الخدمة الآمن لهذا الإصدار.",color=OyoCss.destructive)
             HorizontalDivider()
             MenuRow("مساعد أويو","spark",{dialog=true},if(individual)"اسأل عن المصروفات والادخار" else "اسأل عن الأرباح والمبيعات")
         }
         Panel(Modifier.fillMaxWidth()){
             Text("المزامنة تعمل تلقائيًا عند توفر الإنترنت. تُحفظ العمليات المعلقة محليًا حتى عودة الاتصال.",
-                color = Muted, fontSize = 13.sp)
+                color = OyoCss.mutedForeground, fontSize = 13.sp)
         }
     }
     if (dialog) OyoAssistantChat(business, personal, individual) { dialog = false }
