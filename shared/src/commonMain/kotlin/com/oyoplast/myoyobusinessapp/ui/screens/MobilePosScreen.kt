@@ -1,7 +1,9 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -199,6 +202,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                     }
                 }
                 PosStep.CART -> {
+                    var discountSheet by remember { mutableStateOf(false) }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(cart.toList(), key = { "${it.productId}:${it.unitPrice}" }) { item ->
                             val product = repository.products.find { it.id == item.productId }
@@ -243,16 +247,60 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             }
                         }
                     }
-                    OutlinedTextField(discountText, { discountText = it }, Modifier.fillMaxWidth(),
-                        singleLine = true, label = { Text("الخصم (ريال)") }, shape = OyoRadius.buttonShape,
-                        isError = discount == null || due == null)
-                    PosTotals(subtotal, discount, due)
+                    // Reference cart summary (cart.tsx:82-104): items subtotal, tappable discount row
+                    // with edit icon opening bottom sheet, and highlighted primary-soft "الصافي" bar.
+                    Panel(Modifier.fillMaxWidth()) {
+                        PosRow("إجمالي الأصناف (${cart.size})", subtotal)
+                        HorizontalDivider(color = OyoCss.border)
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .clickable(role = Role.Button) { discountSheet = true }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("الخصم", color = OyoCss.mutedForeground, fontSize = 14.sp)
+                                Glyph("edit", OyoCss.primary, Modifier.size(15.dp))
+                            }
+                            Text(
+                                if (discount == null) "قيمة غير صالحة"
+                                else if (discount > 0L) "-${discount.rials()}"
+                                else discount.rials(),
+                                color = if (discount == null || discount > 0L) OyoCss.destructive else OyoCss.foreground,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                            )
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(OyoCss.primarySoft)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("الصافي", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                            Text(due?.rials() ?: "—", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                        }
+                    }
                     BigButton(onClick = { message = null; step = PosStep.PAYMENT },
                         enabled = cart.isNotEmpty() && due != null && due > 0L) {
                         Text("متابعة", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
+                    if (discountSheet) {
+                        OyoSheet(onDismiss = { discountSheet = false }, title = "قيمة الخصم") {
+                            OutlinedTextField(discountText, { discountText = it }, Modifier.fillMaxWidth(),
+                                singleLine = true, label = { Text("الخصم (ريال)") }, shape = OyoRadius.buttonShape,
+                                isError = discount == null || due == null)
+                            Spacer(Modifier.height(12.dp))
+                            BigButton(onClick = { discountSheet = false }) {
+                                Text("تطبيق الخصم", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
                 PosStep.PAYMENT -> {
+                    var customerSheet by remember { mutableStateOf(false) }
                     val amount = due
                     val paid = when (payment) {
                         PaymentKind.CASH -> amount
@@ -262,57 +310,162 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                     val validPaid = amount != null && amount > 0L && paid != null && paid in 0L..amount &&
                         (payment != PaymentKind.PARTIAL || (paid > 0L && paid < amount))
                     val needsCustomer = amount != null && paid != null && paid < amount
-                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // Reference customer picker (payment.tsx:87-98): h-13 rounded-2xl border card opening BottomSheet.
                         item {
-                            Panel(Modifier.fillMaxWidth()) {
-                                Text("طريقة الدفع", fontWeight = FontWeight.Bold, color = Ink)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    PaymentKind.entries.forEach { kind ->
-                                        OyoChip(kind.title, payment == kind) { payment = kind; message = null }
-                                    }
+                            Text("العميل", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                            Spacer(Modifier.height(6.dp))
+                            Row(
+                                Modifier.fillMaxWidth().height(52.dp)
+                                    .oyoCard(OyoRadius.cardShape, borderColor = OyoCss.border)
+                                    .clickable(role = Role.Button) { customerSheet = true }
+                                    .padding(horizontal = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft),
+                                    contentAlignment = Alignment.Center) {
+                                    Glyph("person", OyoCss.primary, Modifier.size(20.dp))
                                 }
+                                Text(
+                                    selectedCustomer?.name ?: if (needsCustomer) "اختر العميل" else "عميل نقدي",
+                                    Modifier.weight(1f),
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (needsCustomer && selectedCustomer == null) OyoCss.destructive else OyoCss.foreground,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Glyph("chevronLeft", OyoCss.mutedForeground, Modifier.size(18.dp))
                             }
                         }
-                        if (payment != PaymentKind.CREDIT) item {
-                            Panel(Modifier.fillMaxWidth()) {
-                                Text("حساب الاستلام", fontWeight = FontWeight.Bold, color = Ink)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FundsAccount.entries.forEach { option ->
-                                        OyoChip(when (option) {
-                                            FundsAccount.CASH -> "الصندوق"
-                                            FundsAccount.WALLET -> "المحفظة"
-                                            FundsAccount.BANK -> "البنك"
-                                        }, funds == option) { funds = option }
+                        // Reference 3-column radio cards (payment.tsx:100-125).
+                        item {
+                            Text("طريقة الدفع", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                            Spacer(Modifier.height(6.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                PaymentKind.entries.forEach { kind ->
+                                    val active = payment == kind
+                                    val cardIcon = when (kind) {
+                                        PaymentKind.CASH -> "wallet"
+                                        PaymentKind.CREDIT -> "calendar"
+                                        PaymentKind.PARTIAL -> "coins"
                                     }
-                                }
-                            }
-                        }
-                        if (payment != PaymentKind.CASH) {
-                            item {
-                                Panel(Modifier.fillMaxWidth()) {
-                                    Text("اختر العميل", fontWeight = FontWeight.Bold, color = Ink)
-                                    if (customers.isEmpty()) Text("لا توجد حسابات عملاء. أضف عميلاً أولاً.", color = Muted)
-                                    customers.forEach { customer ->
-                                        Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { customerId = customer.id },
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            RadioButton(customerId == customer.id, { customerId = customer.id })
-                                            Text(customer.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f))
-                                            Text(customer.balance.rials(), fontSize = 12.sp, color = Muted, maxLines = 1)
+                                    Box(
+                                        Modifier.weight(1f)
+                                            .oyoCard(
+                                                OyoRadius.cardShape,
+                                                color = if (active) OyoCss.primarySoft else OyoCss.card,
+                                                borderColor = if (active) OyoCss.primary else OyoCss.border,
+                                            )
+                                            .clickable(role = Role.RadioButton) { payment = kind; message = null }
+                                            .padding(vertical = 12.dp, horizontal = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (active) {
+                                            Box(Modifier.align(Alignment.TopEnd).padding(top = 0.dp, end = 2.dp)) {
+                                                Glyph("check", OyoCss.primary, Modifier.size(14.dp))
+                                            }
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                            Glyph(cardIcon, if (active) OyoCss.primary else OyoCss.foreground, Modifier.size(26.dp))
+                                            Text(kind.title, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                                color = if (active) OyoCss.primary else OyoCss.foreground, maxLines = 1)
                                         }
                                     }
                                 }
                             }
                         }
-                        if (payment == PaymentKind.PARTIAL) item {
-                            OutlinedTextField(paidText, { paidText = it }, Modifier.fillMaxWidth(),
-                                label = { Text("المدفوع (ريال)") }, singleLine = true, shape = OyoRadius.buttonShape)
+                        if (payment != PaymentKind.CREDIT) item {
+                            Text("حساب الاستلام", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                            Spacer(Modifier.height(6.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FundsAccount.entries.forEach { option ->
+                                    val active = funds == option
+                                    val label = when (option) {
+                                        FundsAccount.CASH -> "الصندوق"
+                                        FundsAccount.WALLET -> "المحفظة"
+                                        FundsAccount.BANK -> "البنك"
+                                    }
+                                    Box(
+                                        Modifier.weight(1f)
+                                            .oyoCard(
+                                                OyoRadius.cardShape,
+                                                color = if (active) OyoCss.primarySoft else OyoCss.card,
+                                                borderColor = if (active) OyoCss.primary else OyoCss.border,
+                                            )
+                                            .clickable(role = Role.RadioButton) { funds = option }
+                                            .padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                            color = if (active) OyoCss.primary else OyoCss.foreground)
+                                    }
+                                }
+                            }
                         }
+                        // Reference summary panel (payment.tsx:132-145).
                         item {
                             Panel(Modifier.fillMaxWidth()) {
-                                PosRow("صافي الفاتورة", amount, strong = true)
-                                PosRow("المدفوع", paid)
-                                PosRow("المتبقي", if (validPaid) amount!! - paid!! else null)
+                                PosRow("إجمالي الفاتورة", subtotal)
+                                HorizontalDivider(color = OyoCss.border)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Text("الخصم", color = OyoCss.mutedForeground, fontSize = 14.sp)
+                                    Text(
+                                        if (discount != null && discount > 0L) "-${discount.rials()}" else (discount?.rials() ?: "—"),
+                                        color = if (discount != null && discount > 0L) OyoCss.destructive else OyoCss.foreground,
+                                        fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                                    )
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                        .background(OyoCss.primarySoft)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text("الصافي المطلوب", fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep, fontSize = 16.sp)
+                                    Text(amount?.rials() ?: "—", fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep, fontSize = 20.sp)
+                                }
+                            }
+                        }
+                        // Reference paid amount row (payment.tsx:147-167).
+                        item {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("المبلغ المدفوع", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                if (payment == PaymentKind.PARTIAL) {
+                                    Row(
+                                        Modifier.width(176.dp).height(48.dp)
+                                            .clip(OyoRadius.cardShape)
+                                            .background(OyoCss.successSoft)
+                                            .border(1.dp, OyoCss.success.copy(alpha = 0.4f), OyoRadius.cardShape)
+                                            .padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Glyph("wallet", OyoCss.success, Modifier.size(18.dp))
+                                        BasicTextField(
+                                            value = paidText,
+                                            onValueChange = { paidText = it },
+                                            modifier = Modifier.weight(1f),
+                                            singleLine = true,
+                                            textStyle = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground, textAlign = TextAlign.End),
+                                        )
+                                        Text("ريال", fontSize = 12.sp, color = OyoCss.foreground)
+                                    }
+                                } else {
+                                    Text(paid?.rials() ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.success)
+                                }
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            val rem = if (validPaid) amount!! - paid!! else null
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Text("المتبقي", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                Text(rem?.rials() ?: "—", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                                    color = if (rem != null && rem > 0L) OyoCss.destructive else OyoCss.success)
                             }
                         }
                     }
@@ -329,43 +482,145 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             } else message = "لم تُحفظ الفاتورة. راجع الكمية والأرصدة أو أعد فتح التطبيق."
                         }
                     }, enabled = validPaid && (!needsCustomer || selectedCustomer != null)) {
+                        Glyph("check", OyoCss.primaryForeground, Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
                         Text("تأكيد البيع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                    if (customerSheet) {
+                        OyoSheet(onDismiss = { customerSheet = false }, title = "اختر العميل") {
+                            if (customers.isEmpty()) {
+                                EmptyState("لا توجد حسابات عملاء", "أضف عميلاً من قسم العملاء والموردين", "people")
+                            } else {
+                                SheetOptions(
+                                    options = customers.map { it.id to "${it.name} · ${it.balance.rials()}" },
+                                    value = customerId,
+                                    onSelect = { id ->
+                                        customerId = id
+                                        customerSheet = false
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
                 PosStep.RECEIPT -> {
                     val invoice = receipt
                     if (invoice != null) {
-                        Column(Modifier.fillMaxWidth()
-                            .shadow(OyoElevation.fab, OyoRadius.heroShape, clip = false, spotColor = OyoPrimary)
-                            .background(OyoGradientBrush, OyoRadius.heroShape).clip(OyoRadius.heroShape)
-                            .padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center) {
-                                Glyph("check", Color.White, Modifier.size(28.dp))
+                        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            // Reference success banner (receipt.tsx:95-101): bg-success-soft rounded-2xl.
+                            item {
+                                Column(
+                                    Modifier.fillMaxWidth().clip(OyoRadius.cardShape)
+                                        .background(OyoCss.successSoft).padding(12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(OyoCss.success),
+                                        contentAlignment = Alignment.Center) {
+                                        Glyph("check", OyoCss.primaryForeground, Modifier.size(24.dp))
+                                    }
+                                    Text("تم حفظ الفاتورة بنجاح (محليًا)", fontWeight = FontWeight.Bold,
+                                        color = OyoCss.success, fontSize = 15.sp, textAlign = TextAlign.Center)
+                                    Text("محفوظة على هذا الجهاز فقط، والمزامنة غير مفعّلة بعد",
+                                        color = OyoCss.foreground, fontSize = 12.sp, textAlign = TextAlign.Center)
+                                }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text("تم حفظ الفاتورة", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                            Text("رقم الفاتورة: ${invoice.id}", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp, maxLines = 1)
-                            Text(invoice.contactName ?: "عميل نقدي", color = Color.White.copy(alpha = 0.9f), fontSize = 12.sp)
-                        }
-                        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(invoice.items) { item ->
-                                PosLine("${item.productName} × ${item.quantity}", item.total)
+                            // Reference invoice card (receipt.tsx:103-166).
+                            item {
+                                Panel(Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Row(verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Glyph("receipt", OyoCss.foreground, Modifier.size(24.dp))
+                                            Text("فاتورة بيع", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text("رقم الفاتورة: ${invoice.id}", fontSize = 12.sp, color = OyoCss.mutedForeground, maxLines = 1)
+                                            Text(com.oyoplast.myoyobusinessapp.data.personalDate(invoice.timestamp),
+                                                fontSize = 12.sp, color = OyoCss.mutedForeground)
+                                            OyoPill("حفظ محلي", OyoTone.Info, "cloud")
+                                        }
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                        .background(OyoCss.muted).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                        Text("#", Modifier.width(20.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("الصنف", Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("الكمية", Modifier.width(42.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                        Text("السعر", Modifier.width(56.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                        Text("الإجمالي", Modifier.width(64.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+                                    }
+                                    invoice.items.forEachIndexed { idx, line ->
+                                        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            Text((idx + 1).toString(), Modifier.width(20.dp), fontSize = 12.sp)
+                                            Text(line.productName, Modifier.weight(1f), fontSize = 13.sp,
+                                                fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text(line.quantity.toLong().toString(), Modifier.width(42.dp),
+                                                fontSize = 12.sp, textAlign = TextAlign.Center)
+                                            Text(line.unitPrice.rials(), Modifier.width(56.dp),
+                                                fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                            Text(line.total.rials(), Modifier.width(64.dp),
+                                                fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
+                                        }
+                                        HorizontalDivider(color = OyoCss.border)
+                                    }
+                                    PosRow("إجمالي الأصناف", runCatching { checkedAdd(invoice.totalAmount, invoice.discount) }.getOrNull())
+                                    PosRow("الخصم", invoice.discount)
+                                    Row(
+                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                            .background(OyoCss.primarySoft).padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Text("الصافي", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                                        Text(invoice.totalAmount.rials(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                                    }
+                                    if (invoice.totalAmount - invoice.paidAmount > 0L) {
+                                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("المتبقي على العميل", fontSize = 14.sp, color = OyoCss.foreground)
+                                            Text((invoice.totalAmount - invoice.paidAmount).rials(), fontSize = 14.sp,
+                                                fontWeight = FontWeight.Bold, color = OyoCss.destructive)
+                                        }
+                                    }
+                                    Row(Modifier.fillMaxWidth().padding(top = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Glyph("wallet", OyoCss.success, Modifier.size(18.dp))
+                                        Text(
+                                            "طريقة الدفع: ${payment.title} · ${invoice.contactName ?: "عميل نقدي"}",
+                                            fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
-                        }
-                        Panel(Modifier.fillMaxWidth()) {
-                            PosRow("الإجمالي قبل الخصم", runCatching { checkedAdd(invoice.totalAmount, invoice.discount) }.getOrNull())
-                            PosRow("الخصم", invoice.discount)
-                            HorizontalDivider(color = Border)
-                            PosRow("الصافي", invoice.totalAmount, strong = true)
-                            PosRow("المدفوع", invoice.paidAmount)
-                            PosRow("المتبقي", invoice.totalAmount - invoice.paidAmount)
                         }
                     } else {
-                        EmptyState("تم ترحيل العملية", "راجع سجل الفواتير", "receipt")
+                        EmptyState("لا توجد فاتورة محفوظة على هذا الجهاز بعد", "ابدأ بيعًا جديدًا", "receipt")
                         Spacer(Modifier.weight(1f))
                     }
-                    BigButton(onClick = { reset() }) { Text("بيع جديد", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    // Reference 3-button footer (receipt.tsx:78-91): [1.3fr 1fr 1fr].
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BigButton(onClick = { reset() }, modifier = Modifier.weight(1.3f)) {
+                            Glyph("plus", OyoCss.primaryForeground, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("بيع جديد", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        BigButton(onClick = { message = "الطباعة المباشرة غير مفعّلة على الويب بعد." },
+                            variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                            Glyph("print", OyoCss.primary, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("طباعة", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                        BigButton(onClick = { message = "المشاركة المباشرة غير مفعّلة على الويب بعد." },
+                            variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                            Glyph("share", OyoCss.primary, Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("مشاركة", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        }
+                    }
                 }
             }
             message?.let {

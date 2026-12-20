@@ -1,6 +1,9 @@
 package com.oyoplast.myoyobusinessapp.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
@@ -233,24 +236,59 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             TextButton({open(0)}){ Text("العودة للرئيسية") }
                                         }
                                         5 -> ReportsScreen(repository)
-                                        6 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
-                                            verticalArrangement=Arrangement.spacedBy(10.dp)){
+                                        6 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp, vertical=6.dp),
+                                            verticalArrangement=Arrangement.spacedBy(12.dp)){
+                                            // Reference account/sections grid (sections.tsx:46-61): 2-col cards with
+                                            // 44dp primary-soft rounded-xl icon + bold title + muted hint.
+                                            Text("الوصول السريع إلى جميع أقسام النظام", fontSize = 14.sp, color = OyoCss.mutedForeground)
+                                            val sectionCards = listOf(
+                                                Triple("نقطة البيع", "بيع سريع وإصدار الفواتير", "cart" to { open(1) }),
+                                                Triple("المخزون", "الكميات والجرد", "boxes" to { open(2) }),
+                                                Triple("المشتريات", "فواتير الشراء والموردون", "receipt" to { open(3) }),
+                                                Triple("العملاء والموردون", "الحسابات والديون والسندات", "people" to { open(4) }),
+                                                Triple("الصناديق والمحافظ", "الصندوق والبنك والتحويلات", "wallet" to { open(7) }),
+                                                Triple("الفواتير والمرتجعات", "البحث وإدارة الفترات", "doc" to { open(8) }),
+                                                Triple("سجل الحركات", "دفتر اليومية والقيود", "chart" to { open(9) }),
+                                                Triple("العملات", "إدارة العملات وأسعار الصرف", "coins" to { open(16) }),
+                                                Triple("التقارير", "قائمة الدخل والمركز المالي", "report" to { open(5) }),
+                                                Triple("كافة الخدمات", "دليل الخدمات الكامل", "grid" to { open(15) }),
+                                                Triple("النسخ الاحتياطي", "نسخ واستعادة البيانات", "cloud" to { showBackup = true }),
+                                                Triple("تغيير الحساب", "التبديل بين الأفراد والأعمال", "transfer" to { appMode = AppMode.NONE }),
+                                            )
+                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                sectionCards.chunked(2).forEach { row ->
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                        row.forEach { (title, hint, action) ->
+                                                            Column(
+                                                                Modifier.weight(1f)
+                                                                    .oyoCard(OyoRadius.cardShape)
+                                                                    .clickable(role = Role.Button, onClick = action.second)
+                                                                    .padding(14.dp),
+                                                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                            ) {
+                                                                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                                                                    .background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
+                                                                    Glyph(action.first, OyoCss.primary, Modifier.size(24.dp))
+                                                                }
+                                                                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                                                                    color = OyoCss.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                                Text(hint, fontSize = 12.sp, color = OyoCss.mutedForeground,
+                                                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            }
+                                                        }
+                                                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
+                                                    }
+                                                }
+                                            }
                                             Panel(Modifier.fillMaxWidth()){
                                                 if(additional==null) MenuRow("صلاحيات الجهاز","gear",{showRole=true},if(binding=="none")"دفتر محلي • ربط جهاز المحل" else repository.demoRole.title)
-                                                HorizontalDivider()
-                                                MenuRow("تغيير الحساب","person",{appMode=AppMode.NONE})
-                                                if(binding!="none") MenuRow("قفل الجهاز","gear",{lock()})
-                                            }
-                                            Panel(Modifier.fillMaxWidth()){
-                                                MenuRow("المشتريات","cart",{open(3)})
-                                                MenuRow("العملاء والموردون والسندات","hand",{open(4)})
-                                                MenuRow("الفواتير والمرتجعات","receipt",{open(8)})
-                                                MenuRow("الصناديق والمحافظ","wallet",{open(7)})
-                                                MenuRow("العملات","coins",{open(16)})
-                                                MenuRow("سجل الحركات","chart",{open(9)})
-                                                MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
+                                                if(binding!="none") {
+                                                    HorizontalDivider(color = OyoCss.border)
+                                                    MenuRow("قفل الجهاز","gear",{lock()})
+                                                }
                                             }
                                             if(additional==null) OyoTools(repository,null,businessLink,false) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
+                                            Spacer(Modifier.height(8.dp))
                                         }
                                         16 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
                                             verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -291,42 +329,149 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             else -> InvoiceGroup.ALL
                                         }){open(0)}
                                         9 -> JournalList(repository)
-                                        10 -> Column(
-                                            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
-                                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            SectionTitle("تنبيهات المخزون")
-                                            if (stockAlerts.isEmpty()) {
-                                                EmptyState("لا توجد تنبيهات مخزون حالية", "ستظهر الأصناف عند بلوغ حد التنبيه", "check")
-                                            } else {
-                                                stockAlerts.forEach { product ->
-                                                    Panel(Modifier.fillMaxWidth(), onClick = { open(2) }) {
-                                                        Row(
-                                                            Modifier.fillMaxWidth(),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                        ) {
-                                                            Tile("warning", color = Red, dim = 40)
-                                                            Column(Modifier.weight(1f)) {
-                                                                Text(
-                                                                    if (product.stockQuantity <= 0.0) "نفد المخزون" else "مخزون منخفض",
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    color = Red,
-                                                                )
-                                                                Text(product.name, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        10 -> {
+                                            var noticeFilter by remember { mutableStateOf("all") }
+                                            var noticeSheet by remember { mutableStateOf(false) }
+                                            var readProductIds by remember { mutableStateOf(setOf<String>()) }
+                                            val filterLabels = listOf("all" to "جميع الإشعارات", "unread" to "غير المقروءة", "out" to "نفد المخزون", "low" to "مخزون منخفض")
+                                            val unreadCount = stockAlerts.count { it.id !in readProductIds }
+                                            val shownAlerts = stockAlerts.filter { p ->
+                                                when (noticeFilter) {
+                                                    "unread" -> p.id !in readProductIds
+                                                    "out" -> p.stockQuantity <= 0.0
+                                                    "low" -> p.stockQuantity > 0.0
+                                                    else -> true
+                                                }
+                                            }
+                                            Column(
+                                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                // Reference toolbar (notifications.tsx:55-74): filter dropdown + mark-all-read button.
+                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    Row(
+                                                        Modifier.weight(1f).height(44.dp)
+                                                            .clip(OyoRadius.cardShape)
+                                                            .background(OyoCss.card)
+                                                            .border(1.dp, OyoCss.border, OyoRadius.cardShape)
+                                                            .clickable(role = Role.Button) { noticeSheet = true }
+                                                            .padding(horizontal = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    ) {
+                                                        Glyph("list", OyoCss.primary, Modifier.size(18.dp))
+                                                        Text(
+                                                            filterLabels.firstOrNull { it.first == noticeFilter }?.second ?: "جميع الإشعارات",
+                                                            Modifier.weight(1f),
+                                                            fontSize = 13.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            color = OyoCss.foreground,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Glyph("chevronDown", OyoCss.mutedForeground, Modifier.size(16.dp))
+                                                    }
+                                                    Row(
+                                                        Modifier.height(44.dp)
+                                                            .clip(OyoRadius.cardShape)
+                                                            .background(if (unreadCount > 0) OyoCss.primary else OyoCss.primary.copy(alpha = 0.5f))
+                                                            .clickable(enabled = unreadCount > 0, role = Role.Button) {
+                                                                readProductIds = stockAlerts.map { it.id }.toSet()
                                                             }
-                                                            Text(
-                                                                product.stockQuantity.toString(),
-                                                                color = Red,
-                                                                fontWeight = FontWeight.Bold,
-                                                            )
+                                                            .padding(horizontal = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                    ) {
+                                                        Glyph("check", OyoCss.primaryForeground, Modifier.size(16.dp))
+                                                        Text("تحديد الكل كمقروء", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                                            color = OyoCss.primaryForeground, maxLines = 1)
+                                                    }
+                                                }
+                                                if (shownAlerts.isEmpty()) {
+                                                    EmptyState("لا توجد تنبيهات مخزون في هذا التصنيف", "ستظهر الأصناف عند بلوغ حد التنبيه", "check")
+                                                } else {
+                                                    // Reference notice cards (notifications.tsx:78-112): colored start accent bar,
+                                                    // 48dp tinted rounded-xl icon, pill badge, unread dot.
+                                                    shownAlerts.forEach { product ->
+                                                        val isOut = product.stockQuantity <= 0.0
+                                                        val isRead = product.id in readProductIds
+                                                        val accent = if (isOut) OyoCss.destructive else OyoCss.warning
+                                                        val soft = if (isOut) OyoDangerSoft else OyoCss.warningSoft
+                                                        val cardBg = if (isRead) OyoCss.card else soft.copy(alpha = 0.35f)
+                                                        Row(
+                                                            Modifier.fillMaxWidth()
+                                                                .oyoCard(OyoRadius.cardShape, color = cardBg)
+                                                                .clickable(role = Role.Button) {
+                                                                    readProductIds = readProductIds + product.id
+                                                                    open(2)
+                                                                }
+                                                                .height(IntrinsicSize.Min),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
+                                                            Row(Modifier.weight(1f).padding(12.dp),
+                                                                verticalAlignment = Alignment.Top,
+                                                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(soft),
+                                                                    contentAlignment = Alignment.Center) {
+                                                                    Glyph("box", accent, Modifier.size(24.dp))
+                                                                }
+                                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.SpaceBetween) {
+                                                                        OyoPill(if (isOut) "نفد" else "مخزون", if (isOut) OyoTone.Danger else OyoTone.Warning)
+                                                                        if (isRead) {
+                                                                            Glyph("check", OyoCss.mutedForeground, Modifier.size(16.dp))
+                                                                        } else {
+                                                                            Box(Modifier.size(10.dp).clip(CircleShape).background(OyoCss.primary))
+                                                                        }
+                                                                    }
+                                                                    Text(
+                                                                        if (isOut) "نفد المخزون: ${product.name}" else "مخزون منخفض: ${product.name}",
+                                                                        fontSize = 15.sp,
+                                                                        fontWeight = if (isRead) FontWeight.SemiBold else FontWeight.Bold,
+                                                                        color = OyoCss.foreground,
+                                                                        maxLines = 1,
+                                                                        overflow = TextOverflow.Ellipsis,
+                                                                    )
+                                                                    Text(
+                                                                        "الكمية الحالية: ${product.stockQuantity} · الحد الأدنى: ${product.minimumStock}",
+                                                                        fontSize = 13.sp,
+                                                                        color = OyoCss.mutedForeground,
+                                                                    )
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }
-                                            }
-                                            if (launch != null) {
+                                                // Reference summary footer panel (notifications.tsx:115-128).
                                                 Panel(Modifier.fillMaxWidth()) {
-                                                    MenuRow("إشعارات OYO Connect", "bell", launch)
+                                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        OyoPill("غير مقروءة: $unreadCount", OyoTone.Info)
+                                                        OyoPill("مقروءة: ${stockAlerts.size - unreadCount}", OyoTone.Neutral, "check")
+                                                        Spacer(Modifier.weight(1f))
+                                                        Text("الإجمالي: ${stockAlerts.size}", fontSize = 13.sp,
+                                                            fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
+                                                    }
+                                                }
+                                                if (launch != null) {
+                                                    Panel(Modifier.fillMaxWidth()) {
+                                                        MenuRow("إشعارات OYO Connect", "bell", launch)
+                                                    }
+                                                }
+                                            }
+                                            if (noticeSheet) {
+                                                OyoSheet(onDismiss = { noticeSheet = false }, title = "تصفية الإشعارات") {
+                                                    SheetOptions(
+                                                        options = filterLabels,
+                                                        value = noticeFilter,
+                                                        onSelect = {
+                                                            noticeFilter = it
+                                                            noticeSheet = false
+                                                        },
+                                                    )
                                                 }
                                             }
                                         }
@@ -351,24 +496,57 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 dismissButton={TextButton({pendingTab=null;cartOpen=false;open(next)}){Text("إلغاء السلة والمغادرة")}})
                         }
                         if (quickAdd) OyoSheet(onDismiss = { quickAdd = false }, title = "العمليات السريعة") {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                // Reference quick stats banner (quick.tsx:54-70): gradient rounded-3xl 3-column summary.
+                                Row(
+                                    Modifier.fillMaxWidth()
+                                        .clip(OyoRadius.heroShape)
+                                        .background(OyoGradientBrush)
+                                        .padding(vertical = 14.dp, horizontal = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Glyph("store", OyoCss.primaryForeground, Modifier.size(20.dp))
+                                        Text("فواتير اليوم", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
+                                        Text(repository.invoices.size.toString(), fontSize = 20.sp,
+                                            fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
+                                    }
+                                    Box(Modifier.width(1.dp).height(42.dp).background(OyoCss.primaryForeground.copy(alpha = 0.3f)))
+                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Glyph("clock", OyoCss.primaryForeground, Modifier.size(20.dp))
+                                        Text("تنبيهات المخزون", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
+                                        Text(stockAlerts.size.toString(), fontSize = 20.sp,
+                                            fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
+                                    }
+                                    Box(Modifier.width(1.dp).height(42.dp).background(OyoCss.primaryForeground.copy(alpha = 0.3f)))
+                                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Glyph("cloud", OyoCss.primaryForeground, Modifier.size(20.dp))
+                                        Text("المزامنة", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
+                                        Text("غير مفعّلة", fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
+                                    }
+                                }
+                                // Reference 2-column ActionTile grid (quick.tsx:72-76).
                                 listOf(
-                                    Triple("فاتورة بيع", "cart", 1),
-                                    Triple("فاتورة شراء", "receipt", 3),
+                                    Triple("بيع سريع", "calculator", 1),
+                                    Triple("فاتورة بيع", "receipt", 1),
+                                    Triple("فاتورة شراء", "box", 3),
                                     Triple("سند قبض", "hand", 13),
-                                    Triple("سند صرف", "transfer", 14),
-                                    Triple("إضافة منتج", "box", 2),
-                                    Triple("جرد المخزون", "list", 2),
-                                    Triple("عميل أو مورد", "person", 4),
+                                    Triple("سند صرف", "wallet", 14),
+                                    Triple("إضافة منتج", "boxes", 2),
+                                    Triple("عميل أو مورد", "people", 4),
                                     Triple("الصناديق", "coins", 7),
-                                    Triple("التقارير", "chart", 5)
-                                ).chunked(3).forEach { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Triple("التقارير", "chart", 5),
+                                    Triple("كافة الخدمات", "grid", 15),
+                                ).chunked(2).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         row.forEach { (label, icon, target) ->
-                                            ServiceTile(icon, label, { quickAdd = false; open(target) },
-                                                compact = true, modifier = Modifier.weight(1f))
+                                            ActionTile(icon, label, { quickAdd = false; open(target) }, modifier = Modifier.weight(1f))
                                         }
-                                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
                                 }
                             }

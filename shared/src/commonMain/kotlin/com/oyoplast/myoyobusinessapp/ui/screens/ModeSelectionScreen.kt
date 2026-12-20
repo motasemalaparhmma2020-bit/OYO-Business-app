@@ -11,6 +11,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoElevation
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryDeep
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
@@ -114,13 +115,13 @@ private fun AccountChoice(id:String,title:String,hint:String,icon:String,compact
 @Composable
 internal fun AccountFailure(name:String,retry:()->Unit,choose:()->Unit) {
     AccountFrame {
-        Box(Modifier.size(88.dp).background(Color(0xFFE6F0FF),RoundedCornerShape(50)), contentAlignment=Alignment.Center) { Glyph("info",Blue,Modifier.size(42.dp).rotate(180f)) }
+        Box(Modifier.size(88.dp).background(OyoCss.primarySoft,RoundedCornerShape(50)), contentAlignment=Alignment.Center) { Glyph("info",OyoCss.primary,Modifier.size(42.dp).rotate(180f)) }
         Spacer(Modifier.height(24.dp))
-        Text("تعذّر فتح «$name»",fontWeight=FontWeight.Bold,fontSize=24.sp,color=Ink,textAlign=TextAlign.Center)
+        Text("تعذّر فتح «$name»",fontWeight=FontWeight.Bold,fontSize=24.sp,color=OyoCss.foreground,textAlign=TextAlign.Center)
         Text("حاول فتح الدفتر مرة أخرى، أو اختر حسابًا آخر على هذا الجهاز.",
-            Modifier.padding(vertical=22.dp),textAlign=TextAlign.Center,color=Muted)
-        Button(retry,Modifier.fillMaxWidth().heightIn(min=54.dp),shape=RoundedCornerShape(15.dp)){Text("إعادة المحاولة")}
+            Modifier.padding(vertical=22.dp),textAlign=TextAlign.Center,color=OyoCss.mutedForeground)
+        BigButton(retry) { Text("إعادة المحاولة", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(choose,Modifier.fillMaxWidth().heightIn(min=54.dp),shape=RoundedCornerShape(15.dp)){Text("اختيار حساب آخر")}
+        BigButton(choose, variant = OyoButtonVariant.Outline) { Text("اختيار حساب آخر", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
     }
 }

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -59,10 +60,12 @@ internal val Shape = OyoRadius.cardShape
 /** Soft card elevation used across every OYO surface. */
 internal fun Modifier.oyoCard(
     shape: androidx.compose.ui.graphics.Shape = OyoRadius.cardShape,
-    color: Color = Color.White,
+    color: Color = OyoCss.card,
     elevation: Dp = OyoElevation.card,
+    borderColor: Color? = null,
 ): Modifier = this.shadow(elevation, shape, clip = false)
     .background(color, shape)
+    .then(if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier)
     .clip(shape)
 
 /**
@@ -394,13 +397,13 @@ internal fun ServiceTile(icon: String, label: String, onClick: () -> Unit, compa
 }
 
 @Composable
-internal fun ActionTile(icon: String, label: String, onClick: () -> Unit, small: Boolean = false) {
-    Row(Modifier.oyoCard().clickable(role = Role.Button, onClick = onClick)
+internal fun ActionTile(icon: String, label: String, onClick: () -> Unit, small: Boolean = false, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().oyoCard().clickable(role = Role.Button, onClick = onClick)
         .padding(horizontal = if (small) 8.dp else 14.dp, vertical = if (small) 12.dp else 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Glyph(icon, OyoPrimaryDeep, Modifier.size(if (small) 22.dp else 30.dp))
+        Glyph(icon, OyoCss.primaryDeep, Modifier.size(if (small) 22.dp else 30.dp))
         Text(label, fontWeight = FontWeight.Bold, fontSize = if (small) OyoType.micro else OyoType.body,
-            color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            color = OyoCss.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -442,11 +445,11 @@ internal fun OyoNavigation(items: List<OyoTab>, current: Int, prefix: String, se
                 Box(Modifier.width(66.dp), contentAlignment = Alignment.Center) {
                     Box(Modifier.offset(y = (-18).dp).size(56.dp)
                         .oyoTap(onQuickAdd, pressedScale = 0.95f)
-                        .shadow(OyoElevation.fab, CircleShape, clip = false, spotColor = OyoPrimary)
-                        .background(OyoPrimary, CircleShape)
+                        .shadow(OyoElevation.fab, CircleShape, clip = false, spotColor = OyoCss.primary)
+                        .background(OyoCss.primary, CircleShape)
                         .semantics { contentDescription = "العمليات السريعة" },
                         contentAlignment = Alignment.Center) {
-                        Glyph("plus", Color.White, Modifier.size(24.dp))
+                        Glyph("plus", OyoCss.primaryForeground, Modifier.size(28.dp))
                     }
                 }
             }
@@ -458,13 +461,13 @@ internal fun OyoNavigation(items: List<OyoTab>, current: Int, prefix: String, se
 @Composable
 private fun RowScope.NavItem(item: OyoTab, current: Int, prefix: String, select: (Int) -> Unit) {
     val active = item.id == current
-    val tint = if (active) Blue else Muted
+    val tint = if (active) OyoCss.primary else OyoCss.mutedForeground
     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
         .testTag("$prefix-tab-" + item.id).semantics { contentDescription = item.label; selected = active }
         .clickable(role = Role.Tab) { select(item.id) }
         .heightIn(min = 54.dp).padding(vertical = 5.dp, horizontal = 1.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Glyph(item.icon, tint, Modifier.size(23.dp), active && item.icon == "home")
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
+        Glyph(item.icon, tint, Modifier.size(24.dp), active && item.icon == "home")
         Text(item.label, color = tint, fontSize = OyoType.navLabel, lineHeight = 14.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
             overflow = TextOverflow.Ellipsis)

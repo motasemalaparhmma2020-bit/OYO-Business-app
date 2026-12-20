@@ -370,18 +370,19 @@ private fun JournalEntry.cashMovement(): Long {
     LazyColumn(Modifier.fillMaxSize().padding(horizontal=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
         item {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Pale), contentAlignment = Alignment.Center) {
-                    Glyph("chart", Blue, Modifier.size(22.dp))
+                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
+                    Glyph("chart", OyoCss.primary, Modifier.size(22.dp))
                 }
-                Column {
-                    Text("سجل الحركات", fontSize = OyoType.sectionTitle, fontWeight = FontWeight.Bold, color = Ink)
-                    Text("كل قيد في دفتر اليومية", fontSize = OyoType.caption, color = Muted)
+                Column(Modifier.weight(1f)) {
+                    Text("آخر العمليات التجارية", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                    Text("كل قيد في دفتر اليومية", fontSize = 12.sp, color = OyoCss.mutedForeground)
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(query,{query=it.take(100)},singleLine=true,shape = OyoRadius.buttonShape,
-                label={Text("اسم الحساب أو رقم القيد أو البيان")},modifier=Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(query, { query = it.take(100) }, singleLine = true, shape = OyoRadius.cardShape,
+                leadingIcon = { Glyph("search", OyoCss.mutedForeground, Modifier.size(18.dp)) },
+                label = { Text("اسم الحساب أو رقم القيد أو البيان") }, modifier = Modifier.fillMaxWidth())
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
