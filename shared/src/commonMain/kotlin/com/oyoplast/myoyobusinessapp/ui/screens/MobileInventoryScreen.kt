@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.model.*
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryDeep
 
@@ -438,7 +439,7 @@ private fun StoreOrdersScreen(repository: BusinessRepository) {
                             StoreOrder.Status.REJECTED -> "مرفوض"
                             StoreOrder.Status.CANCELLED -> "ألغاه العميل"
                         }, color = when (order.status) {
-                            StoreOrder.Status.PENDING -> Color(0xFFD97706)
+                            StoreOrder.Status.PENDING -> OyoCss.warning
                             StoreOrder.Status.COMPLETED, StoreOrder.Status.DELIVERED -> Green
                             StoreOrder.Status.REJECTED, StoreOrder.Status.CANCELLED -> MaterialTheme.colorScheme.error
                         })
@@ -544,7 +545,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
     var published by remember { mutableStateOf(existing?.published ?: false) }
     var error by remember { mutableStateOf<String?>(null) }
     var advanced by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Color(0xFFF5F7FA)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().background(OyoCss.background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card(shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

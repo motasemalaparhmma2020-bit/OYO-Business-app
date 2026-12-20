@@ -14,6 +14,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import kotlinx.coroutines.launch
 
 internal data class VoucherAccount(val id:String,val code:String,val name:String,val balance:Long)
@@ -52,7 +53,7 @@ internal data class VoucherAccount(val id:String,val code:String,val name:String
                 Text(party,fontWeight=FontWeight.Bold,color=Ink,fontSize=18.sp)
                 Text("الدين المتبقي: "+money(base,debtBalance),color=Blue,fontWeight=FontWeight.Bold)
                 if(saved!=null){
-                    Surface(color=Color(0xFFE8F1FF),shape=androidx.compose.foundation.shape.RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()){
+                    Surface(color=OyoCss.primarySoft,shape=androidx.compose.foundation.shape.RoundedCornerShape(12.dp),modifier=Modifier.fillMaxWidth()){
                         Column(Modifier.padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                             Text("تم حفظ السند محليًا",color=Blue,fontWeight=FontWeight.Bold)
                             Text("رقم السند: "+saved)
@@ -84,7 +85,7 @@ internal data class VoucherAccount(val id:String,val code:String,val name:String
                     if(code!=base && code!="YER")OutlinedTextField(rateText,{rateText=it.take(16);error=""},Modifier.fillMaxWidth().testTag("voucher-rate"),
                         label={Text("سعر هذه العملية بالريال اليمني")},singleLine=true,enabled=!busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
                     if(code!=base && code=="YER") Text("الريال اليمني: السعر المرجعي 1",color=Muted,fontSize=12.sp)
-                    if(equivalent!=null)Surface(color=Color(0xFFE8F1FF),modifier=Modifier.fillMaxWidth()){
+                    if(equivalent!=null)Surface(color=OyoCss.primarySoft,modifier=Modifier.fillMaxWidth()){
                         Column(Modifier.padding(10.dp)){Text("المبلغ المخصوم من الدين",color=Muted,fontSize=12.sp);Text(money(base,equivalent),color=Blue,fontSize=19.sp,fontWeight=FontWeight.Bold)}
                     }
                     OutlinedTextField(note,{note=it.take(240)},Modifier.fillMaxWidth().testTag("voucher-note"),label={Text("البيان (اختياري)")},enabled=!busy)

@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.model.*
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable internal fun MultiCurrencyInvoiceScreen(repository:BusinessRepository,sale:Boolean,onBack:()->Unit,onCart:(Boolean)->Unit={}){
     val catalog=repository.currencyCatalog
@@ -140,7 +141,7 @@ import com.oyoplast.myoyobusinessapp.engine.checkedAdd
                 val doc=repository.invoices.find{it.id==savedId}
                 val native=doc?.let{repository.invoiceCurrency(it.id)}
                 if(doc!=null){
-                    Surface(color=androidx.compose.ui.graphics.Color(0xFFE8F1FF),modifier=Modifier.fillMaxWidth()){
+                    Surface(color=OyoCss.primarySoft,modifier=Modifier.fillMaxWidth()){
                         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                             Text("تم حفظ الفاتورة",color=Blue,fontWeight=FontWeight.Bold,fontSize=20.sp)
                             Text(doc.id+" • "+(doc.contactName?:"عميل نقدي"))
