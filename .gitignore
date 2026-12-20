@@ -27,3 +27,6 @@ google-services.json
 
 # Firebase emulator data
 .firebase/
+
+.wrangler/
+assistant-ui.json

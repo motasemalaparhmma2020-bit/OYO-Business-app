@@ -1,7 +1,5 @@
 {
   "projects": {
-    "default": "oyo-business-app"
-  },
-  "targets": {},
-  "etags": {}
+    "default": "oyo-business-os"
+  }
 }

@@ -1,0 +1,56 @@
+name: OYO Web - build, preview and deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: oyo-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Build wasm web and publish preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build wasm distribution
+        run: ./gradlew --no-daemon --max-workers=2 :webApp:wasmJsBrowserDistribution
+      - name: Upload dist artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: oyo-web-dist
+          path: webApp/build/dist/wasmJs/productionExecutable
+          retention-days: 14
+          if-no-files-found: error
+      - name: Deploy live site (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.FIREBASE_SERVICE_ACCOUNT != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: oyo-business-os
+          channelId: live
+      - name: Deploy preview channel (pull request)
+        if: github.event_name == 'pull_request' && secrets.FIREBASE_SERVICE_ACCOUNT != ''
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: oyo-business-os
+          expires: 7d

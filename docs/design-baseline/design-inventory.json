@@ -1,0 +1,1405 @@
+[
+  {
+    "route": "/_layout",
+    "file": "__root.tsx",
+    "pageTitle": "OYO Business OS",
+    "activeTab": "",
+    "header": {
+      "kind": "—",
+      "title": ""
+    },
+    "oyoImports": [],
+    "elements": [
+      {
+        "kind": "Link",
+        "label": "Go home",
+        "target": "/",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "Try again",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/cart",
+    "file": "cart.tsx",
+    "pageTitle": "سلة المبيعات | OYO Business OS",
+    "activeTab": "المبيعات",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "سلة المبيعات"
+    },
+    "oyoImports": [
+      "BigButton",
+      "BlueBody",
+      "BlueHeader",
+      "BottomSheet",
+      "EmptyState",
+      "Money",
+      "Panel",
+      "QtyStepper",
+      "Screen"
+    ],
+    "elements": [
+      {
+        "kind": "BigButton",
+        "label": "متابعة",
+        "target": "/customer",
+        "disabled": false,
+        "note": "له حالة تعطيل. أيقونة: ArrowLeft"
+      },
+      {
+        "kind": "BigButton",
+        "label": "تطبيق الخصم",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Link",
+        "label": "العودة إلى نقطة البيع",
+        "target": "/pos",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "حذف ${p.name}",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Trash2"
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: Pencil",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Pencil"
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "قيمة الخصم",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "السلة فارغة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "QtyStepper",
+        "label": "{± كمية}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/customer",
+    "file": "customer.tsx",
+    "pageTitle": "العميل والخصم | OYO Business OS",
+    "activeTab": "المبيعات",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "العميل والخصم"
+    },
+    "oyoImports": [
+      "BigButton",
+      "BlueBody",
+      "BlueHeader",
+      "comingSoon",
+      "EmptyState",
+      "Money",
+      "Panel",
+      "Screen",
+      "SectionTitle"
+    ],
+    "elements": [
+      {
+        "kind": "BigButton",
+        "label": "متابعة للدفع",
+        "target": "",
+        "disabled": false,
+        "note": "له حالة تعطيل. "
+      },
+      {
+        "kind": "Link",
+        "label": "أضف أصنافاً أولاً",
+        "target": "/pos",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "إضافة عميل",
+        "target": "comingSoon: إضافة عميل",
+        "disabled": false,
+        "note": "أيقونة: UserPlus"
+      },
+      {
+        "kind": "button",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا يوجد عميل بهذا الاسم أو الرقم",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SectionTitle",
+        "label": "قائمة العملاء ( )",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SectionTitle",
+        "label": "الخصم",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "comingSoon",
+        "label": "إضافة عميل",
+        "target": "comingSoon: إضافة عميل",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/customers",
+    "file": "customers.tsx",
+    "pageTitle": "العملاء | OYO Business OS",
+    "activeTab": "المزيد",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "العملاء"
+    },
+    "oyoImports": [
+      "BlueBody",
+      "BlueHeader",
+      "BottomSheet",
+      "EmptyState",
+      "Money",
+      "Panel",
+      "Screen"
+    ],
+    "elements": [
+      {
+        "kind": "button",
+        "label": "بيانات تجريبية",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "عملائي",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "تسجيل الخروج",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "إضافة عميل",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Plus"
+      },
+      {
+        "kind": "button",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "إعادة المحاولة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "تفاصيل ${customer.name}",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: UsersRound"
+      },
+      {
+        "kind": "button",
+        "label": "إعادة ضبط البحث",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "السابق",
+        "target": "",
+        "disabled": false,
+        "note": "له حالة تعطيل. "
+      },
+      {
+        "kind": "button",
+        "label": "التالي",
+        "target": "",
+        "disabled": false,
+        "note": "له حالة تعطيل. "
+      },
+      {
+        "kind": "button",
+        "label": "تعديل بيانات العميل",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "إغلاق التفاصيل",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "إعادة ضبط البحث",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/customize",
+    "file": "customize.tsx",
+    "pageTitle": "تخصيص الخدمات الرئيسية | OYO Business OS",
+    "activeTab": "الرئيسية",
+    "header": {
+      "kind": "PageHeader",
+      "title": "تخصيص الخدمات الرئيسية"
+    },
+    "oyoImports": [
+      "BigButton",
+      "PageHeader",
+      "Panel",
+      "Screen",
+      "SectionTitle",
+      "SERVICE_ICONS",
+      "ServiceTile"
+    ],
+    "elements": [
+      {
+        "kind": "BigButton",
+        "label": "حفظ التخصيص",
+        "target": "/",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "اسحب لإعادة الترتيب",
+        "target": "",
+        "disabled": false,
+        "note": "له حالة تعطيل. أيقونة: GripVertical"
+      },
+      {
+        "kind": "button",
+        "label": "استعادة الافتراضي",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "ServiceTile",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SectionTitle",
+        "label": "الخدمات المفعلة ( / )",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SectionTitle",
+        "label": "خدمات إضافية ( )",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/dashboard",
+    "file": "dashboard.tsx",
+    "pageTitle": "لوحة التحكم الرئيسية | OYO Business OS",
+    "activeTab": "الرئيسية",
+    "header": {
+      "kind": "—",
+      "title": ""
+    },
+    "oyoImports": [
+      "BottomSheet",
+      "comingSoon",
+      "Money",
+      "Panel",
+      "Screen",
+      "SectionTitle",
+      "SheetOptions"
+    ],
+    "elements": [
+      {
+        "kind": "Link",
+        "label": "الإشعارات",
+        "target": "/notifications",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Link",
+        "label": "كل الأقسام",
+        "target": "/sections",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: Store",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Store"
+      },
+      {
+        "kind": "button",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "اختر الفرع",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SectionTitle",
+        "label": "الاختصارات السريعة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/",
+    "file": "index.tsx",
+    "pageTitle": "الرئيسية | OYO Business OS",
+    "activeTab": "الرئيسية",
+    "header": {
+      "kind": "PageHeader",
+      "title": "صباح الخير"
+    },
+    "oyoImports": [
+      "BottomSheet",
+      "comingSoon",
+      "Money",
+      "PageHeader",
+      "Panel",
+      "Screen",
+      "SectionTitle",
+      "SERVICE_ICONS",
+      "ServiceTile",
+      "SheetOptions",
+      "SyncLegend",
+      "TXN_ICONS"
+    ],
+    "elements": [
+      {
+        "kind": "Link",
+        "label": "تخصيص",
+        "target": "/customize",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Link",
+        "label": "عرض الكل",
+        "target": "/transactions",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Link",
+        "label": "·",
+        "target": "/transactions",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: ChevronDown",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: ChevronDown"
+      },
+      {
+        "kind": "button",
+        "label": "حفظ محلي",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: HardDrive"
+      },
+      {
+        "kind": "button",
+        "label": "أداء متجرك هذا الأسبوع المبيعات ↑ 12% مقارنة بالأسبوع الماضي",
+        "target": "/dashboard",
+        "disabled": false,
+        "note": "أيقونة: Panel"
+      },
+      {
+        "kind": "ServiceTile",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "اختر الفرع",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "حالات العمليات",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SectionTitle",
+        "label": "خدماتي",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SectionTitle",
+        "label": "آخر العمليات",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/inventory",
+    "file": "inventory.tsx",
+    "pageTitle": "المخزون | OYO Business OS",
+    "activeTab": "المخزون",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "المخزون"
+    },
+    "oyoImports": [
+      "BlueBody",
+      "BlueHeader",
+      "BottomSheet",
+      "Chip",
+      "EmptyState",
+      "Money",
+      "Panel",
+      "Screen"
+    ],
+    "elements": [
+      {
+        "kind": "Chip",
+        "label": "كل الفئات",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Chip",
+        "label": "{خيار ديناميكي}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "تفاصيل ${p.name}",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Money"
+      },
+      {
+        "kind": "button",
+        "label": "إعادة ضبط البحث",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "إغلاق التفاصيل",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا توجد أصناف مطابقة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/notifications",
+    "file": "notifications.tsx",
+    "pageTitle": "الإشعارات | OYO Business OS",
+    "activeTab": "الرئيسية",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "الإشعارات"
+    },
+    "oyoImports": [
+      "BlueBody",
+      "BlueHeader",
+      "BottomSheet",
+      "EmptyState",
+      "Panel",
+      "Screen",
+      "SheetOptions"
+    ],
+    "elements": [
+      {
+        "kind": "button",
+        "label": "أيقونة: ListFilter",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: ListFilter"
+      },
+      {
+        "kind": "button",
+        "label": "تحديد الكل كمقروء",
+        "target": "",
+        "disabled": false,
+        "note": "له حالة تعطيل. أيقونة: CheckCheck"
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: Check",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Check"
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "تصفية الإشعارات",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا توجد إشعارات في هذا التصنيف",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/onboarding",
+    "file": "onboarding.tsx",
+    "pageTitle": "إعداد نشاطك التجاري | OYO Business OS",
+    "activeTab": "",
+    "header": {
+      "kind": "—",
+      "title": ""
+    },
+    "oyoImports": [
+      "BigButton",
+      "BottomSheet",
+      "Logo",
+      "Panel",
+      "Screen",
+      "SheetOptions",
+      "Stepper"
+    ],
+    "elements": [
+      {
+        "kind": "BigButton",
+        "label": "حفظ ومتابعة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BigButton",
+        "label": "تخطي",
+        "target": "/",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: ChevronDown",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: ChevronDown"
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: ChevronDown",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: ChevronDown"
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "نوع النشاط",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "العملة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Stepper",
+        "label": "{خطوات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/payment",
+    "file": "payment.tsx",
+    "pageTitle": "اختيار العميل وطريقة الدفع | OYO Business OS",
+    "activeTab": "المبيعات",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "اختيار العميل وطريقة الدفع"
+    },
+    "oyoImports": [
+      "BigButton",
+      "BlueBody",
+      "BlueHeader",
+      "BottomSheet",
+      "EmptyState",
+      "Money",
+      "Panel",
+      "Screen",
+      "SheetOptions"
+    ],
+    "elements": [
+      {
+        "kind": "BigButton",
+        "label": "تأكيد البيع",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Check"
+      },
+      {
+        "kind": "Link",
+        "label": "العودة إلى نقطة البيع",
+        "target": "/pos",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: UserRound",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: UserRound"
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: CircleCheck",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: CircleCheck"
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "اختر العميل",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا توجد أصناف في السلة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/pos",
+    "file": "pos.tsx",
+    "pageTitle": "نقطة البيع السريع | OYO Business OS",
+    "activeTab": "المبيعات",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "نقطة البيع السريع (POS)"
+    },
+    "oyoImports": [
+      "BigButton",
+      "BlueBody",
+      "BlueHeader",
+      "Chip",
+      "comingSoon",
+      "EmptyState",
+      "Money",
+      "Screen"
+    ],
+    "elements": [
+      {
+        "kind": "BigButton",
+        "label": "إتمام البيع",
+        "target": "/cart",
+        "disabled": false,
+        "note": "له حالة تعطيل. أيقونة: Check"
+      },
+      {
+        "kind": "Chip",
+        "label": "الكل",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Chip",
+        "label": "{خيار ديناميكي}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Link",
+        "label": "الإجمالي",
+        "target": "/cart",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Link",
+        "label": "ابحث عن صنف أو امسح الباركود",
+        "target": "/product-search",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "مسح الباركود",
+        "target": "comingSoon: مسح الباركود",
+        "disabled": false,
+        "note": "أيقونة: ScanBarcode"
+      },
+      {
+        "kind": "button",
+        "label": "أضف ${p.name}",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Plus"
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا توجد أصناف في هذه الفئة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "comingSoon",
+        "label": "مسح الباركود",
+        "target": "comingSoon: مسح الباركود",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/product-search",
+    "file": "product-search.tsx",
+    "pageTitle": "البحث عن الأصناف | OYO Business OS",
+    "activeTab": "المبيعات",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "البحث عن الأصناف"
+    },
+    "oyoImports": [
+      "BlueBody",
+      "BlueHeader",
+      "BottomSheet",
+      "comingSoon",
+      "EmptyState",
+      "Money",
+      "Screen",
+      "SheetOptions"
+    ],
+    "elements": [
+      {
+        "kind": "button",
+        "label": "مسح البحث",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "مسح الباركود",
+        "target": "comingSoon: مسح الباركود",
+        "disabled": false,
+        "note": "أيقونة: ScanBarcode"
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: ChevronDown",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: ChevronDown"
+      },
+      {
+        "kind": "button",
+        "label": "الترتيب:",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: ChevronDown"
+      },
+      {
+        "kind": "button",
+        "label": "· متوفر:",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Money"
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: Star",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Star"
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "الفئة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "الترتيب",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا يوجد صنف مطابق",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "comingSoon",
+        "label": "مسح الباركود",
+        "target": "comingSoon: مسح الباركود",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/purchase-invoice",
+    "file": "purchase-invoice.tsx",
+    "pageTitle": "فاتورة شراء | OYO Business OS",
+    "activeTab": "",
+    "header": {
+      "kind": "—",
+      "title": ""
+    },
+    "oyoImports": [],
+    "elements": []
+  },
+  {
+    "route": "/quick",
+    "file": "quick.tsx",
+    "pageTitle": "العمليات السريعة | OYO Business OS",
+    "activeTab": "الرئيسية",
+    "header": {
+      "kind": "PageHeader",
+      "title": "العمليات السريعة"
+    },
+    "oyoImports": [
+      "ActionTile",
+      "comingSoon",
+      "PageHeader",
+      "Screen",
+      "SectionTitle"
+    ],
+    "elements": [
+      {
+        "kind": "ActionTile",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "ActionTile",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SectionTitle",
+        "label": "آخر اختصاراتك",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/receipt",
+    "file": "receipt.tsx",
+    "pageTitle": "فاتورة بيع | OYO Business OS",
+    "activeTab": "المبيعات",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "فاتورة بيع"
+    },
+    "oyoImports": [
+      "BigButton",
+      "BlueBody",
+      "BlueHeader",
+      "EmptyState",
+      "Money",
+      "Panel",
+      "Screen",
+      "SyncPill"
+    ],
+    "elements": [
+      {
+        "kind": "BigButton",
+        "label": "بيع جديد",
+        "target": "/pos",
+        "disabled": false,
+        "note": "أيقونة: Plus"
+      },
+      {
+        "kind": "BigButton",
+        "label": "طباعة",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Printer"
+      },
+      {
+        "kind": "BigButton",
+        "label": "مشاركة",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Share2"
+      },
+      {
+        "kind": "Link",
+        "label": "ابدأ بيعًا جديدًا",
+        "target": "/pos",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا توجد فاتورة محفوظة على هذا الجهاز بعد",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/sale-invoice",
+    "file": "sale-invoice.tsx",
+    "pageTitle": "فاتورة بيع | OYO Business OS",
+    "activeTab": "",
+    "header": {
+      "kind": "—",
+      "title": ""
+    },
+    "oyoImports": [],
+    "elements": []
+  },
+  {
+    "route": "/sections",
+    "file": "sections.tsx",
+    "pageTitle": "أقسام النظام | OYO Business OS",
+    "activeTab": "المزيد",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "أقسام النظام"
+    },
+    "oyoImports": [
+      "BlueBody",
+      "BlueHeader",
+      "comingSoon",
+      "Screen"
+    ],
+    "elements": [
+      {
+        "kind": "button",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/services",
+    "file": "services.tsx",
+    "pageTitle": "كافة الخدمات | OYO Business OS",
+    "activeTab": "المزيد",
+    "header": {
+      "kind": "PageHeader",
+      "title": "كافة الخدمات"
+    },
+    "oyoImports": [
+      "BottomSheet",
+      "comingSoon",
+      "EmptyState",
+      "PageHeader",
+      "Screen",
+      "SERVICE_ICONS",
+      "ServiceTile",
+      "SheetOptions"
+    ],
+    "elements": [
+      {
+        "kind": "button",
+        "label": "أيقونة: Store",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Store"
+      },
+      {
+        "kind": "button",
+        "label": "أيقونة: Icon",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: Icon"
+      },
+      {
+        "kind": "ServiceTile",
+        "label": "",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "اختر الفرع",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا توجد خدمة بهذا الاسم",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/splash",
+    "file": "splash.tsx",
+    "pageTitle": "منظومة أويو للأعمال | OYO Business OS",
+    "activeTab": "",
+    "header": {
+      "kind": "—",
+      "title": ""
+    },
+    "oyoImports": [
+      "Screen"
+    ],
+    "elements": []
+  },
+  {
+    "route": "/support/$threadId",
+    "file": "support.$threadId.tsx",
+    "pageTitle": "OYO AI | OYO Business OS",
+    "activeTab": "",
+    "header": {
+      "kind": "—",
+      "title": ""
+    },
+    "oyoImports": [],
+    "elements": []
+  },
+  {
+    "route": "/support",
+    "file": "support.tsx",
+    "pageTitle": "محادثات OYO AI | OYO Business OS",
+    "activeTab": "المزيد",
+    "header": {
+      "kind": "BlueHeader",
+      "title": "OYO AI"
+    },
+    "oyoImports": [
+      "Screen",
+      "BlueHeader"
+    ],
+    "elements": [
+      {
+        "kind": "Link",
+        "label": "",
+        "target": "/support/$threadId",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "محادثة جديدة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  },
+  {
+    "route": "/transactions",
+    "file": "transactions.tsx",
+    "pageTitle": "آخر العمليات التجارية | OYO Business OS",
+    "activeTab": "الرئيسية",
+    "header": {
+      "kind": "PageHeader",
+      "title": "آخر العمليات التجارية"
+    },
+    "oyoImports": [
+      "BigButton",
+      "BottomSheet",
+      "Chip",
+      "comingSoon",
+      "EmptyState",
+      "Money",
+      "PageHeader",
+      "Panel",
+      "Screen",
+      "SheetOptions",
+      "TXN_ICONS"
+    ],
+    "elements": [
+      {
+        "kind": "BigButton",
+        "label": "عرض النتائج",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "Chip",
+        "label": "{خيار ديناميكي}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "button",
+        "label": "فلتر",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: SlidersHorizontal"
+      },
+      {
+        "kind": "button",
+        "label": "تصدير",
+        "target": "comingSoon: التصدير",
+        "disabled": false,
+        "note": "أيقونة: SquareArrowOutUpRight"
+      },
+      {
+        "kind": "button",
+        "label": "من إلى",
+        "target": "",
+        "disabled": false,
+        "note": "أيقونة: CalendarDays"
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "الفترة",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "BottomSheet",
+        "label": "اتجاه العملية",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "SheetOptions",
+        "label": "{قائمة خيارات}",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "EmptyState",
+        "label": "لا توجد عمليات ضمن هذا التحديد",
+        "target": "",
+        "disabled": false,
+        "note": ""
+      },
+      {
+        "kind": "comingSoon",
+        "label": "التصدير",
+        "target": "comingSoon: التصدير",
+        "disabled": false,
+        "note": ""
+      }
+    ]
+  }
+]
