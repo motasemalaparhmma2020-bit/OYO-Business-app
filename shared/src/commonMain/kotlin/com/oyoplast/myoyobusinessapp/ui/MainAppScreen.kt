@@ -60,6 +60,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var retryPerson by remember { mutableStateOf(0) }
     // Showcase mode: seeded in-memory ledger used for design review and visual comparison.
     var demoShowcase by remember { mutableStateOf(false) }
+    // Reference startup screen (splash.tsx): brand, modules, progress, then the normal flow.
+    var splashDone by remember { mutableStateOf(false) }
     val demoRepository = remember { com.oyoplast.myoyobusinessapp.data.DemoShowcase.build() }
     val primary = remember(storage, retryShop) { runCatching { BusinessRepository(storage) }.getOrNull() }
     val personalResult = remember(personalStorage, personalSession, personalStorageFailed, retryPerson) { runCatching {
@@ -134,6 +136,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                 modifier = Modifier.fillMaxSize(),
                 color = OyoBackdrop
             ) {
+                if (!splashDone) OyoSplashScreen { splashDone = true } else
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 480.dp).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 if(preferenceFailed) AlertDialog(onDismissRequest={preferenceFailed=false},
@@ -168,10 +171,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             DemoRole.CASHIER -> listOf(1)
                             DemoRole.PURCHASER -> listOf(3)
                             DemoRole.OBSERVER -> listOf(5)
-                            else -> (0..17).toList()
+                            else -> (0..21).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف")
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),OyoTab(2,"المخزون","boxes"),
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"المزيد","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
@@ -256,6 +259,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 Triple("العملات", "إدارة العملات وأسعار الصرف", "coins" to { open(16) }),
                                                 Triple("التقارير", "قائمة الدخل والمركز المالي", "report" to { open(5) }),
                                                 Triple("كافة الخدمات", "دليل الخدمات الكامل", "grid" to { open(15) }),
+                                                Triple("فاتورة بيع", "تكوين ومعاينة فاتورة بيع", "receipt" to { open(19) }),
+                                                Triple("فاتورة شراء", "تكوين ومعاينة فاتورة شراء", "box" to { open(20) }),
+                                                Triple("البحث عن الأصناف", "بحث وترتيب الأصناف", "search" to { open(21) }),
+                                                Triple("مساعد أويو", "محادثات OYO AI", "support" to { open(18) }),
                                                 Triple("النسخ الاحتياطي", "نسخ واستعادة البيانات", "cloud" to { showBackup = true }),
                                                 Triple("تغيير الحساب", "التبديل بين الأفراد والأعمال", "transfer" to { appMode = AppMode.NONE }),
                                             )
@@ -326,6 +333,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 serviceSaveFailed = false
                                             },
                                         )
+                                        18 -> SupportScreen { open(6) }
+                                        19 -> InvoiceDraftScreen(repository, sale = true) { open(6) }
+                                        20 -> InvoiceDraftScreen(repository, sale = false) { open(6) }
+                                        21 -> ProductSearchScreen(repository, { open(6) }) { open(1) }
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> InvoiceControlsScreen(repository,when(tab){
                                             11 -> InvoiceGroup.SALES

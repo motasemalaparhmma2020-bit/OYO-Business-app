@@ -40,6 +40,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
     var barcode by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var countProduct by remember { mutableStateOf<Product?>(null) }
+    var deleteTarget by remember { mutableStateOf<Product?>(null) }
     val cart = remember { mutableStateMapOf<String, Int>() }
     val products = repository.products
     val selected = products.find { it.id == selectedId }
@@ -197,6 +198,8 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                     }
                     OutlinedButton(onClick = { countProduct = p.copy(stockQuantity = repository.warehouseQuantity(p.id, "MAIN")) }, Modifier.fillMaxWidth()) { Text("جرد وتسوية الكمية") }
                     Button(onClick = { navigate(InventoryPage.EDIT) }, Modifier.fillMaxWidth()) { Text("تعديل بيانات الصنف") }
+                    OutlinedButton(onClick = { deleteTarget = p }, Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = OyoCss.destructive)) { Text("حذف الصنف") }
                 }
             }
             InventoryPage.WAREHOUSES -> WarehouseScreen(repository)
@@ -214,6 +217,17 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 Text("البحث اليدوي متاح؛ مسح الكاميرا غير مدمج بعد.", style = MaterialTheme.typography.bodySmall)
             }
         }
+    }
+    deleteTarget?.let { victim ->
+        AlertDialog(onDismissRequest = { deleteTarget = null },
+            title = { Text("حذف الصنف") },
+            text = { Text("سيُحذف «${victim.name}» من المخزون ويُتلف رصيده الحالي (${victim.stockQuantity}). الأصناف التي لها فواتير لا يمكن حذفها حرصًا على القيود.") },
+            confirmButton = { TextButton(onClick = {
+                val removed = repository.deleteProduct(victim.id)
+                deleteTarget = null
+                if (removed) { selectedId = null; navigate(InventoryPage.LIST) } else message = "تعذّر الحذف: الصنف مرتبط بفواتير أو بقيود سابقة."
+            }) { Text("حذف") } },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("إلغاء") } })
     }
     countProduct?.let { original ->
         var counted by remember(original.id) { mutableStateOf(original.stockQuantity.toString()) }
@@ -501,9 +515,7 @@ private fun InventoryItemCard(p: Product, onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().oyoCard()
         .then(if (onClick != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else Modifier)
         .padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
-            Glyph("box", OyoPrimaryDeep, Modifier.size(22.dp))
-        }
+        ProductImage(p, dim = 44.dp, rounded = 12.dp)
         Column(Modifier.weight(1f)) {
             Text(p.name, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = OyoCss.foreground, maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
@@ -556,7 +568,11 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                     OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("مجموعة الصنف (اختياري)") }, singleLine = true)
                     OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("الباركود (اختياري)") }, singleLine = true)
                     val currentImages = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-                    Text("صورة المنتج ومسح الباركود", fontWeight = FontWeight.Medium)
+                    Text("صورة المنتج", fontWeight = FontWeight.Medium)
+                    ProductImagePicker(currentImages.firstOrNull()) { picked ->
+                        imageUrls = if (picked == null) "" else picked
+                    }
+                    Text("مسح الباركود", fontWeight = FontWeight.Medium)
                     ProductMediaEditor(
                         imageRefs = currentImages,
                         onImageRefsChanged = { imageUrls = if (existing == null) it.takeLast(1).joinToString("\n") else it.joinToString("\n") },

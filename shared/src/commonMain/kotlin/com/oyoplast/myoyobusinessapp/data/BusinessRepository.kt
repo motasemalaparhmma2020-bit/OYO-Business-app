@@ -410,6 +410,28 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 true
             }
         }
+    /**
+     * Deletes a product that has no invoice history. Remaining stock is written off first so the
+     * inventory account stays balanced; products already sold or purchased must be kept for the ledger
+     * and are rejected here.
+     */
+    fun deleteProduct(id: String): Boolean = transact(BusinessAction.PRODUCT) {
+        val index = products.indexOfFirst { it.id == id }
+        if (index < 0) return@transact false
+        if (invoices.any { invoice -> invoice.items.any { it.productId == id } }) return@transact false
+        val product = products[index]
+        val total = units(product.stockQuantity) ?: return@transact false
+        if (total > 0L) {
+            if (product.inventoryValue <= 0L) return@transact false
+            val ok = ledger.postEntry(JournalEntry("DEL-" + product.id, nowMillis(),
+                "إتلاف مخزون عند حذف الصنف: " + product.id + " — " + product.name,
+                listOf(JournalLine(AccountingEngine.ACC_EXPENSES, "", product.inventoryValue, 0L),
+                    JournalLine(AccountingEngine.ACC_INVENTORY, "", 0L, product.inventoryValue))))
+            if (!ok) return@transact false
+        }
+        productRows.removeAt(index)
+        true
+    }
 
     private fun normalizeStorePhone(raw: String): String {
         val digits = raw.trim().mapNotNull { it.digitToIntOrNull()?.digitToChar() }.joinToString("")
