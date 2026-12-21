@@ -192,11 +192,10 @@ internal fun SyncRunner(business: BusinessRepository, personal: PersonalReposito
 /** Pull only the approved documents of an explicitly chosen Connect identity.
  * Replay complete pages cyclically: a missing product/contact never gets dropped.
  * The accounting engines provide durable idempotency by document ID. */
+/** Independent encrypted snapshots. A branch never consumes the main business document feed. */
 @Composable
-internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRepository?,
-    books:DeviceBooks?, link:BookLink, book:String) {
+internal fun ConnectSnapshotRunner(business:BusinessRepository?, personal:PersonalRepository?, link:BookLink, book:String) {
     val call=postingReader()
-    val ready=LocalOyoSessionReady.current
     LaunchedEffect(link.syncEnabled.value,link.bound.value,business,personal,book){
         val owner=link.bound.value.orEmpty()
         if(!link.syncEnabled.value||owner.isBlank()){link.syncMessage.value="المزامنة غير مفعّلة لهذا الدفتر";return@LaunchedEffect}
@@ -240,6 +239,14 @@ internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRe
             catch(_:Exception){link.syncMessage.value="تعذر الاتصال بالمزامنة؛ ستعاد المحاولة";kotlinx.coroutines.delay(20000)}
         }
     }
+}
+
+@Composable
+internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRepository?,
+    books:DeviceBooks?, link:BookLink, book:String) {
+    val call=postingReader()
+    val ready=LocalOyoSessionReady.current
+    ConnectSnapshotRunner(business,personal,link,book)
     LaunchedEffect(books,business,personal,book) {
         if(books==null){link.message.value="تخزين إعدادات الدفتر غير متاح";return@LaunchedEffect}
         link.bound.value=runCatching { books.setting("connect.book.$book").orEmpty() }.getOrElse {

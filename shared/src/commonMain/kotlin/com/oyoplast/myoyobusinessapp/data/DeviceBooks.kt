@@ -46,6 +46,17 @@ class DeviceBooks(private val open: (String) -> BusinessStore) {
         return id
     }
 
+    /** Import only the identity of a server-owned branch. Never replace its local ledger. */
+    fun importShop(id: String, label: String): Boolean {
+        require(Regex("shop_[a-f0-9]{1,16}_[a-f0-9]{1,16}").matches(id))
+        val name=label.trim()
+        require(name.length in 1..48 && name.none { it.isISOControl() })
+        val old=index.load()
+        val rows=old?.split('\n').orEmpty().filter { it.isNotBlank() }
+        if(rows.any { it.substringBefore(':')==id })return true
+        return index.compareAndSet(old,(rows+"$id:$name").joinToString("\n"))
+    }
+
     fun shop(id: String): BusinessStore {
         require(Regex("shop_[a-f0-9]+_[a-f0-9]+").matches(id))
         require(names().any { it.substringBefore(':') == id })

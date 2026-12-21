@@ -67,7 +67,7 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
         if (switching) {
             entries.getOrNull().orEmpty().forEach { row ->
                 val id=row.substringBefore(':')
-                AccountChoice(id,row.substringAfter(':'),"محل تجاري محلي","store",true,id==current) { onOpen(id) }
+                AccountChoice(id,row.substringAfter(':'),"فرع تجاري مستقل","store",true,id==current) { onOpen(id) }
             }
             if (entries.isFailure) Text("تعذّر تحميل قائمة المحلات الإضافية")
             if (books!=null) BigButton({adding=true},variant=OyoButtonVariant.Outline) {
@@ -83,7 +83,7 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
     }
     if(naming && books!=null) AlertDialog(onDismissRequest={naming=false},title={Text("إضافة محل محلي")},
         text={Column {
-            Text("للمحل صندوق ومخزون مستقلان. المزامنة متاحة للمحل الرئيسي فقط.")
+            Text("للمحل صندوق ومخزون مستقلان. يمكنك ربط مزامنته من حسابي بعد إنشائه.")
             OutlinedTextField(name,{name=it.take(48);error=false},singleLine=true,label={Text("اسم المحل")})
             if(error) Text("تحقّق من الاسم وعدم تكراره ومن مساحة التخزين.")
         }},

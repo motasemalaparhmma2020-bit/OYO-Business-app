@@ -12,7 +12,7 @@ internal class LedgerSync(
     private val owner: String? = null
 ) {
     init {
-        require(scope=="personal" || scope=="business")
+        require(scope=="personal" || scope=="business" || (!automatic && owner==null && Regex("shop_[a-f0-9]{1,16}_[a-f0-9]{1,16}").matches(scope)))
         require(Regex("[a-f0-9]{64}").matches(key) && password.length in 12..128)
     }
     private var revision=0L

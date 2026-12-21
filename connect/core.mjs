@@ -48,6 +48,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE TABLE IF NOT EXISTS grants(k TEXT PRIMARY KEY,doc TEXT,uid TEXT,session TEXT,untilms INTEGER);
     CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,phone TEXT UNIQUE,name TEXT,kind TEXT);
     CREATE TABLE IF NOT EXISTS account_books(uid TEXT NOT NULL REFERENCES users,scope TEXT NOT NULL CHECK(scope IN ('personal','business')),PRIMARY KEY(uid,scope));
+    CREATE TABLE IF NOT EXISTS account_branches(uid TEXT NOT NULL REFERENCES users,scope TEXT NOT NULL,label TEXT NOT NULL,PRIMARY KEY(uid,scope));
     INSERT OR IGNORE INTO account_books SELECT id,CASE WHEN kind='personal' THEN 'personal' ELSE 'business' END FROM users;
     CREATE TABLE IF NOT EXISTS members(owner TEXT REFERENCES users,staff TEXT REFERENCES users,role TEXT,PRIMARY KEY(owner,staff));
     CREATE TABLE IF NOT EXISTS teamlog(seq INTEGER PRIMARY KEY,owner TEXT,actor TEXT,target TEXT,operation TEXT,at INTEGER);
@@ -783,8 +784,26 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         return ok(q('SELECT actor,action,at,digest,reason FROM events WHERE doc=? ORDER BY seq').all(row.id))
       }
       if(b.op==='statement'){const scope=ownScope(u,b.scope);return ok(q(`SELECT j.* FROM journal j JOIN docs d ON d.id=j.doc JOIN users o ON o.id=j.uid WHERE j.uid=? AND j.other=? AND (${docScopeSQL})=? ORDER BY at,doc`).all(u.id,b.peer,scope))}
+      if(['branch-list','branch-register'].includes(b.op)){
+        check(hasBook(u.id,'business'),'يلزم دفتر تجاري',403)
+        check(q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),'اربط Google لتفعيل المزامنة',403)
+        if(b.op==='branch-register'){
+          check(typeof b.scope==='string'&&/^shop_[a-f0-9]{1,16}_[a-f0-9]{1,16}$/.test(b.scope),'معرف الفرع غير صالح')
+          const label=typeof b.label==='string'?b.label.trim():''
+          check(label.length>=1&&label.length<=48&&!/[\u0000-\u001f\u007f]/.test(label),'اسم الفرع غير صالح')
+          tx(()=>{
+            const existing=q('SELECT label FROM account_branches WHERE uid=? AND scope=?').get(u.id,b.scope)
+            if(!existing){
+              check(q('SELECT COUNT(*) AS n FROM account_branches WHERE uid=?').get(u.id).n<32,'بلغت الحد المتاح للفروع',409)
+              q('INSERT INTO account_branches VALUES(?,?,?)').run(u.id,b.scope,label)
+            }
+          })
+        }
+        return ok(q('SELECT scope,label FROM account_branches WHERE uid=? ORDER BY scope').all(u.id))
+      }
       if(b.op==='snapshot'){
-        const scope=ownScope(u,b.scope)
+        const scope=typeof b.scope==='string'&&/^shop_[a-f0-9]{1,16}_[a-f0-9]{1,16}$/.test(b.scope)?b.scope:ownScope(u,b.scope)
+        if(scope.startsWith('shop_'))check(hasBook(u.id,'business')&&q('SELECT 1 FROM account_branches WHERE uid=? AND scope=?').get(u.id,scope),'الفرع غير مرتبط بهذا الحساب',403)
         check(q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),'اربط Google لتفعيل المزامنة',403)
         check(Number.isSafeInteger(b.revision)&&b.revision>=0&&['get','previous','put'].includes(b.mode))
         const head=()=>q('SELECT rev FROM snapshot_heads WHERE uid=? AND scope=?').get(u.id,scope)?.rev||0

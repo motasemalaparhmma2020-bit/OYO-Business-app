@@ -98,8 +98,27 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var showRole by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
     val additional = active?.takeIf { it.startsWith("shop_") && binding=="none" }
-    val extraRepo = remember(additional, retryExtra, books) {
-        additional?.let { id -> runCatching { BusinessRepository(requireNotNull(books).shop(id)) }.getOrNull() }
+    // A single repository instance per branch, shared by navigation and sync.
+    var branchRevision by remember { mutableStateOf(0) }
+    val branchCache=remember(books){mutableMapOf<String,BusinessRepository>()}
+    val branchLinks=remember(books){mutableMapOf<String,BookLink>()}
+    val branchRows=remember(books,active,branchRevision,retryExtra){
+        runCatching { books?.names().orEmpty() }.getOrDefault(emptyList())
+            .filter { Regex("shop_[a-f0-9]{1,16}_[a-f0-9]{1,16}").matches(it.substringBefore(':')) }
+    }
+    if(books!=null)branchRows.forEach { row ->
+        val id=row.substringBefore(':')
+        if(id !in branchCache)runCatching { BusinessRepository(books.shop(id)) }.getOrNull()?.let { branchCache[id]=it }
+        if(id !in branchLinks)branchLinks[id]=readBranchLink(books,id)
+    }
+    val extraRepo=additional?.let{branchCache[it]}
+    val activeBusinessLink=if(additional==null)businessLink else branchLinks[additional] ?: businessLink
+    fun refreshBranch(id:String){
+        if(books!=null){
+            val fresh=readBranchLink(books,id)
+            branchLinks[id]?.let { it.bound.value=fresh.bound.value;it.syncEnabled.value=fresh.syncEnabled.value }
+            branchRevision++
+        }
     }
     val person = personalResult.getOrNull()
     val repository = if (demoShowcase) (demoRepository ?: primary) else if(additional==null) primary else extraRepo
@@ -107,12 +126,17 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         runCatching { books?.names()?.firstOrNull { it.startsWith("$additional:") }?.substringAfter(':') }
             .getOrNull() ?: "المحل"
     }
-    // Keep independent local books isolated; old code-based sessions are not started.
-    if (!demoShowcase && appMode==AppMode.PERSONAL && person!=null) {
-        ConnectBookRunner(null,person,books,personalLink,"personal")
-    }
-    if (!demoShowcase && appMode==AppMode.BUSINESS && additional==null && primary!=null) {
-        ConnectBookRunner(primary,null,books,businessLink,"business")
+    // Keep all durable linked ledgers running, even while another tab/book is shown.
+    // Staff/locked and demonstration sessions never run owner synchronization.
+    if (!demoShowcase && binding=="none") {
+        if(person!=null && !person.needsSetup) ConnectBookRunner(null,person,books,personalLink,"personal")
+        if(primary!=null) ConnectBookRunner(primary,null,books,businessLink,"business")
+        branchRows.forEach { row ->
+            val id=row.substringBefore(':')
+            val repo=branchCache[id]
+            val link=branchLinks[id]
+            if(repo!=null&&link!=null)key(id){ConnectSnapshotRunner(repo,null,link,id)}
+        }
     }
     // Cloud backups are independent of Connect and run only on durable real books.
     val googleDrive = LocalGoogleDriveBackup.current
@@ -214,7 +238,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         }
                     }
                     AppMode.BUSINESS -> if(repository==null) {
-                        AccountFailure(shopName,{ if(additional==null) retryShop++ else retryExtra++ },{ appMode=AppMode.NONE })
+                        AccountFailure(shopName,{ if(additional==null) retryShop++ else {branchCache.remove(additional);retryExtra++} },{ appMode=AppMode.NONE })
                     } else key(active) {
                         val staff=binding!="none" && repository.demoRole!=DemoRole.OWNER
                         val allowed=when(repository.demoRole){
@@ -252,8 +276,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             OyoPill(
-                                                if (businessLink.syncEnabled.value) businessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة",
-                                                if (businessLink.syncMessage.value.contains("تعذر") || businessLink.syncMessage.value.contains("متوقفة")) OyoTone.Warning else OyoTone.Info,
+                                                if (activeBusinessLink.syncEnabled.value) activeBusinessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة",
+                                                if (activeBusinessLink.syncMessage.value.contains("تعذر") || activeBusinessLink.syncMessage.value.contains("متوقفة")) OyoTone.Warning else OyoTone.Info,
                                                 "cloud", Modifier.weight(1f, fill = false))
                                             Spacer(Modifier.weight(1f))
                                             // The status is supplied by BookLink above; do not hard-code sync state here.
@@ -292,7 +316,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         13,14 -> CustomersSuppliersScreen(repository,if(tab==13)1 else 2)
                                         15 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)){
                                             OyoServicesDirectory(::open)
-                                            if(additional==null) OyoTools(repository,null,businessLink,false,books) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
+                                            if(additional==null) OyoTools(repository,null,businessLink,false,books)
+                                            if(books!=null && binding=="none" && !demoShowcase && repository.demoRole==DemoRole.OWNER) BranchSyncPanel(books,additional,shopName,activeBusinessLink,::refreshBranch)
                                             Panel(Modifier.fillMaxWidth()){
                                                 MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
                                                 HorizontalDivider()
@@ -314,7 +339,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 if(binding!="none") MenuRow("قفل الجهاز","gear",{lock()})
                                             }
                                             if(additional==null && !demoShowcase) OyoTools(repository,null,businessLink,false,books)
-                                            else if(additional!=null) Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
+                                            if(books!=null && binding=="none" && !demoShowcase && repository.demoRole==DemoRole.OWNER) BranchSyncPanel(books,additional,shopName,activeBusinessLink,::refreshBranch)
                                             Heading("إدارة النشاط")
                                             Panel(Modifier.fillMaxWidth()){
                                                 val routes=listOf(Triple("نقطة البيع","cart",1),Triple("المخزون","boxes",2),
@@ -578,7 +603,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Glyph("cloud", OyoCss.primaryForeground, Modifier.size(20.dp))
                                         Text("المزامنة", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
-                                        Text(if (businessLink.syncEnabled.value) businessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة", fontSize = 12.sp,
+                                        Text(if (activeBusinessLink.syncEnabled.value) activeBusinessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة", fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                                     }
                                 }
