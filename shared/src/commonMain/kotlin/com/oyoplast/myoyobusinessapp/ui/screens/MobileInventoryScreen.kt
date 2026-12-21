@@ -86,7 +86,6 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                             Glyph("boxes", Color.White, Modifier.size(24.dp))
                             Text("المخزون", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
-                        Glyph("back", Color.White, Modifier.size(22.dp))
                     }
                     Box(Modifier.fillMaxWidth().height(16.dp)
                         .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
@@ -109,7 +108,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
 
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
+                    if (!repository.hasDurableStore) item {
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft)
                             .padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {

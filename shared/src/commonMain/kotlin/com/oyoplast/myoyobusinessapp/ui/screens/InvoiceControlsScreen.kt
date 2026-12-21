@@ -28,6 +28,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
     var search by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Invoice?>(null) }
     var partial by remember { mutableStateOf<Invoice?>(null) }
+    var showLock by remember { mutableStateOf(false) }
     var lockCutoff by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
     var partialError by remember { mutableStateOf(false) }
@@ -48,12 +49,15 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                 style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onBack) { Text("رجوع") }
         }
+        TextButton(onClick = { showLock = !showLock }) { Text(if (showLock) "إخفاء رقابة الفترة" else "إدارة قفل الفترة") }
+        if (showLock) {
         Text(if (repository.closedThrough < 0) "لا توجد فترة مقفلة"
             else "قفل الترحيل حتى " + time(repository.closedThrough))
         OutlinedButton(onClick = { lockCutoff = latest }, enabled = latest != null && latest > repository.closedThrough,
             modifier = Modifier.fillMaxWidth()) { Text("قفل الحركات حتى آخر قيد أو تحويل") }
         Text("القفل يمنع تعديل أو عكس فواتير الفترة المقفلة، وليس إقفالاً سنوياً للأرباح.",
             style = MaterialTheme.typography.bodySmall)
+        }
         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             items(InvoiceGroup.entries) { option ->
                 OyoChip(option.label, group==option) { group=option }
@@ -61,6 +65,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
         }
         OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
             label = { Text("رقم الفاتورة أو اسم الحساب") })
+        Text("الفواتير المطابقة: ${visible.size}", style = MaterialTheme.typography.bodySmall, color = OyoCss.mutedForeground)
         if (message.isNotBlank()) Text(message)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (visible.isEmpty()) item { Text("لا توجد فواتير مطابقة.") }

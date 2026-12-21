@@ -77,8 +77,12 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
             item {
                 AmountBanner(account.title, repository.fundsBalance(account).rials(), "wallet")
             }
-            item { CashMetric("إجمالي المقبوضات", incoming, CashGreen) }
-            item { CashMetric("إجمالي المدفوعات", outgoing, CashRed) }
+            item {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { CashMetric("المقبوضات", incoming, CashGreen) }
+                    Box(Modifier.weight(1f)) { CashMetric("المدفوعات", outgoing, CashRed) }
+                }
+            }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton({ begin(CashKind.CAPITAL_DEPOSIT) }, Modifier.weight(1f)) { Text("إيداع رأس مال", fontWeight = FontWeight.Bold) }
@@ -183,8 +187,8 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
 @Composable
 private fun CashMetric(label: String, amount: Long?, color: Color) {
     Panel(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium, color = OyoCss.foreground)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, fontWeight = FontWeight.Medium, color = OyoCss.foreground)
             Text(amount?.rials() ?: "يتجاوز الحد", color = color, fontWeight = FontWeight.Bold)
         }
     }

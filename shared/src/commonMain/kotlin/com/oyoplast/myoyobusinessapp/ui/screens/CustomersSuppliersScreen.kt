@@ -75,26 +75,20 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
             // Reference summary panel (customers.tsx:65-72).
             item {
                 Panel(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Glyph("wallet", OyoCss.primary, Modifier.size(20.dp))
-                        Text(
-                            when (filter) {
-                                1 -> "إجمالي أرصدة العملاء المستحقة"
-                                2 -> "إجمالي أرصدة الموردين المستحقة"
-                                else -> "إجمالي الأرصدة المستحقة"
-                            },
-                            fontSize = 14.sp,
-                            color = OyoCss.mutedForeground,
-                        )
+                    if (filter == 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            listOf(Contact.ContactType.CUSTOMER to "مستحقات العملاء", Contact.ContactType.SUPPLIER to "مستحقات الموردين").forEach { (kind, label) ->
+                                val balance = runCatching { allForFilter.filter { it.type == kind }.fold(0L) { acc, c -> checkedAdd(acc,c.balance) } }.getOrNull()
+                                Column(Modifier.weight(1f)) {
+                                    Text(label, fontSize = 13.sp, color = OyoCss.mutedForeground)
+                                    Text(balance?.rials() ?: "—", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                                }
+                            }
+                        }
+                    } else {
+                        Text(if (filter == 1) "مستحقات العملاء" else "مستحقات الموردين", fontSize = 14.sp, color = OyoCss.mutedForeground)
+                        Text(totalReceivables?.rials() ?: "—", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
                     }
-                    Text(
-                        totalReceivables?.rials() ?: "—",
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = OyoCss.primaryDeep,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                     HorizontalDivider(color = OyoCss.border)
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                         Column(Modifier.weight(1f)) {

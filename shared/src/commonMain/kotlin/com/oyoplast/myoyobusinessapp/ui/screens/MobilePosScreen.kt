@@ -129,9 +129,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
         Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (step) {
                 PosStep.CATALOG -> {
-                    PosSearch(query, { query = it }) {
-                        message = "مسح الكاميرا غير متاح في هذه الشاشة. اكتب الباركود في مربع البحث."
-                    }
+                    PosSearch(query, { query = it })
                     val categories = repository.products.map { it.category }.filter { it.isNotBlank() }.distinct()
                     // Reference chip row: gap-2 (8px), "الكل" first and active (pos.tsx:78-85).
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -146,11 +144,11 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                             EmptyState(
                                 if (repository.products.isEmpty()) "أضف أصنافاً من قسم المخزون" else "لا توجد نتائج",
-                                "جرّب اسمًا آخر أو امسح الباركود", "box")
+                                "جرّب اسمًا آخر أو رقم الباركود", "box")
                         }
                     } else {
                         // Reference grid is a fixed three columns, gap-2 (pos.tsx:88).
-                        LazyVerticalGrid(columns = GridCells.Fixed(3), modifier = Modifier.weight(1f),
+                        LazyVerticalGrid(columns = GridCells.Adaptive(108.dp), modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(visible, key = { it.id }) { product ->
                                 val available = repository.warehouseQuantity(product.id, "MAIN")
@@ -657,7 +655,7 @@ private fun PosHeader(title: String, icon: String, back: (() -> Unit)?) {
 }
 
 @Composable
-private fun PosSearch(value: String, onChange: (String) -> Unit, onScan: () -> Unit) {
+private fun PosSearch(value: String, onChange: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).height(48.dp).oyoCard(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(4.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primary), contentAlignment = Alignment.Center) {
@@ -668,14 +666,11 @@ private fun PosSearch(value: String, onChange: (String) -> Unit, onScan: () -> U
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = OyoCss.foreground),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) Text("ابحث عن صنف أو امسح الباركود", fontSize = 13.sp, color = OyoCss.mutedForeground,
+                        if (value.isEmpty()) Text("ابحث عن صنف أو رقم الباركود", fontSize = 13.sp, color = OyoCss.mutedForeground,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         inner()
                     }
                 })
-        }
-        Box(Modifier.size(48.dp).oyoCard().clickable(role = Role.Button, onClick = onScan), contentAlignment = Alignment.Center) {
-            Glyph("scan", OyoCss.primary, Modifier.size(24.dp))
         }
     }
 }

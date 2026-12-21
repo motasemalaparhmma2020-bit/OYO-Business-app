@@ -227,9 +227,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"المزيد","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         fun open(next:Int){
-                            if(next !in allowed)return
-                            if(next!=1 && cartOpen) { pendingTab=next; return }
-                            showBackup=false;selectedTab=next
+                            val destination=when(next){19->1;20->3;else->next}
+                            if(destination !in allowed)return
+                            if(destination!=1 && cartOpen) { pendingTab=destination; return }
+                            showBackup=false;selectedTab=destination
                         }
                         val greeting = remember { oyoGreeting() }
                         Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter) {
@@ -249,8 +250,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             OyoPill(
-                                                if (businessLink.message.value.isBlank()) "حفظ محلي" else businessLink.message.value,
-                                                if (businessLink.message.value.contains("تعذر") || businessLink.message.value.contains("متوقفة")) OyoTone.Warning else OyoTone.Info,
+                                                if (businessLink.syncEnabled.value) businessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة",
+                                                if (businessLink.syncMessage.value.contains("تعذر") || businessLink.syncMessage.value.contains("متوقفة")) OyoTone.Warning else OyoTone.Info,
                                                 "cloud", Modifier.weight(1f, fill = false))
                                             Spacer(Modifier.weight(1f))
                                             // The status is supplied by BookLink above; do not hard-code sync state here.
@@ -369,8 +370,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             },
                                         )
                                         18 -> SupportScreen { open(6) }
-                                        19 -> InvoiceDraftScreen(repository, sale = true) { open(6) }
-                                        20 -> InvoiceDraftScreen(repository, sale = false) { open(6) }
+                                        19 -> LaunchedEffect(Unit) { open(1) }
+                                        20 -> LaunchedEffect(Unit) { open(3) }
                                         21 -> ProductSearchScreen(repository, { open(6) }) { open(1) }
                                         22 -> QuickOperationsScreen(repository, ::open)
                                         23 -> SectionsScreen(::open)
@@ -575,7 +576,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Glyph("cloud", OyoCss.primaryForeground, Modifier.size(20.dp))
                                         Text("المزامنة", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
-                                        Text(businessLink.message.value.ifBlank { "حفظ محلي" }, fontSize = 12.sp,
+                                        Text(if (businessLink.syncEnabled.value) businessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة", fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                                     }
                                 }

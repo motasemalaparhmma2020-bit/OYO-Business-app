@@ -47,7 +47,7 @@ fun ReportsScreen(repository: BusinessRepository) {
             }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { AmountBanner("نتيجة النشاط منذ آخر إقفال مالي",report.netProfit.rials(),"chart") }
+            if (tab == 0) item { AmountBanner("نتيجة النشاط منذ آخر إقفال مالي",report.netProfit.rials(),"chart") }
             when (tab) {
                 0 -> item {
                     ReportCard("قائمة الدخل") {
