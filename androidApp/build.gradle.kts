@@ -1,3 +1,4 @@
+import groovy.json.JsonSlurper
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -30,6 +31,34 @@ dependencies {
     implementation("com.google.firebase:firebase-crashlytics-ktx")
 }
 
+// Use the registered Android app's public Firebase client configuration. It is
+// not a service-account key. Keep runtime server credentials in Cloudflare secrets.
+val firebaseClientConfig = providers.fileContents(layout.projectDirectory.file("google-services.json")).asText.orNull
+val firebaseClientDefaults: Map<String, String> = firebaseClientConfig?.let { raw ->
+    val root = JsonSlurper().parseText(raw) as Map<*, *>
+    require(root["type"] != "service_account" && !root.containsKey("private_key")) {
+        "Never use a service-account key as Android client configuration"
+    }
+    val project = root["project_info"] as Map<*, *>
+    val matches = (root["client"] as List<*>).map { it as Map<*, *> }.filter {
+        val info = it["client_info"] as? Map<*, *>
+        (info?.get("android_client_info") as? Map<*, *>)?.get("package_name") == "com.oyoplast.myoyobusinessapp"
+    }
+    require(matches.size == 1) { "google-services.json must contain exactly one matching OYO Android app" }
+    val client = matches.single()
+    val info = client["client_info"] as Map<*, *>
+    val apiKey = (client["api_key"] as List<*>).first() as Map<*, *>
+    val config = mapOf(
+        "oyoFirebaseAppId" to info["mobilesdk_app_id"].toString(),
+        "oyoFirebaseApiKey" to apiKey["current_key"].toString(),
+        "oyoFirebaseProjectId" to project["project_id"].toString(),
+        "oyoFirebaseSenderId" to project["project_number"].toString()
+    )
+    require(config.values.none { it.isBlank() || it == "null" } &&
+        config.getValue("oyoFirebaseSenderId").matches(Regex("[0-9]+"))) { "Incomplete Firebase Android configuration" }
+    config
+} ?: emptyMap()
+
 android {
     namespace = "com.oyoplast.myoyobusinessapp"
     compileSdk {
@@ -39,10 +68,13 @@ android {
     }
 
     defaultConfig {
-        manifestPlaceholders["oyoConnectOrigin"] = providers.gradleProperty("oyoConnectOrigin").orElse("https://oyo-business-app.yemenpack.com").get()
+        manifestPlaceholders["oyoConnectOrigin"] = providers.gradleProperty("oyoConnectOrigin").orNull?.takeIf { it.isNotBlank() } ?: "https://oyo-business-app.yemenpack.com"
         // Firebase client configuration is public project metadata, not the server credential.
         for (key in listOf("oyoFirebaseAppId", "oyoFirebaseApiKey", "oyoFirebaseProjectId", "oyoFirebaseSenderId")) {
-            manifestPlaceholders[key] = providers.gradleProperty(key).orElse("disabled").get()
+            val value = providers.gradleProperty(key).orNull?.takeIf { it.isNotBlank() }
+                ?: firebaseClientDefaults[key] ?: "disabled"
+            // Preserve a numeric sender ID as a String in Android's metadata Bundle.
+            manifestPlaceholders[key] = if (key == "oyoFirebaseSenderId" && value != "disabled") "fcm:$value" else value
         }
         applicationId = "com.oyoplast.myoyobusinessapp"
         minSdk = libs.versions.android.minSdk.get().toInt()
@@ -72,3 +104,4 @@ android {
         compose = true
     }
 }
+

@@ -48,7 +48,7 @@ class OyoConnectMessagingService : FirebaseMessagingService() {
                 val appId=meta?.getString("oyo.firebase.appId").orEmpty()
                 val apiKey=meta?.getString("oyo.firebase.apiKey").orEmpty()
                 val project=meta?.getString("oyo.firebase.projectId").orEmpty()
-                val sender=meta?.getString("oyo.firebase.senderId").orEmpty()
+                val sender=meta?.getString("oyo.firebase.senderId").orEmpty().removePrefix("fcm:")
                 if(listOf(appId,apiKey,project,sender).any { it.isBlank() || it=="disabled" }) return false
                 FirebaseApp.initializeApp(context,FirebaseOptions.Builder().setApplicationId(appId).setApiKey(apiKey).setProjectId(project).setGcmSenderId(sender).build())
             }
@@ -82,3 +82,4 @@ class OyoConnectMessagingService : FirebaseMessagingService() {
         }
     }
 }
+
