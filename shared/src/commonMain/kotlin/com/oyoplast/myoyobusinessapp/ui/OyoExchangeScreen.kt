@@ -22,6 +22,8 @@ import kotlin.uuid.ExperimentalUuidApi
 internal val LocalExchangeNavigation = staticCompositionLocalOf<((String) -> Unit)?> { null }
 val LocalOyoSessionReady = staticCompositionLocalOf<(() -> Unit)> { {} }
 val LocalOyoInboxRequest = staticCompositionLocalOf { 0 }
+val LocalOyoProofPicker = staticCompositionLocalOf<(((String) -> Unit) -> Unit)?> { null }
+val LocalOyoProofPreview = staticCompositionLocalOf<@Composable (String) -> Unit> { { Text("معاينة الصورة غير متاحة على هذه المنصة.") } }
 
 internal fun oyoPhone(raw: String): String {
     val normalized = raw.trim().filterNot { it in " ()-" }.map { it.digitToIntOrNull()?.digitToChar() ?: it }.joinToString("")
@@ -67,6 +69,8 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     defaultKind:String, close:()->Unit) {
     val call=postingReader()
     val nativeReady=LocalOyoSessionReady.current
+    val pickProof=LocalOyoProofPicker.current
+    val previewProof=LocalOyoProofPreview.current
     val advanced=connectLauncher()
     val scope=rememberCoroutineScope()
     var me by remember{mutableStateOf<JsonObject?>(null)}
@@ -84,6 +88,13 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     var amount by remember{mutableStateOf("")}
     var items by remember{mutableStateOf("")}
     var note by remember{mutableStateOf("")}
+    var method by remember{mutableStateOf("cash")}
+    var referenceInput by remember{mutableStateOf("")}
+    var beneficiaryInput by remember{mutableStateOf("")}
+    var proof by remember{mutableStateOf("")}
+    var reviewProof by remember{mutableStateOf("")}
+    var proofViewed by remember{mutableStateOf(false)}
+    var history by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var pending by remember{mutableStateOf<JsonObject?>(null)}
     var pendingLabel by remember{mutableStateOf("")}
     var review by remember{mutableStateOf<JsonObject?>(null)}
@@ -188,16 +199,34 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                             OutlinedTextField(items,{items=it.take(12000)},label={Text("الأصناف: الاسم | الكمية | السعر")},modifier=Modifier.fillMaxWidth(),enabled=!busy,minLines=3)
                             Text("الإجمالي: $total ر.ي")
                         }else OutlinedTextField(amount,{amount=it.filter{ch->ch in '0'..'9'}.take(12)},label={Text("المبلغ بالريال اليمني")},modifier=Modifier.fillMaxWidth(),singleLine=true,enabled=!busy)
+                        if(!invoice){
+                            Text("وسيلة السداد",style=MaterialTheme.typography.titleMedium)
+                            listOf(listOf("cash" to "نقدًا","jaib" to "جيب"),listOf("bank" to "بنك","remittance" to "حوالة")).forEach{group->
+                                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){group.forEach{(id,title)->
+                                    FilterChip(selected=method==id,onClick={method=id;referenceInput="";beneficiaryInput=""},label={Text(title)},enabled=!busy)
+                                }}
+                            }
+                            if(method!="cash")OutlinedTextField(referenceInput,{referenceInput=it.uppercase().filter{c->c in 'A'..'Z'||c in '0'..'9'||c=='-'}.take(60)},label={Text("رقم المرجع")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                            if(method=="jaib"){
+                                Text("المستفيد المتوقع: "+(if(type=="pay")peer?.str("phone").orEmpty() else account.str("phone")))
+                                OutlinedTextField(beneficiaryInput,{beneficiaryInput=it.take(18)},label={Text("رقم المستفيد في الإيصال")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                            }
+                            if(pickProof!=null)OutlinedButton(onClick={pickProof{selected->if(selected.isNotBlank())proof=selected}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(proof.isBlank())"إرفاق صورة الإثبات" else "استبدال الصورة")}
+                            if(proof.isNotBlank()){previewProof(proof);TextButton(onClick={proof=""}){Text("إزالة الصورة")}}
+                        }
                         OutlinedTextField(note,{note=it.take(300)},label={Text("البيان (اختياري)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
                         Button(onClick={
                             val target=peer ?: return@Button
-                            pendingLabel=label(type)+" إلى "+target.str("name")+" • "+target.str("phone")+"\n"+total+" ر.ي\n"+note
+                            pendingLabel=label(type)+" إلى "+target.str("name")+" • "+target.str("phone")+"\n"+total+" ر.ي\n"+note+
+                                (if(!invoice && method!="cash")"\nالمرجع: "+referenceInput else "")+
+                                (if(!invoice&&proof.isNotBlank())"\nمرفق إثبات" else "")
                             pending=req("send",account.str("id")){
                                 put("id",Uuid.random().toString());put("peer",target.str("id"));put("kind",type);put("amount",total)
-                                put("method",if(invoice)"credit" else "cash");put("reference","");put("note",note.trim())
+                                put("method",if(invoice)"credit" else method);put("reference",if(invoice||method=="cash")"" else referenceInput);put("note",note.trim())
+                                if(!invoice){put("proof",proof);if(method=="jaib")put("beneficiary",oyoPhone(beneficiaryInput))}
                                 put("items",buildJsonArray{parsed.orEmpty().forEach{line->add(buildJsonObject{put("name",line.name);put("qty",line.qty);put("price",line.price);put("free",0);put("discount",0)})}})
                             }
-                        },enabled=!busy&&peer!=null&&total in 1..1_000_000_000_000L&&parsed!=null,modifier=Modifier.fillMaxWidth()){Text("مراجعة وإرسال")}
+                        },enabled=!busy&&peer!=null&&total in 1..1_000_000_000_000L&&parsed!=null&&(invoice||method=="cash"||Regex("[A-Z0-9-]{5,60}").matches(referenceInput)&&referenceInput.count{it!='-'}>=6)&&(invoice||method!="jaib"||oyoPhone(beneficiaryInput)==(if(type=="pay")peer?.str("phone") else account.str("phone"))),modifier=Modifier.fillMaxWidth()){Text("مراجعة وإرسال")}
                         Text("يوثّق أويو المستند ولا يحوّل أموالًا.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -212,7 +241,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                             Text(label(body.str("kind"))+" • "+row.str("name"),fontWeight=FontWeight.Bold)
                             Text(body.num("amount").toString()+" ر.ي",style=MaterialTheme.typography.titleLarge,color=OyoCss.primary)
                             Text(statusName(row.str("status"))); if(body.str("note").isNotBlank())Text(body.str("note"))
-                            OutlinedButton(onClick={review=row;verifyAmount="";verifyRef="";verifyPhone="";checked=false;reason=""},enabled=!busy){Text("عرض المستند")}
+                            OutlinedButton(onClick={review=row;verifyAmount="";verifyRef="";verifyPhone="";checked=false;reason="";reviewProof="";proofViewed=false;history=emptyList()},enabled=!busy){Text("عرض المستند")}
                         }
                     }
                 }
@@ -222,37 +251,60 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     }
     pending?.let{document->AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("تأكيد المستند")},text={Text(pendingLabel)},
         confirmButton={TextButton(onClick={runAction{
-            api(call,document);pending=null;peer=null;recipient="";amount="";note="";items="";page="all"
+            api(call,document);pending=null;peer=null;recipient="";amount="";note="";items="";proof="";referenceInput="";beneficiaryInput="";method="cash";page="all"
             success="أُرسل المستند للمراجعة.";me?.let{readRows(it)}
         }},enabled=!busy){Text("إرسال")}},dismissButton={TextButton(onClick={pending=null},enabled=!busy){Text("تعديل")}})}
     review?.let{row->
         val body=row.obj("body");val canReview=account!=null&&row.str("peer")==account.str("id")&&row.str("status")=="pending"
         val reference=body.str("reference"); val beneficiary=body.str("beneficiary")
-        val needsAdvanced=body.str("proofHash").isNotBlank() || body.str("reversal").isNotBlank()
+        val hasProof=body.str("proofHash").isNotBlank()
+        val canCancel=account!=null&&row.str("author")==account.str("id")&&row.str("status")=="pending"
+        val canReverse=account!=null&&row.str("author")==account.str("id")&&row.str("status")=="accepted"&&body.str("reversal").isBlank()&&body.str("kind") in listOf("pay","receive")
         AlertDialog(onDismissRequest={if(!busy)review=null},title={Text(label(body.str("kind")))},
             text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
                 Text(row.str("name")+" • "+row.str("phone"));Text(body.num("amount").toString()+" ر.ي");Text(statusName(row.str("status")))
                 Text(body.str("note")); if(reference.isNotBlank())Text("المرجع: $reference")
                 (body["items"] as? JsonArray)?.forEach{item->(item as? JsonObject)?.let{Text(it.str("name")+" • "+it.num("qty")+" × "+it.num("price")+" • مجاني "+it.num("free")+" • خصم "+it.num("discount"))}}
-                if(canReview && needsAdvanced) {
-                    Text("هذا المستند يتطلب مراجعة الإثبات أو طلب العكس في الخيارات المتقدمة.")
-                    if(advanced!=null) TextButton(onClick={review=null;advanced()}){Text("فتح المراجعة الكاملة")}
+                if(body.str("reversal").isNotBlank())Text("طلب عكس سند سابق")
+                if(hasProof){
+                    OutlinedButton(onClick={runAction{
+                        val result=api(call,req("proof",account?.str("id")){put("id",row.str("id"))}) as JsonObject
+                        reviewProof=result.str("proof")
+                        if(reviewProof.isBlank())onlineError="تعذر تحميل الإثبات"
+                    }},enabled=!busy){Text("تحميل صورة الإثبات")}
+                    if(reviewProof.isNotBlank()){previewProof(reviewProof)
+                        if(pickProof!=null)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(proofViewed,{proofViewed=it});Text("راجعت صورة الإثبات")}
+                    }
+                    if(pickProof==null&&advanced!=null)TextButton(onClick={review=null;advanced()}){Text("فتح معاينة الإثبات الكاملة")}
                 }
-                if(canReview && !needsAdvanced){
+                OutlinedButton(onClick={runAction{
+                    history=(api(call,req("history",account?.str("id")){put("id",row.str("id"))}) as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty()
+                }},enabled=!busy){Text("سجل المستند")}
+                history.forEach{event->Text(statusName(event.str("action"))+" • "+event.str("reason"))}
+                if(canCancel||canReverse){
+                    OutlinedTextField(reason,{reason=it.take(200)},label={Text("السبب")})
+                    TextButton(onClick={runAction{
+                        api(call,req(if(canCancel)"cancel" else "reverse",account?.str("id")){put("id",row.str("id"));put("digest",row.str("digest"));put("reason",reason.trim())})
+                        review=null;me?.let{readRows(it)}
+                    }},enabled=!busy&&reason.isNotBlank()){Text(if(canCancel)"إلغاء المستند" else "طلب عكس السند")}
+                }
+                if(canReview){
                     OutlinedTextField(verifyAmount,{verifyAmount=it.take(16)},label={Text("المبلغ المطابق")},singleLine=true)
                     if(reference.isNotBlank())OutlinedTextField(verifyRef,{verifyRef=it.take(60)},label={Text("المرجع المطابق")},singleLine=true)
                     if(beneficiary.isNotBlank())OutlinedTextField(verifyPhone,{verifyPhone=it.take(18)},label={Text("رقم المستفيد المطابق")},singleLine=true)
                     Row(verticalAlignment=Alignment.CenterVertically){Checkbox(checked,{checked=it});Text("راجعت المستند والبيانات")}
                     OutlinedTextField(reason,{reason=it.take(200)},label={Text("سبب الرفض (إن وجد)")})
-                    TextButton(onClick={runAction{api(call,req("decide",account?.str("id")){
-                        put("id",row.str("id"));put("digest",row.str("digest"));put("action","rejected");put("reason",reason.trim())
-                    });review=null;me?.let{readRows(it)}}},enabled=!busy&&reason.isNotBlank()){Text("رفض المستند")}
+                    listOf("rejected" to "رفض المستند","edit" to "طلب تعديل","waiting" to "تعليق للمراجعة").forEach{(action,title)->
+                        TextButton(onClick={runAction{api(call,req("decide",account?.str("id")){
+                            put("id",row.str("id"));put("digest",row.str("digest"));put("action",action);put("reason",reason.trim())
+                        });review=null;me?.let{readRows(it)}}},enabled=!busy&&reason.isNotBlank()){Text(title)}
+                    }
                 }
             }},
-            confirmButton={if(canReview && !needsAdvanced)TextButton(onClick={runAction{
+            confirmButton={if(canReview)TextButton(onClick={runAction{
                 api(call,req("decide",account?.str("id")){put("id",row.str("id"));put("digest",row.str("digest"));put("action","accepted");put("amount",verifyAmount.toLong());put("reference",verifyRef);put("beneficiary",oyoPhone(verifyPhone));put("confirm",checked)})
                 review=null;me?.let{readRows(it)}
-            }},enabled=!busy&&checked&&verifyAmount.toLongOrNull()==body.num("amount")&&verifyRef==reference&&(beneficiary.isBlank()||oyoPhone(verifyPhone)==beneficiary)){Text("اعتماد")}
+            }},enabled=!busy&&checked&&(!hasProof||proofViewed)&&verifyAmount.toLongOrNull()==body.num("amount")&&verifyRef==reference&&(beneficiary.isBlank()||oyoPhone(verifyPhone)==beneficiary)){Text("اعتماد")}
             else TextButton(onClick={review=null}){Text("إغلاق")}},
             dismissButton={TextButton(onClick={review=null},enabled=!busy){Text("رجوع")}})
     }
