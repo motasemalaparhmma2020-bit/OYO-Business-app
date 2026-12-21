@@ -73,7 +73,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
 }
 
 @Composable
-internal fun EncryptedBusinessBackup(repo: BusinessRepository, close: () -> Unit) {
+internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: Boolean = false, close: () -> Unit) {
     val files = rememberPersonalBackupFiles()
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
@@ -85,6 +85,15 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, close: () -> Unit
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val drive = LocalGoogleDriveBackup.current.takeIf { cloudAvailable }
+        var manual by remember { mutableStateOf(false) }
+        if (drive != null) {
+            Text("النسخ الاحتياطي", style = MaterialTheme.typography.titleLarge)
+            val driveBook = remember(repo) { businessDriveBook(repo) }
+            drive.Controls(driveBook)
+            TextButton(onClick = { manual = !manual }) { Text(if (manual) "إخفاء النسخ اليدوي" else "خيارات النسخ اليدوي") }
+        }
+        if (drive == null || manual) {
         Text("نسخة النشاط التجاري المشفّرة", style = MaterialTheme.typography.titleLarge)
         Text("احفظ كلمة المرور خارج الجهاز. لا يمكن استعادتها. الاستيراد متاح فقط لدفتر فارغ محفوظ على الجهاز.")
         OutlinedTextField(password, { password = it.take(128) }, enabled = !busy, singleLine = true,
@@ -120,6 +129,7 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, close: () -> Unit
         }) { Text("اختيار نسخة مشفّرة واستعادتها") }
         if (busy) LinearProgressIndicator()
         Text(status)
+        }
         TextButton(onClick = close) { Text("رجوع") }
     }
 }

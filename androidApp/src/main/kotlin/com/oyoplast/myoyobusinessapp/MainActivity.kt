@@ -6,9 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.oyoplast.myoyobusinessapp.ui.LocalGoogleDriveBackup
 import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
+    private val googleDrive by lazy { AndroidGoogleDriveBackup(this) }
     private val businessStore by lazy { SqliteBusinessStore(applicationContext) }
     private val personalStore by lazy { SqliteBusinessStore(applicationContext, personal = true) }
     private val stores = mutableMapOf<String, SqliteBusinessStore>()
@@ -26,7 +29,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            App(businessStore, personalStore, books = books)
+            CompositionLocalProvider(LocalGoogleDriveBackup provides googleDrive) {
+                App(businessStore, personalStore, books = books)
+            }
         }
     }
 }

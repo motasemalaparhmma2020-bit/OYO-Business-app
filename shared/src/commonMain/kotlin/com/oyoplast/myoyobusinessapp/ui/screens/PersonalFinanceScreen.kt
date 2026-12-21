@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
+import com.oyoplast.myoyobusinessapp.ui.LocalGoogleDriveBackup
+import com.oyoplast.myoyobusinessapp.ui.personalDriveBook
 import kotlin.math.abs
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
@@ -474,6 +476,14 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     var busy by remember{mutableStateOf(false)}
     var confirm by remember{mutableStateOf(false)}
     Panel(Modifier.fillMaxWidth()){
+        val drive = LocalGoogleDriveBackup.current
+        var manual by remember { mutableStateOf(false) }
+        if (drive != null) {
+            val driveBook = remember(repo) { personalDriveBook(repo) }
+            drive.Controls(driveBook)
+            TextButton(onClick={manual = !manual}) { Text(if (manual) "إخفاء النسخ اليدوي" else "خيارات النسخ اليدوي") }
+        }
+        if (drive == null || manual) {
         Text("نسخة مشفرة بكلمة مرور مستقلة. احتفظ بها في مكان آمن. لا يمكن استعادة كلمة المرور المفقودة.")
         OutlinedTextField(password,{password=it.take(128);output=null},label={Text("كلمة المرور (12 محرفاً على الأقل)")},
             singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth(),enabled=!busy)
@@ -499,6 +509,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
             enabled=!busy&&imported!=null&&password.length>=12){Text("استعادة النسخة")}
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         Text(message)
+        }
     }
     if(confirm)AlertDialog(onDismissRequest={if(!busy)confirm=false},title={Text("تأكيد الاستعادة")},
         text={Text("يجب أن تكون البيانات الحالية فارغة. لا يمكن الكتابة فوقها.")},

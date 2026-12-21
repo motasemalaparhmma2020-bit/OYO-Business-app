@@ -44,6 +44,7 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation("com.google.android.gms:play-services-auth:22.0.0")
             implementation(libs.zxing.embedded)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)

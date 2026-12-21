@@ -113,6 +113,17 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     if (!demoShowcase && appMode==AppMode.BUSINESS && additional==null && primary!=null) {
         ConnectBookRunner(primary,null,books,businessLink,"business")
     }
+    // Cloud backups are independent of Connect and run only on durable real books.
+    val googleDrive = LocalGoogleDriveBackup.current
+    if (googleDrive != null && !demoShowcase && appMode == AppMode.PERSONAL && person != null &&
+        (personalStorage != null || personalSession != null)) {
+        val driveBook = remember(person) { personalDriveBook(person) }
+        googleDrive.Auto(driveBook)
+    }
+    if (googleDrive != null && !demoShowcase && appMode == AppMode.BUSINESS && additional == null && primary != null && storage != null) {
+        val driveBook = remember(primary) { businessDriveBook(primary) }
+        googleDrive.Auto(driveBook)
+    }
     var previousBook by remember { mutableStateOf<String?>(null) }
     val ready = when(appMode) {
         AppMode.PERSONAL -> person!=null && !person.needsSetup
@@ -158,9 +169,23 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         if(person==null) AccountFailure("أويو للأفراد",{
                             if(retryWeb!=null) retryWeb() else retryPerson++
                         },{appMode=AppMode.NONE})
-                        else if (person.needsSetup) PersonalSetupScreen(person) {
-                            active=previousBook
-                            appMode=AppMode.NONE
+                        else if (person.needsSetup) {
+                            var restoring by remember { mutableStateOf(false) }
+                            if (restoring && googleDrive != null) {
+                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("استعادة حساب أويو", style = MaterialTheme.typography.titleLarge)
+                                    val driveBook = remember(person) { personalDriveBook(person) }
+                                    googleDrive.Controls(driveBook)
+                                    TextButton(onClick = { restoring = false }) { Text("رجوع") }
+                                }
+                            } else Column(Modifier.fillMaxSize()) {
+                                if (googleDrive != null) TextButton(onClick = { restoring = true }) { Text("استعادة حساب من Google Drive") }
+                                PersonalSetupScreen(person) {
+                                    active=previousBook
+                                    appMode=AppMode.NONE
+                                }
+                            }
                         }
                         else PersonalFinanceScreen(person,services=if(primary==null) null else {
                             { OyoTools(primary,person,personalLink,true,books) }
@@ -226,7 +251,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 )
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     if(showBackup && repository.canPerform(BusinessAction.BACKUP)){
-                                        EncryptedBusinessBackup(repository){showBackup=false}
+                                        EncryptedBusinessBackup(repository, cloudAvailable = !demoShowcase && additional == null && storage != null){showBackup=false}
                                     }else when(tab){
                                         0 -> DashboardScreen(repository,::open,homeServiceIds,
                                             if (books == null) null else ({ open(17) }))
