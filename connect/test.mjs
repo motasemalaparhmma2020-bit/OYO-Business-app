@@ -1,3 +1,5 @@
+import {verifyGoogleIdentity} from './core.mjs'
+import {generateKeyPairSync,sign} from 'node:crypto'
 import {service} from './server.mjs'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
@@ -24,6 +26,24 @@ function client(){
   }
 }
 try{
+  // Verify signed Google identity tokens without sending test credentials to Google.
+  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+  const key={...publicKey.export({format:'jwk'}),kid:'test-key',alg:'RS256'}
+  const audience='test.apps.googleusercontent.com',nonce='nonce-test'
+  const claims={sub:'google-subject',aud:audience,iss:'https://accounts.google.com',exp:Math.floor(Date.now()/1000)+60,nonce}
+  const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+  const makeToken=(fields={})=>{
+    const msg=encode({alg:'RS256',kid:key.kid})+'.'+encode({...claims,...fields})
+    return msg+'.'+sign('RSA-SHA256',Buffer.from(msg),privateKey).toString('base64url')
+  }
+  const keys=async()=>({ok:true,json:async()=>({keys:[key]})})
+  assert.equal(await verifyGoogleIdentity(makeToken(),audience,nonce,keys),'google-subject')
+  await assert.rejects(()=>verifyGoogleIdentity(makeToken({aud:'other'}),audience,nonce,keys))
+  await assert.rejects(()=>verifyGoogleIdentity(makeToken({nonce:'wrong'}),audience,nonce,keys))
+  await assert.rejects(()=>verifyGoogleIdentity(makeToken({exp:1}),audience,nonce,keys))
+  await assert.rejects(()=>verifyGoogleIdentity(makeToken({iss:'https://invalid.example'}),audience,nonce,keys))
+  const signed=makeToken().split('.');signed[2]=Buffer.alloc(256).toString('base64url')
+  await assert.rejects(()=>verifyGoogleIdentity(signed.join('.'),audience,nonce,keys))
   const a=client(),b=client(),c=client()
   await a('list',{},401)
   for(const [i,call] of [a,b,c].entries()){

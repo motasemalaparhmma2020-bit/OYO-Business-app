@@ -15,6 +15,24 @@ export function image(data){
   check(b.length>10&&b.readUInt16BE()===65496)
   return b
 }
+// Google identity is independent of Drive permissions. Only an authenticated,
+ // previously trusted OYO session can attach a Google subject to an existing user.
+export async function verifyGoogleIdentity(idToken,audience,nonce,fetchKeys=fetch){
+  check(typeof idToken==='string'&&idToken.length<=10000&&typeof audience==='string'&&audience.endsWith('.apps.googleusercontent.com'),'Google غير مهيأ',503)
+  const parts=idToken.split('.')
+  check(parts.length===3&&parts.every(p=>/^[A-Za-z0-9_-]+$/.test(p)),'رمز Google غير صالح',401)
+  let header,claims
+  try{header=JSON.parse(Buffer.from(parts[0],'base64url').toString());claims=JSON.parse(Buffer.from(parts[1],'base64url').toString())}catch{check(false,'رمز Google غير صالح',401)}
+  check(header?.alg==='RS256'&&typeof header.kid==='string'&&claims?.aud===audience&&['accounts.google.com','https://accounts.google.com'].includes(claims.iss)&&typeof claims.sub==='string'&&claims.sub.length>0&&claims.sub.length<=255&&Number.isSafeInteger(claims.exp)&&claims.exp>Date.now()/1000&&claims.nonce===nonce,'رمز Google غير صالح أو منتهي',401)
+  const result=await fetchKeys('https://www.googleapis.com/oauth2/v3/certs',{redirect:'error'})
+  check(result.ok,'تعذر الاتصال بخدمة Google',503)
+  const jwks=await result.json()
+  const jwk=jwks.keys?.find(k=>k.kid===header.kid&&k.kty==='RSA'&&k.alg==='RS256')
+  check(jwk,'مفتاح Google غير معروف',401)
+  const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify'])
+  check(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,Buffer.from(parts[2],'base64url'),Buffer.from(parts[0]+'.'+parts[1])),'توقيع Google غير صالح',401)
+  return claims.sub
+}
 export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient='',push,legacyEnrollment=false}){
   const dev=/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
   check(dev||new URL(origin).protocol==='https:')
@@ -37,6 +55,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE TABLE IF NOT EXISTS ledgers(uid TEXT,scope TEXT,rev INTEGER,PRIMARY KEY(uid,scope));
     CREATE TABLE IF NOT EXISTS secrets(uid TEXT PRIMARY KEY REFERENCES users,k TEXT);
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT REFERENCES users,expires INTEGER);
+    CREATE TABLE IF NOT EXISTS google_identities(sub TEXT PRIMARY KEY,uid TEXT UNIQUE NOT NULL REFERENCES users);
+    CREATE TABLE IF NOT EXISTS google_challenges(k TEXT PRIMARY KEY,session TEXT NOT NULL,uid TEXT NOT NULL,expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS phone_devices(k TEXT PRIMARY KEY,uid TEXT REFERENCES users,created INTEGER);
     CREATE TABLE IF NOT EXISTS push_devices(registration TEXT PRIMARY KEY,uid TEXT REFERENCES users,session TEXT,installation TEXT,changed INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS push_installation ON push_devices(installation);
@@ -465,11 +485,53 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       }
       check(route==='/connect/api'&&req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json','طلب غير مصرح',403)
       const chunks=[];let size=0
-      for await(const c of req){size+=c.length;check(size<=(u?17000000:2048));chunks.push(c)}
+      for await(const c of req){size+=c.length;check(size<=(u?17000000:12000));chunks.push(c)}
       let b
       try{b=JSON.parse(Buffer.concat(chunks).toString())}catch{check(false)}
       check(b&&typeof b.op==='string')
       const ok=v=>res.end(JSON.stringify(v))
+      if(b.op==='googleChallenge'){
+        check(driveClient.endsWith('.apps.googleusercontent.com'),'مصادقة Google غير مهيأة',503)
+        limit('googleChallenge',120,60000)
+        if(edge)limit('googleChallenge-ip:'+req.headers['cf-connecting-ip'],20,60000)
+        const nonce=randomBytes(32).toString('hex'),now=Date.now()
+        q('DELETE FROM google_challenges WHERE expires<=?').run(now)
+        q('INSERT INTO google_challenges VALUES(?,?,?,?)').run(hash(nonce),token,u?.id||'',now+300000)
+        return ok({nonce,clientId:driveClient})
+      }
+      if(b.op==='googleAuthenticate'){
+        check(typeof b.nonce==='string'&&/^[a-f0-9]{64}$/.test(b.nonce),'طلب Google غير صالح',401)
+        limit('googleAuthenticate',120,60000)
+        if(edge)limit('googleAuthenticate-ip:'+req.headers['cf-connecting-ip'],20,60000)
+        const challenge=q('SELECT * FROM google_challenges WHERE k=?').get(hash(b.nonce))
+        check(challenge&&challenge.expires>Date.now()&&challenge.session===token&&challenge.uid===(u?.id||''),'انتهى طلب Google. أعد المحاولة',401)
+        const sub=await verifyGoogleIdentity(b.idToken,driveClient,b.nonce)
+        const now=Date.now()
+        let sessionKey='',deviceKey=''
+        // Recheck and consume after asynchronous signature verification.
+        tx(()=>{
+          const active=q('SELECT * FROM google_challenges WHERE k=?').get(hash(b.nonce))
+          check(active&&active.expires>now&&active.session===token&&active.uid===(u?.id||''),'انتهى طلب Google',401)
+          q('DELETE FROM google_challenges WHERE k=?').run(hash(b.nonce))
+          const linked=q('SELECT uid FROM google_identities WHERE sub=?').get(sub)
+          if(u){
+            check(who(token)?.id===u.id,'انتهت الجلسة',401)
+            const current=q('SELECT sub FROM google_identities WHERE uid=?').get(u.id)
+            check((!linked||linked.uid===u.id)&&(!current||current.sub===sub),'حساب Google مرتبط بهوية أخرى',409)
+            q('INSERT OR IGNORE INTO google_identities VALUES(?,?)').run(sub,u.id)
+          }else{
+            check(linked,'حساب Google غير مرتبط بأويو. اربطه من جهازك الموثوق أولًا.',403)
+            sessionKey=randomBytes(32).toString('hex');deviceKey=randomBytes(32).toString('hex')
+            q('INSERT INTO sessions VALUES(?,?,?)').run(hash(sessionKey),linked.uid,now+2592000000)
+            q('INSERT INTO phone_devices VALUES(?,?,?)').run(hash(deviceKey),linked.uid,now)
+          }
+        })
+        if(sessionKey){
+          const flags='; Path=/; HttpOnly; SameSite=Strict'+(dev?'':'; Secure')
+          res.setHeader('Set-Cookie',[cookie+'='+sessionKey+flags+'; Max-Age=2592000',deviceCookie+'='+deviceKey+flags+'; Max-Age=31536000'])
+        }
+        return ok({linked:true})
+      }
       if(b.op==='login'){
         check(phone(b.phone),'أدخل رقمًا يمنيًا من ٩ أرقام')
         const n=b.phone,now=Date.now()
@@ -513,7 +575,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       check(b.uid===u.id||b.op==='me','تغير الحساب، أعد فتح الصفحة',403)
       if(b.op==='me'){
         q('INSERT OR IGNORE INTO secrets VALUES(?,?)').run(u.id,randomBytes(32).toString('base64'))
-        return ok({...u,edge,driveClient,key:q('SELECT k FROM secrets WHERE uid=?').get(u.id).k})
+        return ok({...u,edge,driveClient,googleLinked:!!q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),key:q('SELECT k FROM secrets WHERE uid=?').get(u.id).k})
       }
       if(b.op==='pushRegister'){
         check(typeof b.registration==='string'&&/^[A-Za-z0-9:_-]{40,4096}$/.test(b.registration)&&typeof b.installation==='string'&&/^[a-f0-9-]{36}$/.test(b.installation),'معرّف إشعار غير صالح')

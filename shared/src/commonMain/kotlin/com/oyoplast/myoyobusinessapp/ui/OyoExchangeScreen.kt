@@ -20,6 +20,7 @@ import kotlin.uuid.ExperimentalUuidApi
 
 /** One route for the financial identity and documents, shared by the two local books. */
 internal val LocalExchangeNavigation = staticCompositionLocalOf<((String) -> Unit)?> { null }
+val LocalOyoGoogleIdentity = staticCompositionLocalOf<(suspend (String, String) -> String)?> { null }
 val LocalOyoSessionReady = staticCompositionLocalOf<(() -> Unit)> { {} }
 val LocalOyoInboxRequest = staticCompositionLocalOf { 0 }
 val LocalOyoProofPicker = staticCompositionLocalOf<(((String) -> Unit) -> Unit)?> { null }
@@ -69,6 +70,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     defaultKind:String, close:()->Unit) {
     val call=postingReader()
     val nativeReady=LocalOyoSessionReady.current
+    val googleIdentity=LocalOyoGoogleIdentity.current
     val pickProof=LocalOyoProofPicker.current
     val previewProof=LocalOyoProofPreview.current
     val advanced=connectLauncher()
@@ -126,6 +128,15 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
             finally{busy=false}
         }
     }
+    suspend fun authenticateGoogle() {
+        val provider=googleIdentity ?: return
+        val challenge=api(call,req("googleChallenge")) as JsonObject
+        val idToken=provider(challenge.str("clientId"),challenge.str("nonce"))
+        if(idToken.isBlank()) return
+        api(call,req("googleAuthenticate"){put("nonce",challenge.str("nonce"));put("idToken",idToken)})
+        loadAccount()
+        success="تم التحقق من هوية Google."
+    }
     LaunchedEffect(Unit){busy=true;try{loadAccount()}finally{busy=false}}
     LaunchedEffect(me?.str("id")){
         val account=me ?: return@LaunchedEffect
@@ -163,7 +174,8 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                         api(call,req("login"){put("phone",oyoPhone(phone));put("name",name.trim());put("kind",kind)})
                         loadAccount()
                     }},enabled=!busy && oyoPhone(phone).isNotEmpty() && name.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("متابعة")}
-                    Text("الحساب السابق لا يُفتح بالرقم وحده؛ استخدم جهاز التسجيل.",style=MaterialTheme.typography.bodySmall)
+                    if(googleIdentity!=null)OutlinedButton(onClick={runAction{authenticateGoogle()}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("الدخول بحساب Google مرتبط")}
+                    Text("الحساب السابق لا يُفتح بالرقم وحده؛ استخدم جهاز التسجيل أو حساب Google المرتبط.",style=MaterialTheme.typography.bodySmall)
                 }
             }
         }else{
@@ -174,6 +186,9 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                     Text("حساب متصل بخدمة التبادل",color=Color.White)
                 }
             }
+            val googleLinked=(account["googleLinked"] as? JsonPrimitive)?.booleanOrNull==true
+            if(googleLinked)Text("هوية Google مرتبطة بحساب أويو",color=OyoCss.success)
+            else if(googleIdentity!=null)OutlinedButton(onClick={runAction{authenticateGoogle()}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("ربط Google بهوية أويو")}
             val incoming=rows.count{it.str("peer")==account.str("id") && it.str("status")=="pending"}
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 listOf("send" to "إرسال","inbox" to "الوارد ($incoming)","all" to "السجل").forEach{(id,title)->
