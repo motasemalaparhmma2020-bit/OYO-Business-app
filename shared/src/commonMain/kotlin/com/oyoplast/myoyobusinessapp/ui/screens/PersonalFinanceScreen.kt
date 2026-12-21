@@ -349,16 +349,29 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         Primary("＋ إضافة دين",{openForm("debt")},Modifier.fillMaxWidth())
                     }
                     3->{
-                        services?.invoke()
                         Panel(Modifier.fillMaxWidth()){
-                            MenuRow("تغيير الحساب","case",onChangeAccount,"العودة إلى اختيار الحساب")
+                            MenuRow(repository.profile.name.ifBlank{"الحساب الشخصي"},"person",{showPage("البيانات الشخصية")},repository.profile.phone)
+                            HorizontalDivider(color=OyoCss.border)
+                            MenuRow("تبديل الحساب","transfer",onChangeAccount,"الأفراد والأعمال")
                         }
-                        Panel(Modifier.fillMaxWidth(),{showPage("البيانات الشخصية")}){MenuRow(repository.profile.name.ifBlank{"الحساب الشخصي"},"person",{showPage("البيانات الشخصية")},"الحساب الشخصي")}
+                        Heading("الحساب والحماية")
                         Panel(Modifier.fillMaxWidth()){
-                            val items=listOf("البيانات الشخصية" to "person","المحافظ والحسابات" to "wallet","العملات" to "coins","الأهداف والادخار" to "target",
-                                "التقارير المالية" to "chart","النسخ الاحتياطي والاستعادة" to "cloud","الإشعارات" to "bell",
-                                "الإعدادات" to "gear","المساعدة والدعم" to "info","حول أويو" to "info")
+                            MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showPage("النسخ الاحتياطي والاستعادة")})
+                            HorizontalDivider(color=OyoCss.border)
+                            MenuRow("الإشعارات","bell",{showPage("الإشعارات")})
+                            HorizontalDivider(color=OyoCss.border)
+                            MenuRow("الإعدادات","gear",{showPage("الإعدادات")})
+                        }
+                        if(services!=null)services.invoke()
+                        Heading("إدارة الأموال")
+                        Panel(Modifier.fillMaxWidth()){
+                            val items=listOf("المحافظ والحسابات" to "wallet","العملات" to "coins","الأهداف والادخار" to "target","التقارير المالية" to "chart")
                             items.forEachIndexed{i,(label,icon)->if(i>0)HorizontalDivider(color=OyoCss.border);MenuRow(label,icon,{showPage(label)})}
+                        }
+                        Panel(Modifier.fillMaxWidth()){
+                            MenuRow("المساعدة والدعم","info",{showPage("المساعدة والدعم")})
+                            HorizontalDivider(color=OyoCss.border)
+                            MenuRow("حول أويو","info",{showPage("حول أويو")})
                         }
                     }
                 }

@@ -153,7 +153,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     }
     OyoTheme {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalExchangeNavigation provides openExchange) {
+            LocalExchangeNavigation provides openExchange.takeIf { !demoShowcase && binding == "none" && additional == null }) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = OyoBackdrop
@@ -211,10 +211,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             DemoRole.CASHIER -> listOf(1)
                             DemoRole.PURCHASER -> listOf(3)
                             DemoRole.OBSERVER -> listOf(5)
-                            else -> (0..21).toList()
+                            else -> (0..23).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام")
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),OyoTab(2,"المخزون","boxes"),
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"المزيد","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
@@ -292,61 +292,40 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         5 -> ReportsScreen(repository)
                                         6 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp, vertical=6.dp),
                                             verticalArrangement=Arrangement.spacedBy(12.dp)){
-                                            // Reference account/sections grid (sections.tsx:46-61): 2-col cards with
-                                            // 44dp primary-soft rounded-xl icon + bold title + muted hint.
-                                            Text("الوصول السريع إلى جميع أقسام النظام", fontSize = 14.sp, color = OyoCss.mutedForeground)
-                                            val sectionCards = listOf(
-                                                Triple("العمليات السريعة", "ابدأ عملية جديدة خلال ثوانٍ", "grid" to { open(22) }),
-                                                Triple("نقطة البيع", "بيع سريع وإصدار الفواتير", "cart" to { open(1) }),
-                                                Triple("المخزون", "الكميات والجرد", "boxes" to { open(2) }),
-                                                Triple("المشتريات", "فواتير الشراء والموردون", "receipt" to { open(3) }),
-                                                Triple("العملاء والموردون", "الحسابات والديون والسندات", "people" to { open(4) }),
-                                                Triple("الصناديق والمحافظ", "الصندوق والبنك والتحويلات", "wallet" to { open(7) }),
-                                                Triple("الفواتير والمرتجعات", "البحث وإدارة الفترات", "doc" to { open(8) }),
-                                                Triple("سجل الحركات", "دفتر اليومية والقيود", "chart" to { open(9) }),
-                                                Triple("العملات", "إدارة العملات وأسعار الصرف", "coins" to { open(16) }),
-                                                Triple("التقارير", "قائمة الدخل والمركز المالي", "report" to { open(5) }),
-                                                Triple("كافة الخدمات", "دليل الخدمات الكامل", "grid" to { open(15) }),
-                                                Triple("فاتورة بيع", "تكوين ومعاينة فاتورة بيع", "receipt" to { open(19) }),
-                                                Triple("فاتورة شراء", "تكوين ومعاينة فاتورة شراء", "box" to { open(20) }),
-                                                Triple("البحث عن الأصناف", "بحث وترتيب الأصناف", "search" to { open(21) }),
-                                                Triple("مساعد أويو", "محادثات OYO AI", "support" to { open(18) }),
-                                                Triple("النسخ الاحتياطي", "نسخ واستعادة البيانات", "cloud" to { showBackup = true }),
-                                                Triple("تغيير الحساب", "التبديل بين الأفراد والأعمال", "transfer" to { appMode = AppMode.NONE }),
-                                            )
-                                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                sectionCards.chunked(2).forEach { row ->
-                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                        row.forEach { (title, hint, action) ->
-                                                            Column(
-                                                                Modifier.weight(1f)
-                                                                    .oyoCard(OyoRadius.cardShape)
-                                                                    .clickable(role = Role.Button, onClick = action.second)
-                                                                    .padding(14.dp),
-                                                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                                            ) {
-                                                                Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-                                                                    .background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
-                                                                    Glyph(action.first, OyoCss.primary, Modifier.size(24.dp))
-                                                                }
-                                                                Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                                                                    color = OyoCss.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                                Text(hint, fontSize = 12.sp, color = OyoCss.mutedForeground,
-                                                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                            }
-                                                        }
-                                                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
-                                                    }
-                                                }
-                                            }
                                             Panel(Modifier.fillMaxWidth()){
-                                                if(additional==null) MenuRow("صلاحيات الجهاز","gear",{showRole=true},if(binding=="none")"دفتر محلي • ربط جهاز المحل" else repository.demoRole.title)
-                                                if(binding!="none") {
-                                                    HorizontalDivider(color = OyoCss.border)
-                                                    MenuRow("قفل الجهاز","gear",{lock()})
+                                                MenuRow(shopName,"store",{appMode=AppMode.NONE},"الحساب التجاري • تبديل الحساب")
+                                                HorizontalDivider(color=OyoCss.border)
+                                                MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true},"Google Drive أو نسخة محلية")
+                                                if(additional==null) {
+                                                    HorizontalDivider(color=OyoCss.border)
+                                                    MenuRow("الأمان وصلاحيات الجهاز","gear",{showRole=true})
+                                                }
+                                                if(binding!="none") MenuRow("قفل الجهاز","gear",{lock()})
+                                            }
+                                            if(additional==null && !demoShowcase) OyoTools(repository,null,businessLink,false,books)
+                                            else if(additional!=null) Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
+                                            Heading("إدارة النشاط")
+                                            Panel(Modifier.fillMaxWidth()){
+                                                val routes=listOf(Triple("نقطة البيع","cart",1),Triple("المخزون","boxes",2),
+                                                    Triple("المشتريات","receipt",3),Triple("العملاء والموردون","people",4),
+                                                    Triple("الصناديق والمحافظ","wallet",7),Triple("الفواتير والمرتجعات","doc",8),
+                                                    Triple("سجل الحركات","chart",9),Triple("التقارير","report",5))
+                                                routes.forEachIndexed { index,(label,icon,target)->
+                                                    if(index>0)HorizontalDivider(color=OyoCss.border)
+                                                    MenuRow(label,icon,{open(target)})
                                                 }
                                             }
-                                            if(additional==null) OyoTools(repository,null,businessLink,false,books) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
+                                            Heading("أدوات إضافية")
+                                            Panel(Modifier.fillMaxWidth()){
+                                                val routes=listOf(Triple("العمليات السريعة","grid",22),Triple("العملات","coins",16),
+                                                    Triple("فاتورة بيع","receipt",19),Triple("فاتورة شراء","box",20),
+                                                    Triple("البحث عن الأصناف","search",21),Triple("مساعد أويو","support",18),
+                                                    Triple("دليل الخدمات","grid",15))
+                                                routes.forEachIndexed { index,(label,icon,target)->
+                                                    if(index>0)HorizontalDivider(color=OyoCss.border)
+                                                    MenuRow(label,icon,{open(target)})
+                                                }
+                                            }
                                             Spacer(Modifier.height(8.dp))
                                         }
                                         16 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
