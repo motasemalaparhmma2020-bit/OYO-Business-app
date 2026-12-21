@@ -42,12 +42,6 @@ kotlin {
         }
     }
     sourceSets {
-        // The old Firebase Realtime Database migration is an unintegrated prototype
-        // (including Android-only tests in commonTest). Keep it as reference, not
-        // a second financial backend. Android FCM lives in androidApp instead.
-        getByName("androidMain").kotlin.exclude("**/firebase/**")
-        getByName("commonTest").kotlin.exclude("**/firebase/**")
-        getByName("jsMain").kotlin.exclude("**/firebase/**")
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.zxing.embedded)

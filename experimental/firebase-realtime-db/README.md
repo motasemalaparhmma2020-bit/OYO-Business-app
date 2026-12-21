@@ -1,0 +1,4 @@
+# Archived Firebase Realtime Database prototype
+The experimental second ledger backend added in the earlier Firebase migration is retained here, including its original path layout and tests. It is not part of Kotlin compilation, authentication, or the production accounting system. The Android compilation previously failed on missing SDK types, invalid callback/suspend calls and an invalid data class. No prototype source has been discarded or rewritten. Restore only after completing that independent implementation and reviewing the financial consistency/security design.
+
+Production OYO Connect uses the original Cloudflare Durable Object accounting backend and the native private FCM HTTP v1 transport in `connect/fcm.mjs` and `androidApp/src/main/kotlin/com/oyoplast/myoyobusinessapp/OyoConnectMessagingService.kt`. See `connect/README.md`.
