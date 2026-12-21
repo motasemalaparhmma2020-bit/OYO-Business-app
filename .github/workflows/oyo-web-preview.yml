@@ -33,6 +33,8 @@ jobs:
           distribution: zulu
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Make gradlew executable
+        run: chmod +x gradlew
       - name: Build wasm distribution
         run: ./gradlew --no-daemon --max-workers=2 :webApp:wasmJsBrowserDistribution
       - name: Upload dist artifact
