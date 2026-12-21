@@ -337,6 +337,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         19 -> InvoiceDraftScreen(repository, sale = true) { open(6) }
                                         20 -> InvoiceDraftScreen(repository, sale = false) { open(6) }
                                         21 -> ProductSearchScreen(repository, { open(6) }) { open(1) }
+                                        22 -> QuickOperationsScreen(repository, ::open)
+                                        23 -> SectionsScreen(::open)
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> InvoiceControlsScreen(repository,when(tab){
                                             11 -> InvoiceGroup.SALES
