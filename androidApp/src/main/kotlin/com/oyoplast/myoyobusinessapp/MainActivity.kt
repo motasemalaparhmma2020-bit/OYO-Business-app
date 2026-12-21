@@ -65,7 +65,7 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalGoogleDriveBackup provides googleDrive,
                 LocalOyoSessionReady provides { enableOyoNotifications() },
                 LocalOyoInboxRequest provides inboxRequest.value) {
-                OyoGoogleIdentityProvider { OyoProofProvider { App(businessStore, personalStore, books = books) } }
+                OyoGoogleIdentityProvider { OyoJaibCaptureProvider { OyoProofProvider { App(businessStore, personalStore, books = books) } } }
             }
         }
     }

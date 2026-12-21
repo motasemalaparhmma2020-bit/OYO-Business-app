@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.ui.screens.*
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable internal expect fun postingReader(): suspend (String) -> String
@@ -23,6 +24,8 @@ internal class BookLink {
     val account = mutableStateOf<ConnectBookPage?>(null)
     val bound = mutableStateOf<String?>(null)
     val canBind = mutableStateOf(false)
+    val syncEnabled = mutableStateOf(false)
+    val syncMessage = mutableStateOf("")
 }
 
 @Composable
@@ -33,6 +36,8 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
     val open = LocalExchangeNavigation.current
     var dialog by remember { mutableStateOf(false) }
     var confirmBinding by remember { mutableStateOf(false) }
+    var confirmSync by remember { mutableStateOf(false) }
+    val bookScope=if(individual)"personal" else "business"
 
     var unavailable by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -52,9 +57,26 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
                 Text("حساب أويو: "+page.phone, fontSize=13.sp)
                 Button(onClick={confirmBinding=true}) { Text("تفعيل الترحيل لهذا الدفتر") }
             }
+            Text("مزامنة الدفتر بين الأجهزة",style=MaterialTheme.typography.titleMedium)
+            Text(link.syncMessage.value.ifBlank{"المزامنة غير مفعّلة لهذا الدفتر."},color=OyoCss.mutedForeground,fontSize=13.sp)
+            if(books!=null&&link.bound.value?.isNotBlank()==true&&link.canBind.value){
+                OutlinedButton(onClick={
+                    if(link.syncEnabled.value){
+                        if(runCatching{books.saveSetting("sync.enabled.$bookScope","no")}.getOrDefault(false))link.syncEnabled.value=false
+                    }else confirmSync=true
+                },modifier=Modifier.fillMaxWidth()){Text(if(link.syncEnabled.value)"إيقاف مزامنة الدفتر" else "تفعيل مزامنة الدفتر")}
+            }
             Text("تُرحّل العمليات المعتمدة فقط عند تطابق الأطراف والأصناف والصناديق، دون تكرار. العمليات غير المطابقة تبقى للمراجعة.",
                 color=OyoCss.mutedForeground,fontSize=13.sp)
         }
+    }
+    if(confirmSync){
+        AlertDialog(onDismissRequest={confirmSync=false},title={Text("مزامنة الدفتر")},
+            text={Text("ستُحفظ نسخة مشفرة من هذا الدفتر على خادم أويو وتُحدّث عند الاتصال. هي مستقلة عن Google Drive. عند وجود تعارض لن تُستبدل البيانات غير المطابقة. يلزم ربط هوية Google بحساب أويو.")},
+            confirmButton={TextButton(onClick={
+                if(books!=null&&runCatching{books.saveSetting("sync.enabled.$bookScope","yes")}.getOrDefault(false))link.syncEnabled.value=true
+                confirmSync=false
+            }){Text("تفعيل")}},dismissButton={TextButton(onClick={confirmSync=false}){Text("إلغاء")}})
     }
     if(confirmBinding){
         val page=link.account.value
@@ -175,17 +197,61 @@ internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRe
     books:DeviceBooks?, link:BookLink, book:String) {
     val call=postingReader()
     val ready=LocalOyoSessionReady.current
+    LaunchedEffect(link.syncEnabled.value,link.bound.value,business,personal,book){
+        val owner=link.bound.value.orEmpty()
+        if(!link.syncEnabled.value||owner.isBlank()){link.syncMessage.value="المزامنة غير مفعّلة لهذا الدفتر";return@LaunchedEffect}
+        suspend fun request(body:JsonObject):Pair<Int,JsonObject>{
+            val raw=call("api|"+body.toString())
+            val status=raw.substringBefore('\n').toIntOrNull()?:0
+            val json=runCatching{Json.parseToJsonElement(raw.substringAfter('\n',"{}")) as JsonObject}.getOrDefault(JsonObject(emptyMap()))
+            return status to json
+        }
+        while(true){
+            try{
+                val (status,me)=request(buildJsonObject{put("op","me")})
+                if(status!=200){link.syncMessage.value="سجّل الدخول إلى حساب أويو للمزامنة";kotlinx.coroutines.delay(20000);continue}
+                if(me["id"]?.jsonPrimitive?.contentOrNull!=owner){link.syncMessage.value="هوية الحساب لا تطابق الدفتر؛ لم تُنقل البيانات";return@LaunchedEffect}
+                if(me["googleLinked"]?.jsonPrimitive?.booleanOrNull!=true){link.syncMessage.value="اربط هوية Google بحساب أويو أولًا";kotlinx.coroutines.delay(20000);continue}
+                val secret=me["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                if(secret.length !in 12..128){link.syncMessage.value="تعذر تهيئة تشفير المزامنة";return@LaunchedEffect}
+                // LedgerSync's conflict-safe engine is reused with authenticated JSON transport.
+                // The placeholder is only an internal framing value, not an authentication key.
+                val sync=LedgerSync(book,"0".repeat(64),secret,{ wire->
+                    val fields=wire.split('|',limit=5)
+                    val (code,response)=request(buildJsonObject{
+                        put("op","snapshot");put("uid",owner);put("scope",book)
+                        put("mode",fields[2]);put("revision",fields[3].toLong())
+                        if(fields[2]=="put")put("encrypted",fields[4])
+                    })
+                    if(code==401||code==403)"expired"
+                    else if(code!=200)""
+                    else {
+                        val state=response["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val rev=response["revision"]?.jsonPrimitive?.longOrNull?:0L
+                        if(state=="data")"$state|$rev|"+response["encrypted"]?.jsonPrimitive?.contentOrNull.orEmpty() else "$state|$rev"
+                    }
+                },{ text,p->encryptPersonalBackup(text,p) },{ text,p->decryptPersonalBackup(text,p) },automatic=false)
+                while(!sync.stopped){
+                    link.syncMessage.value=sync.tick(business,personal)
+                    kotlinx.coroutines.delay(20000)
+                }
+                return@LaunchedEffect
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){link.syncMessage.value="تعذر الاتصال بالمزامنة؛ ستعاد المحاولة";kotlinx.coroutines.delay(20000)}
+        }
+    }
     LaunchedEffect(books,business,personal,book) {
         if(books==null){link.message.value="تخزين إعدادات الدفتر غير متاح";return@LaunchedEffect}
         link.bound.value=runCatching { books.setting("connect.book.$book").orEmpty() }.getOrElse {
             link.message.value="تعذر قراءة هوية الدفتر";return@LaunchedEffect
         }
+        link.syncEnabled.value=runCatching{books.setting("sync.enabled.$book")=="yes"}.getOrDefault(false)
         var cursor=0L
         var pending=0
         var imported=0
         while(true){
             try{
-                val raw=call("book-feed|$cursor")
+                val raw=call("book-feed|$book|$cursor")
                 val page=ConnectBookPage.parse(raw)
                 link.account.value=page
                 if(page!=null && page.eligible(business,personal)) ready()

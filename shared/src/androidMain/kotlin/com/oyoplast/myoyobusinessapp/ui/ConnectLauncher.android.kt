@@ -105,7 +105,7 @@ private fun deviceSecret(context: android.content.Context, code: String): String
 
 /** Same authenticated HTTPS session as the existing service. Never expose cookies to Compose. */
 private fun connectJson(base: String, body: String): String {
-    require(body.length <= 1_500_000)
+    require(body.length <= 8_200_000)
     val cookies = android.webkit.CookieManager.getInstance()
     val endpoint = "$base/connect/api"
     val conn = URL(endpoint).openConnection() as HttpsURLConnection
@@ -133,7 +133,7 @@ private fun connectJson(base: String, body: String): String {
             while (true) {
                 val n = reader.read(buffer)
                 if (n < 0) break
-                require(out.length + n <= 3_000_000)
+                require(out.length + n <= 8_200_000)
                 out.append(buffer, 0, n)
             }
             out.toString()

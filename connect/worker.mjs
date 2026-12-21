@@ -36,7 +36,8 @@ export class OyoLedger extends DurableObject {
       WHERE o.created>? AND o.attempts<8 AND s.expires>? ORDER BY o.created LIMIT 40`,Date.now()-86400000,Date.now()).toArray()
     for(const row of rows){
       try{
-        const result=await this.fcm(row.registration)
+        const result=await this.fcm(row.registration,row.event)
+        if(result==='sent'&&row.event.startsWith('test:'))this.sql.exec('UPDATE push_diagnostics SET submitted=? WHERE id=? AND uid=? AND session=?',Date.now(),row.event.slice(5),row.uid,row.session)
         if(result==='expired')this.sql.exec('DELETE FROM push_devices WHERE registration=? AND uid=?',row.registration,row.uid)
         this.sql.exec('DELETE FROM push_outbox WHERE event=? AND registration=?',row.event,row.registration)
       }catch{this.sql.exec('UPDATE push_outbox SET attempts=attempts+1 WHERE event=? AND registration=?',row.event,row.registration)}

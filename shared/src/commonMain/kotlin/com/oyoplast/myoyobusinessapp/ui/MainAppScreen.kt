@@ -143,7 +143,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         if (inboxRequest > 0 && binding == "none" && !cartOpen) exchangePage = "inbox"
     }
     val openExchange: (String) -> Unit = { page ->
-        if (!demoShowcase && binding == "none" && !cartOpen && additional == null) exchangePage = page
+        if (!demoShowcase && binding == "none" && !cartOpen && additional == null) {
+            val book=page.substringBefore(':')
+            if(page.contains(':') && book in listOf("personal","business")){
+                active=book
+                appMode=if(book=="personal")AppMode.PERSONAL else AppMode.BUSINESS
+                selectedTab=0;showBackup=false
+                exchangePage=page.substringAfter(':')
+            }else exchangePage=page
+        }
     }
     var quickAdd by remember { mutableStateOf(false) }
     var serviceSaveFailed by remember { mutableStateOf(false) }
@@ -165,8 +173,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                     text={Text("تعذّر تذكّر الحساب على الجهاز. يمكنك متابعة العمل.")},
                     confirmButton={TextButton({preferenceFailed=false}) {Text("حسنًا")}})
                 if(exchangePage != null && binding=="none" && !demoShowcase) {
-                    OyoExchangeScreen(exchangePage.orEmpty(), person?.profile?.name.orEmpty(), person?.profile?.phone.orEmpty(),
-                        if(appMode==AppMode.BUSINESS)"shop" else "personal", close={exchangePage=null})
+                    key(appMode){OyoExchangeScreen(exchangePage.orEmpty(), person?.profile?.name.orEmpty(), person?.profile?.phone.orEmpty(),
+                        if(appMode==AppMode.BUSINESS)"shop" else "personal", close={exchangePage=null})}
                 } else when (appMode) {
                     AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
                         books.takeIf { binding=="none" }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->

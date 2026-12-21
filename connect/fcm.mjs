@@ -25,8 +25,9 @@ export function createFcm(secret,{request=fetch,clock=()=>Date.now()}={}){
     })()
     try{return await inFlight}finally{inFlight=null}
   }
-  return async registration=>{
-    const response=await request(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,{method:'POST',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify({message:{token:registration,data:{type:'oyo_connect_refresh'},android:{priority:'HIGH',ttl:'86400s',collapse_key:'oyo-connect'}}}),signal:AbortSignal.timeout(10000)})
+  return async (registration,event='')=>{
+    const testId=/^test:[a-f0-9-]{36}$/.test(event)?event.slice(5):''
+    const response=await request(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,{method:'POST',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify({message:{token:registration,data:{type:'oyo_connect_refresh',...(testId?{testId}:{})},android:{priority:'HIGH',ttl:testId?'300s':'86400s',...(testId?{}:{collapse_key:'oyo-connect'})}}}),signal:AbortSignal.timeout(10000)})
     if(response.ok)return 'sent'
     const error=await response.json().catch(()=>({}))
     if(error.error?.details?.some(d=>d.errorCode==='UNREGISTERED'))return 'expired'

@@ -27,17 +27,40 @@ class OyoConnectMessagingService : FirebaseMessagingService() {
         if (message.data["type"] != "oyo_connect_refresh") return
         val origin = origin(applicationContext) ?: return
         if (CookieManager.getInstance().getCookie(origin + "/connect/").isNullOrBlank()) return
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val testId=message.data["testId"]?.takeIf{Regex("[a-f0-9-]{36}").matches(it)}
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL,"إشعارات أويو",NotificationManager.IMPORTANCE_HIGH))
-        val launch = PendingIntent.getActivity(this, 9408, Intent(this, MainActivity::class.java).putExtra("oyo.inbox",true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        // No financial or personal details on the lock screen. The app fetches its own inbox.
-        manager.notify(9408, NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_email)
-            .setContentTitle("أويو • تحديث مالي").setContentText("لديك تحديث مالي؛ افتح أويو للمراجعة.")
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(launch).build())
+        val permission=Build.VERSION.SDK_INT<33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED
+        val enabled=permission && androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
+            (Build.VERSION.SDK_INT<26 || manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE)
+        val displayed=if(enabled)runCatching{
+            val launch = PendingIntent.getActivity(this, 9408, Intent(this, MainActivity::class.java).putExtra("oyo.inbox",true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            manager.notify(if(testId==null)9408 else 9409, NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setContentTitle(if(testId==null)"أويو • تحديث مالي" else "أويو • اختبار الإشعارات")
+                .setContentText(if(testId==null)"لديك تحديث مالي؛ افتح أويو للمراجعة." else "وصل إشعار الاختبار إلى هذا الجهاز.")
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(launch).build())
+            true
+        }.getOrDefault(false) else false
+        if(testId!=null){
+            val cookie=CookieManager.getInstance().getCookie(origin+"/connect/") ?: return
+            Thread{runCatching{
+                val uid=post(origin,cookie,JSONObject().put("op","me")).getString("id")
+                post(origin,cookie,JSONObject().put("op","pushTestAck").put("uid",uid).put("id",testId).put("displayed",displayed))
+            }}.start()
+        }
     }
     companion object {
         private const val CHANNEL="oyo-connect"
+        private fun post(origin:String,cookie:String,body:JSONObject):JSONObject {
+                        val connection=URL("$origin/connect/api").openConnection() as HttpURLConnection
+                        try {
+                            connection.instanceFollowRedirects=false;connection.requestMethod="POST";connection.connectTimeout=10000;connection.readTimeout=10000;connection.doOutput=true
+                            connection.setRequestProperty("Origin",origin);connection.setRequestProperty("Cookie",cookie);connection.setRequestProperty("Content-Type","application/json")
+                            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                            check(connection.responseCode==200)
+                            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                        } finally { connection.disconnect() }
+                    }
         private fun origin(context:Context):String? {
             val meta=context.packageManager.getApplicationInfo(context.packageName, PackageManager.GET_META_DATA).metaData
             return meta?.getString("oyo.connect.origin")?.takeIf { Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?").matches(it) }
@@ -65,18 +88,8 @@ class OyoConnectMessagingService : FirebaseMessagingService() {
             val installation=prefs.getString("id",null)?:UUID.randomUUID().toString().also { prefs.edit().putString("id",it).apply() }
             Thread {
                 runCatching {
-                    fun post(body:JSONObject):JSONObject {
-                        val connection=URL("$origin/connect/api").openConnection() as HttpURLConnection
-                        try {
-                            connection.instanceFollowRedirects=false;connection.requestMethod="POST";connection.connectTimeout=10000;connection.readTimeout=10000;connection.doOutput=true
-                            connection.setRequestProperty("Origin",origin);connection.setRequestProperty("Cookie",cookie);connection.setRequestProperty("Content-Type","application/json")
-                            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-                            check(connection.responseCode==200)
-                            return JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-                        } finally { connection.disconnect() }
-                    }
-                    val uid=post(JSONObject().put("op","me")).getString("id")
-                    post(JSONObject().put("op","pushRegister").put("uid",uid).put("registration",token).put("installation",installation))
+                    val uid=post(origin,cookie,JSONObject().put("op","me")).getString("id")
+                    post(origin,cookie,JSONObject().put("op","pushRegister").put("uid",uid).put("registration",token).put("installation",installation))
                 }
             }.start()
         }

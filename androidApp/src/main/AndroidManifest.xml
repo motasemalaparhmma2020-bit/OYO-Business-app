@@ -18,6 +18,12 @@
         <meta-data android:name="oyo.firebase.apiKey" android:value="${oyoFirebaseApiKey}" />
         <meta-data android:name="oyo.firebase.projectId" android:value="${oyoFirebaseProjectId}" />
         <meta-data android:name="oyo.firebase.senderId" android:value="${oyoFirebaseSenderId}" />
+        <service android:name=".OyoJaibNotificationService"
+            android:label="أويو - قراءة إشعارات جيب"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
         <service android:name=".OyoConnectMessagingService" android:exported="false">
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>

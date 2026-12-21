@@ -49,7 +49,7 @@ class ConnectNotificationReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val me = post(origin, cookie, JSONObject().put("op", "me")) as JSONObject
         val uid = me.getString("id")
-        val rows = post(origin, cookie, JSONObject().put("op", "list").put("uid", uid)) as JSONArray
+        val rows = post(origin, cookie, JSONObject().put("op", "list").put("uid", uid).put("scope","all")) as JSONArray
         val incoming = linkedSetOf<String>()
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)

@@ -23,6 +23,7 @@ internal val LocalExchangeNavigation = staticCompositionLocalOf<((String) -> Uni
 val LocalOyoGoogleIdentity = staticCompositionLocalOf<(suspend (String, String) -> String)?> { null }
 val LocalOyoSessionReady = staticCompositionLocalOf<(() -> Unit)> { {} }
 val LocalOyoInboxRequest = staticCompositionLocalOf { 0 }
+val LocalOyoJaibCapture = staticCompositionLocalOf<((String) -> String)?> { null }
 val LocalOyoReceiptReader = staticCompositionLocalOf<(suspend (String) -> String)?> { null }
 val LocalOyoProofPicker = staticCompositionLocalOf<(((String) -> Unit) -> Unit)?> { null }
 val LocalOyoProofPreview = staticCompositionLocalOf<@Composable (String) -> Unit> { { Text("معاينة الصورة غير متاحة على هذه المنصة.") } }
@@ -34,6 +35,8 @@ internal fun oyoPhone(raw: String): String {
 }
 private fun JsonObject.str(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 private fun JsonObject.num(key: String) = (get(key) as? JsonPrimitive)?.longOrNull ?: 0L
+private fun JsonObject.books():List<String> = (get("books") as? JsonArray)?.mapNotNull{(it as? JsonPrimitive)?.contentOrNull}?.filter{it=="personal"||it=="business"}?.takeIf{it.isNotEmpty()} ?: listOf(if(str("kind")=="personal")"personal" else "business")
+private fun bookLabel(book:String)=if(book=="personal")"الدفتر الشخصي" else "الدفتر التجاري"
 private fun JsonObject.obj(key: String) = get(key) as? JsonObject ?: JsonObject(emptyMap())
 private fun label(kind: String) = when(kind) {
     "pay" -> "سند صرف"; "receive" -> "سند قبض"; "sale" -> "فاتورة بيع"; "buy" -> "فاتورة شراء"; else -> "مستند"
@@ -73,9 +76,13 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     val nativeReady=LocalOyoSessionReady.current
     val googleIdentity=LocalOyoGoogleIdentity.current
     val receiptReader=LocalOyoReceiptReader.current
+    val jaibCapture=LocalOyoJaibCapture.current
+    var captureEnabled by remember{mutableStateOf(jaibCapture?.invoke("status")=="enabled")}
     val pickProof=LocalOyoProofPicker.current
     val previewProof=LocalOyoProofPreview.current
     val advanced=connectLauncher()
+    val currentBook=if(defaultKind=="personal")"personal" else "business"
+    val navigateBook=LocalExchangeNavigation.current
     val scope=rememberCoroutineScope()
     var me by remember{mutableStateOf<JsonObject?>(null)}
     var loaded by remember{mutableStateOf(false)}
@@ -88,6 +95,12 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     var rows by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var recipient by remember{mutableStateOf("")}
     var peer by remember{mutableStateOf<JsonObject?>(null)}
+    var peerBook by remember{mutableStateOf("")}
+    var favourites by remember{mutableStateOf<List<JsonObject>>(emptyList())}
+    var statement by remember{mutableStateOf<List<JsonObject>?>(null)}
+    var pushTestId by remember{mutableStateOf("")}
+    var pushTestStatus by remember{mutableStateOf("")}
+    var previous by remember{mutableStateOf("")}
     var type by remember{mutableStateOf("pay")}
     var amount by remember{mutableStateOf("")}
     var lines by remember{mutableStateOf<List<Line>>(emptyList())}
@@ -115,7 +128,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     var reason by remember{mutableStateOf("")}
     var success by remember{mutableStateOf("")}
     suspend fun readRows(account:JsonObject) {
-        rows=(api(call,req("list",account.str("id"))) as? JsonArray)?.mapNotNull{it as? JsonObject} ?: emptyList()
+        rows=if(currentBook in account.books()) (api(call,req("list",account.str("id")){put("scope",currentBook)}) as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty() else emptyList()
     }
     suspend fun loadAccount() {
         try {
@@ -146,7 +159,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
         success="تم التحقق من هوية Google."
     }
     LaunchedEffect(Unit){busy=true;try{loadAccount()}finally{busy=false}}
-    LaunchedEffect(me?.str("id")){
+    LaunchedEffect(me?.str("id"),me?.books(),currentBook){
         val account=me ?: return@LaunchedEffect
         while(true){
             delay(15000)
@@ -191,12 +204,46 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)){
                     Text(account.str("name"),color=Color.White,style=MaterialTheme.typography.titleLarge)
                     Text(account.str("phone"),color=Color.White)
-                    Text("حساب متصل بخدمة التبادل",color=Color.White)
+                    Text(bookLabel(currentBook),color=Color.White)
                 }
+            }
+            if(navigateBook!=null)Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                listOf("personal","business").forEach{b->FilterChip(selected=currentBook==b,onClick={if(b!=currentBook)navigateBook("$b:all")},label={Text(bookLabel(b))},enabled=!busy&&pending==null)}
             }
             val googleLinked=(account["googleLinked"] as? JsonPrimitive)?.booleanOrNull==true
             if(googleLinked)Text("هوية Google مرتبطة بحساب أويو",color=OyoCss.success)
             else if(googleIdentity!=null)OutlinedButton(onClick={runAction{authenticateGoogle()}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("ربط Google بهوية أويو")}
+            if(googleIdentity!=null){
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    TextButton(onClick={runAction{
+                        val status=api(call,req("pushStatus",account.str("id"))) as JsonObject
+                        if(status["pushConfigured"]?.jsonPrimitive?.booleanOrNull!=true){pushTestStatus="Firebase غير مهيأ على الخادم";return@runAction}
+                        if(status["registered"]?.jsonPrimitive?.booleanOrNull!=true){nativeReady();pushTestStatus="لم يُسجل الجهاز بعد؛ أعد المحاولة";return@runAction}
+                        pushTestId=(api(call,req("pushTest",account.str("id"))) as JsonObject).str("id")
+                        pushTestStatus="أُدرج إشعار الاختبار للإرسال"
+                    }},enabled=!busy){Text("اختبار الإشعارات")}
+                    if(pushTestId.isNotBlank())TextButton(onClick={runAction{
+                        val result=api(call,req("pushTestStatus",account.str("id")){put("id",pushTestId)}) as JsonObject
+                        pushTestStatus=when{
+                            result["displayed"]?.jsonPrimitive?.booleanOrNull==true -> "وصل إلى الجهاز وطُلب عرضه"
+                            result["received"]?.jsonPrimitive?.booleanOrNull==true -> "وصل إلى الجهاز، لكن لم يُعرض؛ تحقق من الإذن"
+                            result["submitted"]?.jsonPrimitive?.booleanOrNull==true -> "قبله Firebase؛ بانتظار إقرار الهاتف"
+                            else -> "بانتظار Firebase"
+                        }
+                    }},enabled=!busy){Text("تحقق من الوصول")}
+                }
+                if(pushTestStatus.isNotBlank())Text(pushTestStatus,style=MaterialTheme.typography.bodySmall)
+            }
+            if(currentBook !in account.books()){
+                Card(Modifier.fillMaxWidth()){
+                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                        Text("تفعيل "+bookLabel(currentBook),style=MaterialTheme.typography.titleLarge)
+                        Text("يحتفظ حساب أويو بهوية واحدة، ولكل دفتر مستنداته وبياناته المستقلة.")
+                        Button(onClick={runAction{api(call,req("enableBook",account.str("id")){put("scope",currentBook)});loadAccount()}},enabled=!busy&&googleLinked,modifier=Modifier.fillMaxWidth()){Text("تفعيل هذا الدفتر")}
+                        if(!googleLinked)Text("اربط Google أولًا لتفعيل الدفتر الثاني.")
+                    }
+                }
+            }else{
             val incoming=rows.count{it.str("peer")==account.str("id") && it.str("status")=="pending"}
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)){
                 listOf("send" to "إرسال","inbox" to "الوارد ($incoming)","all" to "السجل").forEach{(id,title)->
@@ -207,11 +254,33 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){
                         Text("المستلم",style=MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(recipient,{recipient=it.take(18);peer=null},label={Text("رقم الهاتف +967")},singleLine=true,
+                        if(previous.isNotBlank())Text("تصحيح مستند سابق • "+previous.take(8),color=OyoCss.primary)
+                        OutlinedButton(onClick={runAction{
+                            favourites=(api(call,req("favoriteList",account.str("id"))) as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty()
+                            if(favourites.isEmpty())success="لا توجد جهات مفضلة."
+                        }},enabled=!busy){Text("الجهات المفضلة")}
+                        favourites.forEach{f-> TextButton(onClick={recipient=f.str("phone");peer=null;peerBook="";previous=""}){Text(f.str("name")+" • "+f.str("phone"))}}
+                        OutlinedTextField(recipient,{recipient=it.take(18);peer=null;peerBook="";previous=""},label={Text("رقم الهاتف +967")},singleLine=true,
                             modifier=Modifier.fillMaxWidth(),enabled=!busy)
-                        OutlinedButton(onClick={runAction{peer=api(call,req("lookup",account.str("id")){put("phone",oyoPhone(recipient))}) as JsonObject}},
+                        OutlinedButton(onClick={runAction{peer=api(call,req("lookup",account.str("id")){put("phone",oyoPhone(recipient))}) as JsonObject;peerBook=peer?.books()?.singleOrNull().orEmpty()}},
                             enabled=!busy&&oyoPhone(recipient).isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("بحث عن مشترك")}
-                        peer?.let{Text(it.str("name")+" • "+it.str("phone"),color=OyoCss.success,fontWeight=FontWeight.Bold)}
+                        peer?.let{ target->
+                            Text(target.str("name")+" • "+target.str("phone"),color=OyoCss.success,fontWeight=FontWeight.Bold)
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                target.books().forEach{b->FilterChip(selected=peerBook==b,onClick={peerBook=b},label={Text(bookLabel(b))},enabled=!busy&&previous.isBlank())}
+                            }
+                            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                TextButton(onClick={runAction{
+                                    val remove=(target["favourite"] as? JsonPrimitive)?.booleanOrNull==true
+                                    api(call,req(if(remove)"favoriteRemove" else "favoriteAdd",account.str("id")){put("phone",target.str("phone"))})
+                                    peer=api(call,req("lookup",account.str("id")){put("phone",target.str("phone"))}) as JsonObject
+                                    favourites=emptyList()
+                                }},enabled=!busy){Text(if((target["favourite"] as? JsonPrimitive)?.booleanOrNull==true)"إزالة من المفضلة" else "إضافة للمفضلة")}
+                                TextButton(onClick={runAction{
+                                    statement=(api(call,req("statement",account.str("id")){put("peer",target.str("id"));put("scope",currentBook)}) as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty()
+                                }},enabled=!busy){Text("كشف حساب")}
+                            }
+                        }
                         listOf(listOf("pay","receive"),listOf("sale","buy")).forEach{group->
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){group.forEach{id->FilterChip(selected=type==id,onClick={type=id},label={Text(label(id))})}}
                         }
@@ -263,6 +332,14 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                             if(method=="jaib"){
                                 Text("المستفيد المتوقع: "+(if(type=="pay")peer?.str("phone").orEmpty() else account.str("phone")))
                                 OutlinedTextField(beneficiaryInput,{beneficiaryInput=it.take(18)},label={Text("رقم المستفيد في الإيصال")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                                if(jaibCapture!=null){
+                                    Text("قراءة إشعارات جيب اختيارية. تُحفظ الأرقام مؤقتًا على الهاتف فقط، ولا تُرسل إلا بعد مراجعتك للمستند.",style=MaterialTheme.typography.bodySmall)
+                                    OutlinedButton(onClick={captureEnabled=jaibCapture(if(captureEnabled)"disable" else "enable")=="enabled"},modifier=Modifier.fillMaxWidth()){Text(if(captureEnabled)"إيقاف التقاط إشعارات جيب" else "السماح بقراءة إشعارات جيب")}
+                                    if(captureEnabled)OutlinedButton(onClick={
+                                        receiptText=jaibCapture("read")
+                                        if(receiptText.isBlank())onlineError="لا توجد إشعارات جيب قابلة للقراءة مؤخرًا. تحقق من إذن الوصول."
+                                    },modifier=Modifier.fillMaxWidth()){Text("استيراد أرقام آخر إشعار")}
+                                }
                             }
                             if(pickProof!=null)OutlinedButton(onClick={pickProof{selected->if(selected.isNotBlank()){proof=selected;receiptText=""}}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(proof.isBlank())"إرفاق صورة الإثبات" else "استبدال الصورة")}
                             if(proof.isNotBlank()){
@@ -273,33 +350,37 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                                         receiptText=receiptReader(proof)
                                         if(receiptText.isBlank())onlineError="لم نستطع قراءة الإيصال. أدخل البيانات يدويًا."
                                     }},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("قراءة أرقام إيصال جيب")}
-                                    if(receiptText.isNotBlank()){
+
+                                }
+                            }
+                                    if(method=="jaib"&&receiptText.isNotBlank()){
                                         val normalized=receiptText.map{it.digitToIntOrNull()?.digitToChar()?:it}.joinToString("").replace('٬',',')
                                         val refs=Regex("(?<![0-9])[0-9]{11,24}(?![0-9])").findAll(normalized).map{it.value}.distinct().take(5).toList()
                                         val phones=Regex("(?<![0-9])(?:\\+?967)?7[0-9]{8}(?![0-9])").findAll(normalized).map{it.value}.distinct().take(5).toList()
-                                        val amounts=Regex("(?<![0-9,])[0-9]{1,3}(?:,[0-9]{3})+(?![0-9,])").findAll(normalized).map{it.value.replace(",","")}.distinct().take(5).toList()
-                                        Text("اقتراحات القراءة — اختر القيمة الصحيحة بعد مقارنتها بالصورة.")
+                                        val amounts=(Regex("(?<![0-9,])[0-9]{1,3}(?:,[0-9]{3})+(?![0-9,])").findAll(normalized).map{it.value}+
+                                            Regex("(?:مبلغ|المبلغ)\\s*[:：]?\\s*([0-9][0-9,]{0,15})").findAll(normalized).map{it.groupValues[1]}).map{it.replace(",","")}.distinct().take(5).toList()
+                                        Text("اقتراحات القراءة — اختر القيمة الصحيحة بعد مقارنتها بالإيصال أو الإشعار الأصلي.")
                                         refs.forEach{v->TextButton(onClick={referenceInput=v}){Text("مرجع: $v")}}
                                         phones.forEach{v->TextButton(onClick={beneficiaryInput=v.removePrefix("967").removePrefix("+967")}){Text("مستفيد: $v")}}
                                         amounts.forEach{v->TextButton(onClick={amount=v}){Text("مبلغ: $v")}}
                                         if(refs.isEmpty()&&phones.isEmpty()&&amounts.isEmpty())Text("لم تظهر أرقام واضحة؛ أدخلها يدويًا.")
                                     }
-                                }
-                            }
                         }
                         OutlinedTextField(note,{note=it.take(300)},label={Text("البيان (اختياري)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
                         Button(onClick={
                             val target=peer ?: return@Button
-                            pendingLabel=label(type)+" إلى "+target.str("name")+" • "+target.str("phone")+"\n"+total+" ر.ي\n"+note+
+                            pendingLabel=label(type)+" إلى "+target.str("name")+" • "+target.str("phone")+"\n"+bookLabel(currentBook)+" ← "+bookLabel(peerBook)+"\n"+total+" ر.ي\n"+note+
                                 (if(!invoice && method!="cash")"\nالمرجع: "+referenceInput else "")+
                                 (if(!invoice&&proof.isNotBlank())"\nمرفق إثبات" else "")
                             pending=req("send",account.str("id")){
                                 put("id",Uuid.random().toString());put("peer",target.str("id"));put("kind",type);put("amount",total)
+                                put("authorScope",currentBook);put("peerScope",peerBook)
+                                if(previous.isNotBlank())put("previous",previous)
                                 put("method",if(invoice)"credit" else method);put("reference",if(invoice||method=="cash")"" else referenceInput);put("note",note.trim())
                                 if(!invoice){put("proof",proof);if(method=="jaib")put("beneficiary",oyoPhone(beneficiaryInput))}
                                 put("items",buildJsonArray{parsed.orEmpty().forEach{line->add(buildJsonObject{put("name",line.name);put("qty",line.qty);put("price",line.price);put("free",line.free);put("discount",line.discount)})}})
                             }
-                        },enabled=!busy&&peer!=null&&total in 1..1_000_000_000_000L&&parsed!=null&&(!invoice||listOf(lineName,lineQty,linePrice,lineFree,lineDiscount).all{it.isBlank()})&&(invoice||method=="cash"||Regex("[A-Z0-9-]{5,60}").matches(referenceInput)&&referenceInput.count{it!='-'}>=6)&&(invoice||method!="jaib"||oyoPhone(beneficiaryInput)==(if(type=="pay")peer?.str("phone") else account.str("phone"))),modifier=Modifier.fillMaxWidth()){Text("مراجعة وإرسال")}
+                        },enabled=!busy&&peer!=null&&peerBook.isNotBlank()&&total in 1..1_000_000_000_000L&&parsed!=null&&(!invoice||listOf(lineName,lineQty,linePrice,lineFree,lineDiscount).all{it.isBlank()})&&(invoice||method=="cash"||Regex("[A-Z0-9-]{5,60}").matches(referenceInput)&&referenceInput.count{it!='-'}>=6)&&(invoice||method!="jaib"||oyoPhone(beneficiaryInput)==(if(type=="pay")peer?.str("phone") else account.str("phone"))),modifier=Modifier.fillMaxWidth()){Text("مراجعة وإرسال")}
                         Text("يوثّق أويو المستند ولا يحوّل أموالًا.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -319,12 +400,19 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                     }
                 }
             }
-            if(advanced!=null) TextButton(onClick=advanced){Text("خيارات المستندات المتقدمة")}
+            }
+            // Retain only the web proof fallback until its native preview has parity.
+            if(pickProof==null&&advanced!=null) TextButton(onClick=advanced){Text("إثباتات المستندات على الويب")}
         }
     }
+    statement?.let{entries->AlertDialog(onDismissRequest={statement=null},title={Text("كشف الحساب • "+bookLabel(currentBook))},
+        text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+            if(entries.isEmpty())Text("لا توجد حركات معتمدة.")
+            entries.forEach{entry->Row(Modifier.fillMaxWidth()){Text(label(entry.str("kind")),modifier=Modifier.weight(1f));Text(entry.num("amount").toString()+" ر.ي")}}
+        }},confirmButton={TextButton(onClick={statement=null}){Text("إغلاق")}})}
     pending?.let{document->AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("تأكيد المستند")},text={Text(pendingLabel)},
         confirmButton={TextButton(onClick={runAction{
-            api(call,document);pending=null;peer=null;recipient="";amount="";note="";lines=emptyList();lineName="";lineQty="";linePrice="";lineFree="";lineDiscount="";proof="";receiptText="";referenceInput="";beneficiaryInput="";method="cash";page="all"
+            api(call,document);pending=null;peer=null;peerBook="";previous="";recipient="";amount="";note="";lines=emptyList();lineName="";lineQty="";linePrice="";lineFree="";lineDiscount="";proof="";receiptText="";referenceInput="";beneficiaryInput="";method="cash";page="all"
             success="أُرسل المستند للمراجعة.";me?.let{readRows(it)}
         }},enabled=!busy){Text("إرسال")}},dismissButton={TextButton(onClick={pending=null},enabled=!busy){Text("تعديل")}})}
     review?.let{row->
@@ -354,6 +442,20 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                     history=(api(call,req("history",account?.str("id")){put("id",row.str("id"))}) as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty()
                 }},enabled=!busy){Text("سجل المستند")}
                 history.forEach{event->Text(statusName(event.str("action"))+" • "+event.str("reason"))}
+                if(account!=null&&row.str("author")==account.str("id")&&row.str("status") in listOf("rejected","waiting","edit")&&body.str("reversal").isBlank()){
+                    TextButton(onClick={runAction{
+                        recipient=row.str("phone")
+                        val target=api(call,req("lookup",account.str("id")){put("phone",recipient)}) as JsonObject
+                        peer=target;peerBook=body.str("peerScope").ifBlank{target.books().singleOrNull().orEmpty()}
+                        if(peerBook.isBlank()){peer=null;onlineError="لا يمكن تحديد دفتر المستلم للمستند السابق.";return@runAction}
+                        previous=row.str("id");type=body.str("kind");amount=body.num("amount").toString()
+                        method=body.str("method").takeIf{it!="credit"}?:"cash";referenceInput=reference;beneficiaryInput=beneficiary
+                        note=body.str("note");proof="";receiptText=""
+                        lineName="";lineQty="";linePrice="";lineFree="";lineDiscount=""
+                        lines=(body["items"] as? JsonArray)?.mapNotNull{it as? JsonObject}?.map{Line(it.str("name"),it.num("qty"),it.num("price"),it.num("free"),it.num("discount"))}.orEmpty()
+                        review=null;page="send"
+                    }},enabled=!busy){Text("تصحيح وإعادة إرسال")}
+                }
                 if(canCancel||canReverse){
                     OutlinedTextField(reason,{reason=it.take(200)},label={Text("السبب")})
                     TextButton(onClick={runAction{
@@ -389,13 +491,16 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     val call=postingReader()
     var rows by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var connected by remember { mutableStateOf(false) }
+    var accountId by remember{mutableStateOf("")}
+    var defaultBook by remember{mutableStateOf("personal")}
     var unavailable by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while(true) {
             try {
                 val account=api(call,req("me")) as JsonObject
                 val uid=account.str("id")
-                rows=(api(call,req("list",uid)) as? JsonArray)?.mapNotNull{it as? JsonObject}
+                accountId=uid;defaultBook=if(account.str("kind")=="personal")"personal" else "business"
+                rows=(api(call,req("list",uid){put("scope","all")}) as? JsonArray)?.mapNotNull{it as? JsonObject}
                     ?.filter{it.str("peer")==uid && it.str("status")=="pending" ||
                         it.str("author")==uid && it.str("status")!="pending"}?.take(5).orEmpty()
                 connected=true;unavailable=false
@@ -413,6 +518,8 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 val body=row.obj("body")
                 Text(label(body.str("kind"))+" • "+row.str("name"))
                 Text(statusName(row.str("status"))+" • "+body.num("amount")+" ر.ي",color=OyoCss.primary)
+                val book=body.str(if(row.str("author")==accountId)"authorScope" else "peerScope").ifBlank{defaultBook}
+                TextButton(onClick={open("$book:all")}){Text("عرض "+bookLabel(book))}
                 HorizontalDivider()
             }
             OutlinedButton(onClick={open("all")},modifier=Modifier.fillMaxWidth()){Text(if(connected)"عرض المعاملات" else "فتح حساب أويو")}

@@ -47,6 +47,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE TABLE IF NOT EXISTS throttle(k TEXT PRIMARY KEY,n INTEGER,untilms INTEGER);
     CREATE TABLE IF NOT EXISTS grants(k TEXT PRIMARY KEY,doc TEXT,uid TEXT,session TEXT,untilms INTEGER);
     CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,phone TEXT UNIQUE,name TEXT,kind TEXT);
+    CREATE TABLE IF NOT EXISTS account_books(uid TEXT NOT NULL REFERENCES users,scope TEXT NOT NULL CHECK(scope IN ('personal','business')),PRIMARY KEY(uid,scope));
+    INSERT OR IGNORE INTO account_books SELECT id,CASE WHEN kind='personal' THEN 'personal' ELSE 'business' END FROM users;
     CREATE TABLE IF NOT EXISTS members(owner TEXT REFERENCES users,staff TEXT REFERENCES users,role TEXT,PRIMARY KEY(owner,staff));
     CREATE TABLE IF NOT EXISTS teamlog(seq INTEGER PRIMARY KEY,owner TEXT,actor TEXT,target TEXT,operation TEXT,at INTEGER);
     CREATE TABLE IF NOT EXISTS used_passes(session TEXT PRIMARY KEY,expires INTEGER);
@@ -61,6 +63,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE TABLE IF NOT EXISTS push_devices(registration TEXT PRIMARY KEY,uid TEXT REFERENCES users,session TEXT,installation TEXT,changed INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS push_installation ON push_devices(installation);
     CREATE TABLE IF NOT EXISTS push_outbox(event TEXT,registration TEXT,uid TEXT,attempts INTEGER DEFAULT 0,created INTEGER,PRIMARY KEY(event,registration));
+    CREATE TABLE IF NOT EXISTS push_diagnostics(id TEXT PRIMARY KEY,uid TEXT NOT NULL,session TEXT NOT NULL,created INTEGER NOT NULL,submitted INTEGER DEFAULT 0,received INTEGER DEFAULT 0,displayed INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS push_events(event TEXT,uid TEXT,created INTEGER,PRIMARY KEY(event,uid));
     CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY,author TEXT REFERENCES users,peer TEXT REFERENCES users,
       body TEXT,digest TEXT,proof TEXT,ref TEXT,status TEXT,reason TEXT,created INTEGER,changed INTEGER);
@@ -73,6 +76,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       action TEXT,at INTEGER,digest TEXT,reason TEXT);
     CREATE TABLE IF NOT EXISTS journal(doc TEXT REFERENCES docs,uid TEXT REFERENCES users,other TEXT REFERENCES users,
       kind TEXT,amount INTEGER,at INTEGER,PRIMARY KEY(doc,uid));
+    CREATE TABLE IF NOT EXISTS snapshot_heads(uid TEXT NOT NULL REFERENCES users,scope TEXT NOT NULL,rev INTEGER NOT NULL,PRIMARY KEY(uid,scope));
     CREATE TABLE IF NOT EXISTS vault(uid TEXT REFERENCES users,scope TEXT,revision INTEGER,encrypted TEXT,PRIMARY KEY(uid,scope));
     CREATE TABLE IF NOT EXISTS store_catalogs(owner TEXT PRIMARY KEY REFERENCES users,revision INTEGER,body TEXT,changed INTEGER);
     CREATE TABLE IF NOT EXISTS store_orders(seq INTEGER PRIMARY KEY,id TEXT UNIQUE,owner TEXT REFERENCES users,
@@ -87,6 +91,13 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   `)
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
+  const defaultScope=u=>u.kind==='personal'?'personal':'business'
+  const scopes=uid=>q('SELECT scope FROM account_books WHERE uid=? ORDER BY scope').all(uid).map(r=>r.scope)
+  const hasBook=(uid,scope)=>['personal','business'].includes(scope)&&!!q('SELECT 1 FROM account_books WHERE uid=? AND scope=?').get(uid,scope)
+  const ownScope=(u,scope)=>{const selected=scope||defaultScope(u);check(hasBook(u.id,selected),'الدفتر غير مفعّل لهذا الحساب',403);return selected}
+  // Legacy documents keep their original account type. New documents pin both sides.
+  const docScopeSQL="CASE WHEN d.author=j.uid THEN COALESCE(json_extract(d.body,'$.authorScope'),CASE WHEN o.kind='personal' THEN 'personal' ELSE 'business' END) ELSE COALESCE(json_extract(d.body,'$.peerScope'),CASE WHEN o.kind='personal' THEN 'personal' ELSE 'business' END) END"
+  const listScopeSQL="CASE WHEN d.author=? THEN COALESCE(json_extract(d.body,'$.authorScope'),?) ELSE COALESCE(json_extract(d.body,'$.peerScope'),?) END"
   // Split ASCII envelopes below the SQLite row limit of the edge runtime.
   function put(k,value){
     q('DELETE FROM parts WHERE k=?').run(k)
@@ -193,6 +204,10 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     check(typeof id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)&&typeof peer==='string'&&peer!==u.id&&q('SELECT id FROM users WHERE id=?').get(peer))
     check(['pay','receive','sale','buy'].includes(kind)&&money(amount)&&Array.isArray(items))
     check(note===''||clean(note,300))
+    const sender=q('SELECT kind FROM users WHERE id=?').get(u.id)
+    const receiver=q('SELECT kind FROM users WHERE id=?').get(peer)
+    const authorScope=ownScope({id:u.id,kind:sender.kind},b.authorScope)
+    const peerScope=ownScope({id:peer,kind:receiver.kind},b.peerScope)
     const invoice=['sale','buy'].includes(kind)
     if(invoice){
       check(method==='credit'&&items.length>0&&items.length<=100&&reference===''&&!proof)
@@ -220,14 +235,17 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
           (!r.beneficiary||r.beneficiary===beneficiary),'بيانات الإشعار لا تطابق السند')
       }
     }
-    const body=JSON.stringify({kind,amount,method,reference,note,items,proofHash,previous,currency:'YER',...(beneficiary?{beneficiary}:{})})
+    const body=JSON.stringify({kind,amount,method,reference,note,items,proofHash,previous,currency:'YER',...(beneficiary?{beneficiary}:{}),...((b.authorScope||b.peerScope)?{authorScope,peerScope}:{})})
     check(body.length<=30000)
     const digest=hash(JSON.stringify([id,u.id,peer,body]))
     const existing=q('SELECT * FROM docs WHERE id=?').get(id)
     if(existing){check(existing.digest===digest,'تعارض مع عملية سابقة',409);return {id,status:existing.status}}
     if(previous){
       check(!q("SELECT id FROM docs WHERE id=? AND json_extract(body,'$.reversal') IS NOT NULL").get(previous),'أصدر طلب عكس مستقلًا')
-      check(q("SELECT id FROM docs WHERE id=? AND author=? AND peer=? AND status IN ('edit','rejected','waiting')").get(previous,u.id,peer),'لا يمكن استبدال السند')
+      const old=q("SELECT body FROM docs WHERE id=? AND author=? AND peer=? AND status IN ('edit','rejected','waiting')").get(previous,u.id,peer)
+      check(old,'لا يمكن استبدال السند')
+      const prior=JSON.parse(old.body)
+      check((prior.authorScope||defaultScope(sender))===authorScope&&(prior.peerScope||defaultScope(receiver))===peerScope,'لا يمكن نقل التصحيح إلى دفتر مختلف',409)
       check(!q("SELECT id FROM docs WHERE json_extract(body,'$.previous')=?").get(previous),'سبق إرسال التصحيح',409)
     }
     const ref=reference?method+':'+reference.replaceAll('-',''):null
@@ -250,7 +268,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     if(found)return {id:found.id,peer:r.peer}
     const id=randomUUID(),now=Date.now()
     const body=JSON.stringify({kind:old.kind==='pay'?'receive':'pay',amount:old.amount,method:'reversal',
-      reference:old.reference,items:[],currency:'YER',note:b.reason.trim(),reversal:r.id})
+      reference:old.reference,items:[],currency:'YER',note:b.reason.trim(),reversal:r.id,...(old.authorScope?{authorScope:old.authorScope,peerScope:old.peerScope}:{})})
     const digest=hash(JSON.stringify([id,u.id,r.peer,body]))
     q("INSERT INTO docs VALUES(?,?,?,?,?,'',NULL,'pending','',?,?)").run(id,u.id,r.peer,body,digest,now,now)
     q("INSERT INTO events(doc,actor,action,at,digest,reason) VALUES(?,?,'sent',?,?,?)").run(id,u.id,now,digest,b.reason)
@@ -301,7 +319,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     return posting(g)
   }
   function posting(g){
-    const r=q(`SELECT j.kind,j.amount,j.at,o.phone AS owner,o.kind AS scope,p.phone AS peer,p.name,d.body
+    const r=q(`SELECT j.kind,j.amount,j.at,o.phone AS owner,CASE WHEN ${docScopeSQL}='personal' THEN 'personal' WHEN o.kind='supplier' THEN 'supplier' ELSE 'shop' END AS scope,p.phone AS peer,p.name,d.body
       FROM journal j JOIN docs d ON d.id=j.doc JOIN users o ON j.uid=o.id JOIN users p ON j.other=p.id
       WHERE j.doc=? AND j.uid=? AND d.status='accepted'`).get(g.id,g.uid)
     check(r,'غير معتمد',403)
@@ -381,13 +399,11 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       return 'status|'+conflicts.join(',')
     }
     if(mode==='feed'){
-      const owner=who(device.session)
-      const matches=scope===(owner.kind==='personal'?'personal':'business')
-      if(!matches)return 'disabled'
+      if(!hasBook(uid,scope))return 'disabled'
       const rows=q(`SELECT j.rowid AS cursor,j.doc AS id,j.amount,json_extract(d.body,'$.reversal') AS original FROM journal j
-        JOIN docs d ON d.id=j.doc WHERE j.uid=? AND j.rowid>?
+        JOIN docs d ON d.id=j.doc JOIN users o ON o.id=j.uid WHERE j.uid=? AND j.rowid>? AND (${docScopeSQL})=?
         AND NOT EXISTS(SELECT 1 FROM docs r WHERE json_extract(r.body,'$.reversal')=j.doc AND r.status='accepted')
-        ORDER BY j.rowid LIMIT 10`).all(uid,Number(version))
+        ORDER BY j.rowid LIMIT 10`).all(uid,Number(version),scope)
       return ['feed',rows.at(-1)?.cursor||version,...rows.map(r=>r.original?['RV1',uid,r.original,r.id,r.amount].join('\t'):posting({uid,id:r.id}))].join('\n')
     }
     if(mode==='previous'){
@@ -452,15 +468,18 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         check(req.headers.origin===origin&&req.headers['content-type']==='text/plain','غير مصرح',403)
         check(u,'سجّل الدخول',401)
         limit('book-feed:'+u.id,120,60000)
-        let cursor=''
-        for await(const chunk of req){cursor+=chunk.toString();check(cursor.length<=14)}
+        let input=''
+        for await(const chunk of req){input+=chunk.toString();check(input.length<=25)}
+        const [first,second,...extra]=input.split('|')
+        check(!extra.length)
+        const scope=ownScope(u,second===undefined?undefined:first),cursor=second??first
         check(/^[0-9]{1,14}$/.test(cursor))
         const rows=q(`SELECT j.rowid AS cursor,j.doc AS id,j.amount,json_extract(d.body,'$.reversal') AS original FROM journal j
-          JOIN docs d ON d.id=j.doc WHERE j.uid=? AND j.rowid>?
+          JOIN docs d ON d.id=j.doc JOIN users o ON o.id=j.uid WHERE j.uid=? AND j.rowid>? AND (${docScopeSQL})=?
           AND NOT EXISTS(SELECT 1 FROM docs r WHERE json_extract(r.body,'$.reversal')=j.doc AND r.status='accepted')
-          ORDER BY j.rowid LIMIT 21`).all(u.id,Number(cursor))
+          ORDER BY j.rowid LIMIT 21`).all(u.id,Number(cursor),scope)
         const page=rows.slice(0,20)
-        const header=['OYOBOOK1',u.id,u.phone,u.kind,page.at(-1)?.cursor||cursor,rows.length>20?'1':'0'].join('\t')
+        const header=['OYOBOOK1',u.id,u.phone,scope==='personal'?'personal':u.kind==='supplier'?'supplier':'shop',page.at(-1)?.cursor||cursor,rows.length>20?'1':'0'].join('\t')
         res.setHeader('Content-Type','text/plain; charset=utf-8')
         return res.end([header,...page.map(r=>r.original?['RV1',u.id,r.original,r.id,r.amount].join('\t'):posting({uid:u.id,id:r.id}))].join('\n'))
       }
@@ -550,6 +569,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
             check(clean(b.name,70)&&['personal','shop','supplier'].includes(b.kind))
             user={id:randomUUID()}
             q('INSERT INTO users VALUES(?,?,?,?)').run(user.id,n,b.name.trim(),b.kind)
+            q('INSERT INTO account_books VALUES(?,?)').run(user.id,defaultScope(b))
           }
           if(device?.uid!==user.id){
             deviceKey=randomBytes(32).toString('hex')
@@ -575,7 +595,13 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       check(b.uid===u.id||b.op==='me','تغير الحساب، أعد فتح الصفحة',403)
       if(b.op==='me'){
         q('INSERT OR IGNORE INTO secrets VALUES(?,?)').run(u.id,randomBytes(32).toString('base64'))
-        return ok({...u,edge,driveClient,googleLinked:!!q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),key:q('SELECT k FROM secrets WHERE uid=?').get(u.id).k})
+        return ok({...u,edge,driveClient,books:scopes(u.id),googleLinked:!!q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),key:q('SELECT k FROM secrets WHERE uid=?').get(u.id).k})
+      }
+      if(b.op==='enableBook'){
+        check(['personal','business'].includes(b.scope))
+        check(q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),'اربط هوية Google قبل تفعيل الدفتر الثاني',403)
+        q('INSERT OR IGNORE INTO account_books VALUES(?,?)').run(u.id,b.scope)
+        return ok({books:scopes(u.id)})
       }
       if(b.op==='pushRegister'){
         check(typeof b.registration==='string'&&/^[A-Za-z0-9:_-]{40,4096}$/.test(b.registration)&&typeof b.installation==='string'&&/^[a-f0-9-]{36}$/.test(b.installation),'معرّف إشعار غير صالح')
@@ -587,6 +613,28 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         })
         return ok({registered:true,pushConfigured:!!push})
       }
+      if(b.op==='pushTest'){
+        check(push,'خدمة Firebase غير مهيأة على الخادم',503)
+        limit('push-test:'+u.id,3,60000)
+        const device=q('SELECT registration FROM push_devices WHERE uid=? AND session=? ORDER BY changed DESC LIMIT 1').get(u.id,token)
+        check(device,'لم يُسجّل هذا الجهاز للإشعارات بعد',409)
+        const id=randomUUID(),now=Date.now()
+        q('DELETE FROM push_diagnostics WHERE created<?').run(now-86400000)
+        q('INSERT INTO push_diagnostics(id,uid,session,created) VALUES(?,?,?,?)').run(id,u.id,token,now)
+        q('INSERT INTO push_outbox(event,registration,uid,created) VALUES(?,?,?,?)').run('test:'+id,device.registration,u.id,now)
+        push();return ok({id})
+      }
+      if(b.op==='pushTestAck'){
+        check(typeof b.id==='string'&&typeof b.displayed==='boolean')
+        check(q('SELECT 1 FROM push_diagnostics WHERE id=? AND uid=? AND session=?').get(b.id,u.id,token),'اختبار غير مطابق',403)
+        q('UPDATE push_diagnostics SET received=?,displayed=MAX(displayed,?) WHERE id=?').run(Date.now(),b.displayed?1:0,b.id)
+        return ok({})
+      }
+      if(b.op==='pushTestStatus'){
+        const row=q('SELECT submitted,received,displayed FROM push_diagnostics WHERE id=? AND uid=? AND session=?').get(b.id,u.id,token)
+        check(row,'اختبار غير مطابق',404)
+        return ok({submitted:!!row.submitted,received:!!row.received,displayed:!!row.displayed})
+      }
       if(b.op==='pushStatus')return ok({pushConfigured:!!push,registered:!!q('SELECT 1 FROM push_devices WHERE uid=? AND session=?').get(u.id,token)})
       if(b.op==='access'){
         check(legacyEnrollment,'رموز الربط الجديدة متوقفة',410)
@@ -594,7 +642,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         q('DELETE FROM used_passes WHERE expires<=?').run(Date.now())
         check(!q('SELECT session FROM used_passes WHERE session=?').get(token),'تم استخدام دخول هذه الجلسة. سجل الدخول برمز هاتف جديد.',403)
         const owner=b.owner||u.id
-        check(typeof owner==='string'&&(owner===u.id?u.kind!=='personal':q('SELECT role FROM members WHERE owner=? AND staff=?').get(owner,u.id)),'لا توجد عضوية',403)
+        check(typeof owner==='string'&&(owner===u.id?hasBook(u.id,'business'):q('SELECT role FROM members WHERE owner=? AND staff=?').get(owner,u.id)),'لا توجد عضوية',403)
         const code=randomBytes(32).toString('hex')
         q('DELETE FROM passes WHERE expires<=? OR session=?').run(Date.now(),token)
         q('INSERT INTO passes VALUES(?,?,?,?,?,0)').run(hash(code),owner,u.id,token,Date.now()+180000)
@@ -620,7 +668,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         return ok({members,owners})
       }
       if(b.op==='assign'){
-        check(u.kind!=='personal','الحساب التجاري مطلوب',403)
+        check(hasBook(u.id,'business'),'الحساب التجاري مطلوب',403)
         check(phone(b.phone)&&['cashier','purchaser','observer','remove'].includes(b.role))
         limit('assign'+u.id,20,60000)
         const staff=q('SELECT id FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
@@ -634,7 +682,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         notify(staff.id,u.id);return ok({})
       }
       if(b.op==='teamLog'){
-        check(u.kind!=='personal','غير مصرح',403)
+        check(hasBook(u.id,'business'),'غير مصرح',403)
         return ok(q('SELECT l.*,u.name FROM teamlog l JOIN users u ON u.id=l.actor WHERE owner=? ORDER BY seq DESC LIMIT 100').all(u.id))
       }
       if(b.op==='teamList'||b.op==='teamSend'){
@@ -644,7 +692,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         const rights={cashier:['sale','receive'],purchaser:['buy'],observer:[]}
         if(b.op==='teamList'){
           return ok(q(`SELECT d.id,d.status,d.created,json_extract(d.body,'$.kind') AS kind,
-            json_extract(d.body,'$.amount') AS amount FROM docs d WHERE d.author=? ORDER BY d.created DESC LIMIT 100`).all(b.owner)
+            json_extract(d.body,'$.amount') AS amount FROM docs d JOIN users o ON o.id=d.author WHERE d.author=? AND COALESCE(json_extract(d.body,'$.authorScope'),CASE WHEN o.kind='personal' THEN 'personal' ELSE 'business' END)='business' ORDER BY d.created DESC LIMIT 100`).all(b.owner)
             .filter(v=>member.role==='observer'||rights[member.role].includes(v.kind)))
         }
         check(rights[member.role].includes(b.kind)&&b.peer!==u.id&&!b.previous,'لا تملك صلاحية هذه العملية',403)
@@ -652,7 +700,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         const v=tx(()=>{
           const retry=q('SELECT actor FROM events WHERE doc=? AND action=?').get(b.id,'sent')
           check(!retry||retry.actor===u.id,'عملية مستخدمة',409)
-          const result=submit({id:b.owner,actor:u.id},b)
+          const result=submit({id:b.owner,actor:u.id},{...b,authorScope:'business'})
           if(!retry)q('INSERT INTO teamlog(owner,actor,target,operation,at) VALUES(?,?,?,?,?)').run(b.owner,u.id,b.id,b.kind,Date.now())
           return result
         })
@@ -668,7 +716,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         const store=q('SELECT revision FROM store_catalogs WHERE owner=?').get(peer.id)
         const favourite=!!q('SELECT 1 FROM favourites WHERE uid=? AND phone=?').get(u.id,b.phone)
         // The store label is the owner's public name. No prices, stock, balances or documents are returned.
-        return ok({...peer,phone:b.phone,hasStore:!!store,storeName:store?peer.name:'',favourite})
+        return ok({...peer,books:scopes(peer.id),phone:b.phone,hasStore:!!store,storeName:store?peer.name:'',favourite})
       }
       if(b.op==='favoriteList'){
         return ok(q('SELECT phone,label,name,kind,created FROM favourites WHERE uid=? ORDER BY created DESC').all(u.id))
@@ -721,7 +769,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         return ok(rows.flatMap(r=>{try{return [posting({id:r.doc,uid:u.id})]}catch(e){if(e.status===409)return [];throw e}}))
       }
       if(b.op==='list'){
-        const rows=q('SELECT d.id,author,peer,body,digest,status,reason,created,changed,u.name,u.phone FROM docs d JOIN users u ON u.id=CASE WHEN author=? THEN peer ELSE author END WHERE author=? OR peer=? ORDER BY changed DESC,d.id').all(u.id,u.id,u.id)
+        const all=b.scope==='all',scope=all?defaultScope(u):ownScope(u,b.scope)
+        const rows=q(`SELECT d.id,author,peer,body,digest,status,reason,created,changed,u.name,u.phone FROM docs d JOIN users u ON u.id=CASE WHEN author=? THEN peer ELSE author END WHERE (author=? OR peer=?) AND (?=1 OR (${listScopeSQL})=?) ORDER BY changed DESC,d.id`).all(u.id,u.id,u.id,all?1:0,u.id,defaultScope(u),defaultScope(u),scope)
         return ok(rows.map(r=>({...r,body:JSON.parse(r.body)})))
       }
       if(b.op==='proof'){
@@ -733,7 +782,33 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         check(row,'غير مصرح',403)
         return ok(q('SELECT actor,action,at,digest,reason FROM events WHERE doc=? ORDER BY seq').all(row.id))
       }
-      if(b.op==='statement')return ok(q('SELECT * FROM journal WHERE uid=? AND other=? ORDER BY at,doc').all(u.id,b.peer))
+      if(b.op==='statement'){const scope=ownScope(u,b.scope);return ok(q(`SELECT j.* FROM journal j JOIN docs d ON d.id=j.doc JOIN users o ON o.id=j.uid WHERE j.uid=? AND j.other=? AND (${docScopeSQL})=? ORDER BY at,doc`).all(u.id,b.peer,scope))}
+      if(b.op==='snapshot'){
+        const scope=ownScope(u,b.scope)
+        check(q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),'اربط Google لتفعيل المزامنة',403)
+        check(Number.isSafeInteger(b.revision)&&b.revision>=0&&['get','previous','put'].includes(b.mode))
+        const head=()=>q('SELECT rev FROM snapshot_heads WHERE uid=? AND scope=?').get(u.id,scope)?.rev||0
+        const prefix='snapshot:'+u.id+':'+scope+':'
+        if(b.mode==='get'){
+          const revision=head()
+          return ok(revision===b.revision?{state:'same',revision}:{state:'data',revision,encrypted:read(prefix+revision)})
+        }
+        if(b.mode==='previous'){
+          const rev=head()
+          check(rev===b.revision&&rev>=2,'تغير الإصدار',409)
+          return ok({state:'data',revision:rev-1,encrypted:read(prefix+(rev-1))})
+        }
+        check(typeof b.encrypted==='string'&&b.encrypted.length<=8000000&&/^OYO-ENC-1:[a-f0-9]{32}:[a-f0-9]{24}:[a-f0-9]{32,}$/.test(b.encrypted),'النسخة غير صالحة أو كبيرة')
+        const revision=tx(()=>{
+          const rev=head()
+          if(rev!==b.revision)return -rev-1
+          put(prefix+(rev+1),b.encrypted)
+          if(rev>1)q('DELETE FROM parts WHERE k=?').run(prefix+(rev-1))
+          q('INSERT OR REPLACE INTO snapshot_heads VALUES(?,?,?)').run(u.id,scope,rev+1)
+          return rev+1
+        })
+        return ok(revision<0?{state:'conflict',revision:-revision-1}:{state:'saved',revision})
+      }
       if(b.op==='archive'){
         check(['personal','business'].includes(b.scope))
         const latest=q('SELECT rev FROM ledgers WHERE uid=? AND scope=?').get(u.id,b.scope)?.rev||0

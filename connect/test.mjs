@@ -13,11 +13,15 @@ const origin=edge?'https://test.invalid':'http://127.0.0.1:18787'
 const worker=edge?await (await import('./worker-test.mjs')).createFixture():null
 const send=worker?worker.dispatchFetch.bind(worker):fetch
 const googleAudience='test.apps.googleusercontent.com'
-const start=()=>service({path:dir+'/test.sqlite',origin,legacyEnrollment:true,driveClient:googleAudience}).listen(18787,'127.0.0.1')
+const start=()=>service({path:dir+'/test.sqlite',origin,legacyEnrollment:true,driveClient:googleAudience,push:()=>{}}).listen(18787,'127.0.0.1')
 let server=edge?null:start()
 function client(){
   let cookie='',uid
   return async(op,data={},expected=200)=>{
+    if(op==='book-feed-test'){
+      const r=await send(origin+'/connect/book-feed',{method:'POST',headers:{cookie,origin,'content-type':'text/plain'},body:data.cursor})
+      assert.equal(r.status,expected);return r.text()
+    }
     if(op==='socket-test')return send(origin+'/connect/live',{headers:{cookie,origin,Upgrade:'websocket'}})
     const r=await send(origin+'/connect/api',{method:'POST',headers:{connection:'close',cookie,origin,'content-type':'application/json'},body:JSON.stringify({uid,op,...data})})
     const v=await r.json()
@@ -270,6 +274,39 @@ try{
   assert.ok(feed.includes(['RV1',author,doc.id,undo.id,'25000'].join('\t')))
   assert.ok(!feed.includes(['OYO1',author,doc.id].join('\t')))
   await a('issue',{id:doc.id},409)
+  if(!edge){
+    assert.deepEqual((await a('me')).books,['business'])
+    await b('enableBook',{scope:'business'},403)
+    assert.deepEqual((await a('enableBook',{scope:'personal'})).books,['business','personal'])
+    const scoped={id:randomUUID(),peer,kind:'pay',amount:5432,method:'cash',authorScope:'personal',peerScope:'personal'}
+    await a('send',scoped)
+    assert.ok(!(await a('list',{scope:'business'})).some(r=>r.id===scoped.id))
+    assert.ok((await a('list',{scope:'personal'})).some(r=>r.id===scoped.id))
+    const scopedRow=(await b('list',{scope:'personal'})).find(r=>r.id===scoped.id)
+    await b('decide',{id:scoped.id,digest:scopedRow.digest,action:'accepted',confirm:true,amount:5432,reference:''})
+    const personalFeed=await a('book-feed-test',{cursor:'personal|0'})
+    const businessFeed=await a('book-feed-test',{cursor:'business|0'})
+    assert.ok(personalFeed.includes(scoped.id)&&personalFeed.includes('\tpersonal\t'))
+    assert.ok(!businessFeed.includes(scoped.id)&&businessFeed.includes(adjusted.id))
+    const encrypted='OYO-ENC-1:'+'1'.repeat(32)+':'+'2'.repeat(24)+':'+'3'.repeat(32)
+    const snapshot={scope:'personal',mode:'put',revision:0,encrypted}
+    await b('snapshot',snapshot,403)
+    assert.deepEqual(await a('snapshot',snapshot),{state:'saved',revision:1})
+    assert.deepEqual(await a('snapshot',snapshot),{state:'conflict',revision:1})
+    assert.deepEqual(await a('snapshot',{scope:'business',mode:'get',revision:0}),{state:'same',revision:0})
+    assert.equal((await a('snapshot',{scope:'personal',mode:'get',revision:0})).encrypted,encrypted)
+    assert.deepEqual(await a('snapshot',{...snapshot,revision:1}),{state:'saved',revision:2})
+    assert.equal((await a('snapshot',{scope:'personal',mode:'previous',revision:2})).encrypted,encrypted)
+    await a('pushRegister',{registration:'fixture_'+ 'a'.repeat(60),installation:randomUUID()})
+    const diagnostic=await a('pushTest')
+    assert.deepEqual(await a('pushTestStatus',{id:diagnostic.id}),{submitted:false,received:false,displayed:false})
+    await b('pushTestAck',{id:diagnostic.id,displayed:true},403)
+    await a('pushTestAck',{id:diagnostic.id,displayed:false})
+    assert.deepEqual(await a('pushTestStatus',{id:diagnostic.id}),{submitted:false,received:true,displayed:false})
+    await a('pushTestAck',{id:diagnostic.id,displayed:true})
+    assert.equal((await a('pushTestStatus',{id:diagnostic.id})).displayed,true)
+    console.log('PASS same identity, separated feeds, snapshot concurrency and simulated push acknowledgement')
+  }
   await a('unpair')
   await sync(device2,'get',0,'',401)
   const stale=await a('issue',{id:adjusted.id})
