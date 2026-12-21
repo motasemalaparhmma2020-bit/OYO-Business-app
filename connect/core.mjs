@@ -211,7 +211,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     const peerScope=ownScope({id:peer,kind:receiver.kind},b.peerScope)
     const invoice=['sale','buy'].includes(kind)
     if(invoice){
-      check(method==='credit'&&items.length>0&&items.length<=100&&reference===''&&!proof)
+      check(method==='credit'&&items.length>0&&items.length<=100&&reference==='')
       let total=0
       for(const row of items){
         check(row&&Object.keys(row).every(k=>['name','qty','price','free','discount'].includes(k))&&clean(row.name,100)&&money(row.qty)&&money(row.price)&&money(row.qty*row.price))

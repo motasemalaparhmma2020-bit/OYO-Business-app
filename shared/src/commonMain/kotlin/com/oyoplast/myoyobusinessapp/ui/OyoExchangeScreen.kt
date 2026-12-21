@@ -78,9 +78,12 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     val receiptReader=LocalOyoReceiptReader.current
     val jaibCapture=LocalOyoJaibCapture.current
     var captureEnabled by remember{mutableStateOf(jaibCapture?.invoke("status")=="enabled")}
-    val pickProof=LocalOyoProofPicker.current
+    val nativePicker=LocalOyoProofPicker.current
+    val browserPicker=platformProofPicker()
+    val pickProof=nativePicker?:browserPicker
+    val viewer=platformProofViewer()
+    val documentAction=platformDocumentAction()
     val previewProof=LocalOyoProofPreview.current
-    val advanced=connectLauncher()
     val currentBook=if(defaultKind=="personal")"personal" else "business"
     val navigateBook=LocalExchangeNavigation.current
     val scope=rememberCoroutineScope()
@@ -343,7 +346,8 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                             }
                             if(pickProof!=null)OutlinedButton(onClick={pickProof{selected->if(selected.isNotBlank()){proof=selected;receiptText=""}}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(proof.isBlank())"إرفاق صورة الإثبات" else "استبدال الصورة")}
                             if(proof.isNotBlank()){
-                                previewProof(proof)
+                                if(viewer!=null)OutlinedButton(onClick={viewer(proof){}},modifier=Modifier.fillMaxWidth()){Text("معاينة الصورة المرفقة")}
+                                else previewProof(proof)
                                 TextButton(onClick={proof="";receiptText=""}){Text("إزالة الصورة")}
                                 if(method=="jaib"&&receiptReader!=null){
                                     OutlinedButton(onClick={runAction{
@@ -366,18 +370,26 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                                         if(refs.isEmpty()&&phones.isEmpty()&&amounts.isEmpty())Text("لم تظهر أرقام واضحة؛ أدخلها يدويًا.")
                                     }
                         }
+                        if(invoice&&pickProof!=null){
+                            OutlinedButton(onClick={pickProof{selected->if(selected.isNotBlank())proof=selected}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(proof.isBlank())"إرفاق مستند الفاتورة" else "استبدال المرفق")}
+                            if(proof.isNotBlank()){
+                                if(viewer!=null)OutlinedButton(onClick={viewer(proof){}},modifier=Modifier.fillMaxWidth()){Text("معاينة المرفق")} else previewProof(proof)
+                                TextButton(onClick={proof=""}){Text("إزالة المرفق")}
+                            }
+                        }
                         OutlinedTextField(note,{note=it.take(300)},label={Text("البيان (اختياري)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
                         Button(onClick={
                             val target=peer ?: return@Button
                             pendingLabel=label(type)+" إلى "+target.str("name")+" • "+target.str("phone")+"\n"+bookLabel(currentBook)+" ← "+bookLabel(peerBook)+"\n"+total+" ر.ي\n"+note+
                                 (if(!invoice && method!="cash")"\nالمرجع: "+referenceInput else "")+
-                                (if(!invoice&&proof.isNotBlank())"\nمرفق إثبات" else "")
+                                (if(proof.isNotBlank())"\nمرفق إثبات" else "")
                             pending=req("send",account.str("id")){
                                 put("id",Uuid.random().toString());put("peer",target.str("id"));put("kind",type);put("amount",total)
                                 put("authorScope",currentBook);put("peerScope",peerBook)
                                 if(previous.isNotBlank())put("previous",previous)
                                 put("method",if(invoice)"credit" else method);put("reference",if(invoice||method=="cash")"" else referenceInput);put("note",note.trim())
-                                if(!invoice){put("proof",proof);if(method=="jaib")put("beneficiary",oyoPhone(beneficiaryInput))}
+                                if(proof.isNotBlank())put("proof",proof)
+                                if(!invoice&&method=="jaib")put("beneficiary",oyoPhone(beneficiaryInput))
                                 put("items",buildJsonArray{parsed.orEmpty().forEach{line->add(buildJsonObject{put("name",line.name);put("qty",line.qty);put("price",line.price);put("free",line.free);put("discount",line.discount)})}})
                             }
                         },enabled=!busy&&peer!=null&&peerBook.isNotBlank()&&total in 1..1_000_000_000_000L&&parsed!=null&&(!invoice||listOf(lineName,lineQty,linePrice,lineFree,lineDiscount).all{it.isBlank()})&&(invoice||method=="cash"||Regex("[A-Z0-9-]{5,60}").matches(referenceInput)&&referenceInput.count{it!='-'}>=6)&&(invoice||method!="jaib"||oyoPhone(beneficiaryInput)==(if(type=="pay")peer?.str("phone") else account.str("phone"))),modifier=Modifier.fillMaxWidth()){Text("مراجعة وإرسال")}
@@ -401,8 +413,6 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 }
             }
             }
-            // Retain only the web proof fallback until its native preview has parity.
-            if(pickProof==null&&advanced!=null) TextButton(onClick=advanced){Text("إثباتات المستندات على الويب")}
         }
     }
     statement?.let{entries->AlertDialog(onDismissRequest={statement=null},title={Text("كشف الحساب • "+bookLabel(currentBook))},
@@ -433,10 +443,23 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                         reviewProof=result.str("proof")
                         if(reviewProof.isBlank())onlineError="تعذر تحميل الإثبات"
                     }},enabled=!busy){Text("تحميل صورة الإثبات")}
-                    if(reviewProof.isNotBlank()){previewProof(reviewProof)
-                        if(pickProof!=null)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(proofViewed,{proofViewed=it});Text("راجعت صورة الإثبات")}
+                    if(reviewProof.isNotBlank()){
+                        if(viewer!=null) OutlinedButton(onClick={viewer(reviewProof){proofViewed=it}},modifier=Modifier.fillMaxWidth()){Text(if(proofViewed)"تمت مراجعة الإثبات" else "فتح صورة الإثبات ومراجعتها")}
+                        else {previewProof(reviewProof);if(nativePicker!=null)Row(verticalAlignment=Alignment.CenterVertically){Checkbox(proofViewed,{proofViewed=it});Text("راجعت صورة الإثبات")}}
                     }
-                    if(pickProof==null&&advanced!=null)TextButton(onClick={review=null;advanced()}){Text("فتح معاينة الإثبات الكاملة")}
+                }
+                if(documentAction!=null){
+                    val export=buildString {
+                        appendLine("رقم المستند: "+row.str("id"));appendLine("الطرف الآخر: "+row.str("name")+" • "+row.str("phone"))
+                        appendLine("الحالة: "+statusName(row.str("status")));appendLine("المبلغ: "+body.num("amount")+" ر.ي")
+                        appendLine("المرجع: "+reference);appendLine("البيان: "+body.str("note"))
+                        (body["items"] as? JsonArray)?.forEach { item->(item as? JsonObject)?.let{appendLine(it.str("name")+" • "+it.num("qty")+" × "+it.num("price")+" • مجاني "+it.num("free")+" • خصم "+it.num("discount"))} }
+                        appendLine("نسخة من سجل أويو، لا تثبت تحويلًا ماليًا خارجيًا.")
+                    }
+                    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        OutlinedButton(onClick={runCatching{documentAction("print",label(body.str("kind")),export)}.onFailure{onlineError="تعذر فتح الطباعة"}},modifier=Modifier.weight(1f)){Text("طباعة / PDF")}
+                        OutlinedButton(onClick={runCatching{documentAction("share",label(body.str("kind")),export)}.onFailure{onlineError="تعذر فتح المشاركة"}},modifier=Modifier.weight(1f)){Text("مشاركة")}
+                    }
                 }
                 OutlinedButton(onClick={runAction{
                     history=(api(call,req("history",account?.str("id")){put("id",row.str("id"))}) as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty()

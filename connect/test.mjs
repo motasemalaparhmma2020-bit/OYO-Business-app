@@ -297,6 +297,13 @@ try{
     assert.equal((await a('snapshot',{scope:'personal',mode:'get',revision:0})).encrypted,encrypted)
     assert.deepEqual(await a('snapshot',{...snapshot,revision:1}),{state:'saved',revision:2})
     assert.equal((await a('snapshot',{scope:'personal',mode:'previous',revision:2})).encrypted,encrypted)
+    const invoiceProof='data:image/jpeg;base64,'+Buffer.from([255,216,255,224,0,16,74,70,73,70,0,1,255,217]).toString('base64')
+    const withProof={...inv,id:randomUUID(),proof:invoiceProof}
+    await a('send',withProof)
+    assert.equal((await b('proof',{id:withProof.id})).proof,invoiceProof)
+    await c('proof',{id:withProof.id},403)
+    await a('send',{...withProof,id:randomUUID()},409)
+    console.log('PASS invoice attachment isolation and duplicate prevention')
     const branch='shop_ab12_cd34',otherBranch='shop_111_222'
     await a('snapshot',{...snapshot,scope:branch},403)
     await b('branch-register',{scope:branch,label:'فرع'},403)

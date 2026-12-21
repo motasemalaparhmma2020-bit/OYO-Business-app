@@ -32,6 +32,7 @@ import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.model.*
+import com.oyoplast.myoyobusinessapp.ui.platformDocumentAction
 import com.oyoplast.myoyobusinessapp.ui.theme.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
@@ -45,6 +46,7 @@ private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("
  */
 @Composable
 internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
+    val documentAction=platformDocumentAction()
     var step by remember { mutableStateOf(PosStep.CATALOG) }
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
@@ -518,7 +520,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                     }
                                     Text("تم حفظ الفاتورة بنجاح (محليًا)", fontWeight = FontWeight.Bold,
                                         color = OyoCss.success, fontSize = 15.sp, textAlign = TextAlign.Center)
-                                    Text("محفوظة على هذا الجهاز فقط، والمزامنة غير مفعّلة بعد",
+                                    Text("حُفظت الفاتورة ورُحّلت إلى الدفتر على الجهاز",
                                         color = OyoCss.foreground, fontSize = 12.sp, textAlign = TextAlign.Center)
                                 }
                             }
@@ -598,6 +600,16 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                         EmptyState("لا توجد فاتورة محفوظة على هذا الجهاز بعد", "ابدأ بيعًا جديدًا", "receipt")
                         Spacer(Modifier.weight(1f))
                     }
+                    val export=invoice?.let { inv ->
+                        buildString {
+                            appendLine("رقم الفاتورة: "+inv.id)
+                            appendLine("التاريخ: "+com.oyoplast.myoyobusinessapp.data.personalDate(inv.timestamp))
+                            appendLine("العميل: "+(inv.contactName ?: "عميل نقدي"))
+                            inv.items.forEach { item->appendLine(item.productName+" • "+item.quantity+" × "+item.unitPrice.rials()+" = "+item.total.rials()) }
+                            appendLine("الخصم: "+inv.discount.rials());appendLine("الإجمالي: "+inv.totalAmount.rials())
+                            appendLine("المدفوع: "+inv.paidAmount.rials());appendLine("المتبقي: "+(inv.totalAmount-inv.paidAmount).rials())
+                        }
+                    }
                     // Reference 3-button footer (receipt.tsx:78-91): [1.3fr 1fr 1fr].
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BigButton(onClick = { reset() }, modifier = Modifier.weight(1.3f)) {
@@ -605,13 +617,13 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             Spacer(Modifier.width(4.dp))
                             Text("بيع جديد", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
-                        BigButton(onClick = { message = "الطباعة المباشرة غير مفعّلة على الويب بعد." },
+                        BigButton(onClick = { if(export!=null)runCatching{documentAction?.invoke("print","فاتورة بيع",export)}.onFailure{message="تعذر فتح الطباعة"} },enabled=export!=null&&documentAction!=null,
                             variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
                             Glyph("print", OyoCss.primary, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("طباعة", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
-                        BigButton(onClick = { message = "المشاركة المباشرة غير مفعّلة على الويب بعد." },
+                        BigButton(onClick = { if(export!=null)runCatching{documentAction?.invoke("share","فاتورة بيع",export)}.onFailure{message="تعذر فتح المشاركة"} },enabled=export!=null&&documentAction!=null,
                             variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
                             Glyph("share", OyoCss.primary, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
