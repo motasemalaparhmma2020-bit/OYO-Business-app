@@ -11,6 +11,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoElevation
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoGradientColors
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryDeep
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimarySoft
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryStrong
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoSuccess
