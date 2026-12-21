@@ -249,6 +249,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             // 44dp primary-soft rounded-xl icon + bold title + muted hint.
                                             Text("الوصول السريع إلى جميع أقسام النظام", fontSize = 14.sp, color = OyoCss.mutedForeground)
                                             val sectionCards = listOf(
+                                                Triple("العمليات السريعة", "ابدأ عملية جديدة خلال ثوانٍ", "grid" to { open(22) }),
                                                 Triple("نقطة البيع", "بيع سريع وإصدار الفواتير", "cart" to { open(1) }),
                                                 Triple("المخزون", "الكميات والجرد", "boxes" to { open(2) }),
                                                 Triple("المشتريات", "فواتير الشراء والموردون", "receipt" to { open(3) }),

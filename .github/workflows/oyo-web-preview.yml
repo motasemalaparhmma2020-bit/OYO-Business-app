@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 concurrency:
@@ -18,6 +18,7 @@ concurrency:
 jobs:
   web:
     name: Build wasm web and publish preview
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -27,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          persist-credentials: false
+          persist-credentials: true
       - uses: actions/setup-java@v4
         with:
           distribution: zulu
@@ -69,6 +70,15 @@ jobs:
           rm -rf web-dist
           mkdir -p web-dist
           cp -r webApp/build/dist/wasmJs/productionExecutable/. web-dist/
+      - name: Commit built web-dist (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A web-dist
+          if git diff --cached --quiet; then echo "web-dist already in sync"; exit 0; fi
+          git commit -m "chore(web): rebuild web-dist from ${GITHUB_SHA} [skip ci]"
+          git push
       - name: Deploy to Cloudflare Workers (main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3
