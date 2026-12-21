@@ -16,6 +16,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoReceiptReader
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import com.oyoplast.myoyobusinessapp.ui.LocalOyoProofPicker
 import com.oyoplast.myoyobusinessapp.ui.LocalOyoProofPreview
 import java.io.ByteArrayOutputStream
@@ -62,6 +69,7 @@ internal fun OyoProofProvider(content: @Composable () -> Unit) {
         }
     }
     CompositionLocalProvider(
+        LocalOyoReceiptReader provides { data -> readReceipt(data) },
         LocalOyoProofPicker provides { receive: (String) -> Unit ->
             callback = receive
             picker.launch("image/*")
@@ -83,4 +91,22 @@ internal fun OyoProofProvider(content: @Composable () -> Unit) {
             else Text("تعذر عرض الصورة")
         }
     ) { content() }
+}
+
+/** Only the user-selected receipt is processed, locally. No notification access or automatic posting. */
+private suspend fun readReceipt(data: String): String = suspendCancellableCoroutine { continuation ->
+    require(data.startsWith("data:image/jpeg;base64,") && data.length <= 1_500_000)
+    val bytes = Base64.decode(data.substringAfter(','), Base64.NO_WRAP)
+    val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    if (bitmap == null) { continuation.resume(""); return@suspendCancellableCoroutine }
+    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    recognizer.process(InputImage.fromBitmap(bitmap, 0))
+        .addOnCompleteListener { task ->
+            try {
+                if (continuation.isActive) {
+                    if (task.isSuccessful) continuation.resume(task.result.text)
+                    else continuation.resumeWithException(IllegalStateException("تعذرت قراءة الإيصال"))
+                }
+            } finally { recognizer.close(); bitmap.recycle() }
+        }
 }

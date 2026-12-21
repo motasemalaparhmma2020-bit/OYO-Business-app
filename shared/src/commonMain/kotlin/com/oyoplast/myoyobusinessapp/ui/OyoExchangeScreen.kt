@@ -23,6 +23,7 @@ internal val LocalExchangeNavigation = staticCompositionLocalOf<((String) -> Uni
 val LocalOyoGoogleIdentity = staticCompositionLocalOf<(suspend (String, String) -> String)?> { null }
 val LocalOyoSessionReady = staticCompositionLocalOf<(() -> Unit)> { {} }
 val LocalOyoInboxRequest = staticCompositionLocalOf { 0 }
+val LocalOyoReceiptReader = staticCompositionLocalOf<(suspend (String) -> String)?> { null }
 val LocalOyoProofPicker = staticCompositionLocalOf<(((String) -> Unit) -> Unit)?> { null }
 val LocalOyoProofPreview = staticCompositionLocalOf<@Composable (String) -> Unit> { { Text("معاينة الصورة غير متاحة على هذه المنصة.") } }
 
@@ -71,6 +72,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     val call=postingReader()
     val nativeReady=LocalOyoSessionReady.current
     val googleIdentity=LocalOyoGoogleIdentity.current
+    val receiptReader=LocalOyoReceiptReader.current
     val pickProof=LocalOyoProofPicker.current
     val previewProof=LocalOyoProofPreview.current
     val advanced=connectLauncher()
@@ -94,6 +96,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     var referenceInput by remember{mutableStateOf("")}
     var beneficiaryInput by remember{mutableStateOf("")}
     var proof by remember{mutableStateOf("")}
+    var receiptText by remember{mutableStateOf("")}
     var reviewProof by remember{mutableStateOf("")}
     var proofViewed by remember{mutableStateOf(false)}
     var history by remember{mutableStateOf<List<JsonObject>>(emptyList())}
@@ -226,8 +229,28 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                                 Text("المستفيد المتوقع: "+(if(type=="pay")peer?.str("phone").orEmpty() else account.str("phone")))
                                 OutlinedTextField(beneficiaryInput,{beneficiaryInput=it.take(18)},label={Text("رقم المستفيد في الإيصال")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                             }
-                            if(pickProof!=null)OutlinedButton(onClick={pickProof{selected->if(selected.isNotBlank())proof=selected}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(proof.isBlank())"إرفاق صورة الإثبات" else "استبدال الصورة")}
-                            if(proof.isNotBlank()){previewProof(proof);TextButton(onClick={proof=""}){Text("إزالة الصورة")}}
+                            if(pickProof!=null)OutlinedButton(onClick={pickProof{selected->if(selected.isNotBlank()){proof=selected;receiptText=""}}},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(proof.isBlank())"إرفاق صورة الإثبات" else "استبدال الصورة")}
+                            if(proof.isNotBlank()){
+                                previewProof(proof)
+                                TextButton(onClick={proof="";receiptText=""}){Text("إزالة الصورة")}
+                                if(method=="jaib"&&receiptReader!=null){
+                                    OutlinedButton(onClick={runAction{
+                                        receiptText=receiptReader(proof)
+                                        if(receiptText.isBlank())onlineError="لم نستطع قراءة الإيصال. أدخل البيانات يدويًا."
+                                    }},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("قراءة أرقام إيصال جيب")}
+                                    if(receiptText.isNotBlank()){
+                                        val normalized=receiptText.map{it.digitToIntOrNull()?.digitToChar()?:it}.joinToString("").replace('٬',',')
+                                        val refs=Regex("(?<![0-9])[0-9]{11,24}(?![0-9])").findAll(normalized).map{it.value}.distinct().take(5).toList()
+                                        val phones=Regex("(?<![0-9])(?:\\+?967)?7[0-9]{8}(?![0-9])").findAll(normalized).map{it.value}.distinct().take(5).toList()
+                                        val amounts=Regex("(?<![0-9,])[0-9]{1,3}(?:,[0-9]{3})+(?![0-9,])").findAll(normalized).map{it.value.replace(",","")}.distinct().take(5).toList()
+                                        Text("اقتراحات القراءة — اختر القيمة الصحيحة بعد مقارنتها بالصورة.")
+                                        refs.forEach{v->TextButton(onClick={referenceInput=v}){Text("مرجع: $v")}}
+                                        phones.forEach{v->TextButton(onClick={beneficiaryInput=v.removePrefix("967").removePrefix("+967")}){Text("مستفيد: $v")}}
+                                        amounts.forEach{v->TextButton(onClick={amount=v}){Text("مبلغ: $v")}}
+                                        if(refs.isEmpty()&&phones.isEmpty()&&amounts.isEmpty())Text("لم تظهر أرقام واضحة؛ أدخلها يدويًا.")
+                                    }
+                                }
+                            }
                         }
                         OutlinedTextField(note,{note=it.take(300)},label={Text("البيان (اختياري)")},modifier=Modifier.fillMaxWidth(),enabled=!busy)
                         Button(onClick={
@@ -266,7 +289,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     }
     pending?.let{document->AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("تأكيد المستند")},text={Text(pendingLabel)},
         confirmButton={TextButton(onClick={runAction{
-            api(call,document);pending=null;peer=null;recipient="";amount="";note="";items="";proof="";referenceInput="";beneficiaryInput="";method="cash";page="all"
+            api(call,document);pending=null;peer=null;recipient="";amount="";note="";items="";proof="";receiptText="";referenceInput="";beneficiaryInput="";method="cash";page="all"
             success="أُرسل المستند للمراجعة.";me?.let{readRows(it)}
         }},enabled=!busy){Text("إرسال")}},dismissButton={TextButton(onClick={pending=null},enabled=!busy){Text("تعديل")}})}
     review?.let{row->
