@@ -207,9 +207,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 }
                             }
                         }
-                        else PersonalFinanceScreen(person,services=if(primary==null) null else {
-                            { OyoTools(primary,person,personalLink,true,books) }
-                        }) { appMode=AppMode.NONE }
+                        else CompositionLocalProvider(LocalPersonalSyncStatus provides (if(personalLink.syncEnabled.value) personalLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة")) {
+                            PersonalFinanceScreen(person,services=if(primary==null) null else {
+                                { OyoTools(primary,person,personalLink,true,books) }
+                            }) { appMode=AppMode.NONE }
+                        }
                     }
                     AppMode.BUSINESS -> if(repository==null) {
                         AccountFailure(shopName,{ if(additional==null) retryShop++ else retryExtra++ },{ appMode=AppMode.NONE })

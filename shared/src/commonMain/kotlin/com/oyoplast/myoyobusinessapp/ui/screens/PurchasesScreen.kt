@@ -109,6 +109,7 @@ fun PurchasesScreen(repository: BusinessRepository, contacts: (() -> Unit)? = nu
         }
         Surface(tonalElevation=2.dp){
             Column(Modifier.fillMaxWidth().padding(12.dp)){
+                if(!canSave) Text(when {supplier==null->"اختر المورد أولًا";lines.isEmpty()->"أضف صنفًا إلى الفاتورة";total==null->"الإجمالي يتجاوز الحد";paidMinor==null->"راجع المبلغ المدفوع";paidMinor>total->"المدفوع أكبر من الإجمالي";else->"رصيد حساب الدفع غير كافٍ"},color=OyoCss.mutedForeground,fontSize=12.sp)
                 BigButton(onClick={confirm=true},enabled=canSave,modifier=Modifier.fillMaxWidth()){Text("مراجعة وحفظ الفاتورة",fontWeight=FontWeight.Bold)}
             }
         }

@@ -43,6 +43,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 private val tabs=listOf("الرئيسية","الميزانية","الديون","حسابي")
 private val tabIcons=listOf("home","pie","coins","person")
 private val categories=listOf("الطعام","المواصلات","الفواتير","التسوق","الصحة","التعليم","أخرى")
+internal val LocalPersonalSyncStatus = staticCompositionLocalOf { "المزامنة غير مفعّلة" }
 private val LocalPersonalBook = staticCompositionLocalOf<PersonalRepository> { error("Missing personal book") }
 @Composable private fun money(n:Long) = LocalPersonalBook.current.money(n)
 private fun normalized(s:String)=s.trim().map{it.digitToIntOrNull()?.digitToChar()?:it}.joinToString("")
@@ -98,6 +99,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
 
 @Composable private fun PersonalFinanceContent(repository:PersonalRepository,services:(@Composable () -> Unit)?,onChangeAccount:()->Unit){
     val exchange = LocalExchangeNavigation.current
+    val syncStatus = LocalPersonalSyncStatus.current
     val scope = rememberCoroutineScope()
     var settingsError by remember { mutableStateOf(false) }
     var tab by remember{mutableStateOf(0)}
@@ -233,20 +235,23 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                     }
                 } else when(tab){
                     0->{
+                        Panel(Modifier.fillMaxWidth()) {
+                            MenuRow("مزامنة الدفتر الشخصي","cloud",{ if(services!=null)showPage("خدمات أويو") else go(3) },syncStatus)
+                        }
                         AmountBanner("رصيد الدفتر "+repository.currency.name,money(totals.cash),"wallet",
                             {showPage("المحافظ والحسابات")}) {
                             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
                                 Column(Modifier.weight(1f)){Text("دخل هذا الشهر",fontSize=11.sp,color=Color.White.copy(alpha=0.9f))
-                                    Text(money(monthlyIncome),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
+                                    Text(money(repository.monthAmount(repository.month,PersonalKind.INCOME)),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
                                 Column(Modifier.weight(1f)){Text("مصروف هذا الشهر",fontSize=11.sp,color=Color.White.copy(alpha=0.9f))
-                                    Text(money(monthlyExpense),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
+                                    Text(money(repository.monthAmount(repository.month,PersonalKind.EXPENSE)),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
                                 Column(Modifier.weight(1f)){Text("المتبقي",fontSize=11.sp,color=Color.White.copy(alpha=0.9f))
-                                    Text(money(monthlyIncome-monthlyExpense),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
+                                    Text(money(repository.monthAmount(repository.month,PersonalKind.INCOME)-repository.monthAmount(repository.month,PersonalKind.EXPENSE)),fontSize=14.sp,fontWeight=FontWeight.Bold,color=Color.White,maxLines=1)}
                             }
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Metric("مصروفي هذا الشهر",repository.monthAmount(repository.month,PersonalKind.EXPENSE),"cart",OyoCss.destructive,Modifier.weight(1f)){month=repository.month;showPage("مصروفي هذا الشهر")}
-                            Metric("رصيد الدفتر",totals.cash,"coins",OyoCss.primary,Modifier.weight(1f)){showPage("المحافظ والحسابات")}
+                            Metric("دخل هذا الشهر",repository.monthAmount(repository.month,PersonalKind.INCOME),"coins",OyoCss.success,Modifier.weight(1f)){month=repository.month;showPage("التقارير المالية")}
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                             Metric("ديوني عليّ",totals.owed,"hand",OyoCss.destructive,Modifier.weight(1f)){debtPage(true)}
@@ -357,6 +362,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         Heading("الحساب والحماية")
                         Panel(Modifier.fillMaxWidth()){
                             MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showPage("النسخ الاحتياطي والاستعادة")})
+                            if(services!=null){HorizontalDivider(color=OyoCss.border);MenuRow("ربط الحساب والمزامنة","cloud",{showPage("خدمات أويو")},syncStatus)}
                             HorizontalDivider(color=OyoCss.border)
                             MenuRow("الإشعارات","bell",{showPage("الإشعارات")})
                             HorizontalDivider(color=OyoCss.border)
