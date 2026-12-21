@@ -171,7 +171,7 @@ internal actual fun ProductMediaEditor(
             ) { Text(if (imageRefs.isEmpty()) "الكاميرا" else "استبدال بالكاميرا") }
             OutlinedButton(
                 onClick = { galleryLauncher.launch(arrayOf("image/*")) },
-                enabled = imageRefs.size < MAX_PRODUCT_IMAGES,
+                enabled = true, // Replaces the primary photo, even for older multi-image products.
                 modifier = Modifier.weight(1f)
             ) { Text(if (imageRefs.isEmpty()) "الاستوديو" else "استبدال من الاستوديو") }
         }
@@ -199,3 +199,4 @@ internal actual fun ProductImagePreview(imageRef: String?, modifier: Modifier) {
         }
     }
 }
+

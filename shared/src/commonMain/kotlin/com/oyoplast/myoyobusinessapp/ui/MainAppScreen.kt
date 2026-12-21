@@ -93,10 +93,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     }
     val personalLink = remember { BookLink() }
     val businessLink = remember { BookLink() }
-    if (primary!=null && primary.demoRole==DemoRole.OWNER) {
-        SyncRunner(primary, personalResult.getOrNull(), personalLink.session, personalLink.message, "personal")
-        SyncRunner(primary, personalResult.getOrNull(), businessLink.session, businessLink.message, "business")
-    }
     var selectedTab by remember { mutableStateOf(0) }
     var showRole by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
@@ -109,6 +105,13 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     val shopName = if(additional==null) "أويو للأعمال" else remember(additional,books) {
         runCatching { books?.names()?.firstOrNull { it.startsWith("$additional:") }?.substringAfter(':') }
             .getOrNull() ?: "المحل"
+    }
+    // Keep independent local books isolated; old code-based sessions are not started.
+    if (!demoShowcase && appMode==AppMode.PERSONAL && person!=null) {
+        ConnectBookRunner(null,person,books,personalLink,"personal")
+    }
+    if (!demoShowcase && appMode==AppMode.BUSINESS && additional==null && primary!=null) {
+        ConnectBookRunner(primary,null,books,businessLink,"business")
     }
     var previousBook by remember { mutableStateOf<String?>(null) }
     val ready = when(appMode) {
@@ -160,7 +163,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             appMode=AppMode.NONE
                         }
                         else PersonalFinanceScreen(person,services=if(primary==null) null else {
-                            { OyoTools(primary,person,personalLink,true) }
+                            { OyoTools(primary,person,personalLink,true,books) }
                         }) { appMode=AppMode.NONE }
                     }
                     AppMode.BUSINESS -> if(repository==null) {
@@ -234,7 +237,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         13,14 -> CustomersSuppliersScreen(repository,if(tab==13)1 else 2)
                                         15 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)){
                                             OyoServicesDirectory(::open)
-                                            if(additional==null) OyoTools(repository,null,businessLink,false) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
+                                            if(additional==null) OyoTools(repository,null,businessLink,false,books) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
                                             Panel(Modifier.fillMaxWidth()){
                                                 MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
                                                 HorizontalDivider()
@@ -299,7 +302,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                     MenuRow("قفل الجهاز","gear",{lock()})
                                                 }
                                             }
-                                            if(additional==null) OyoTools(repository,null,businessLink,false) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
+                                            if(additional==null) OyoTools(repository,null,businessLink,false,books) else Text("محل محلي مستقل • المزامنة للمحل الرئيسي فقط")
                                             Spacer(Modifier.height(8.dp))
                                         }
                                         16 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),

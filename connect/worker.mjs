@@ -103,7 +103,7 @@ export default {
       return r
     }
     if(!url.pathname.startsWith('/connect/')&&url.pathname!=='/store/api')return env.ASSETS.fetch(request)
-    if(!['/connect/live','/connect/api','/connect/redeem','/connect/ready','/connect/sync','/store/api'].includes(url.pathname))
+    if(!['/connect/live','/connect/api','/connect/redeem','/connect/ready','/connect/sync','/connect/book-feed','/store/api'].includes(url.pathname))
       return new Response(null,{status:404})
     if(env.OYO_ORIGIN&&url.origin!==env.OYO_ORIGIN)return new Response('OYO_ORIGIN mismatch',{status:403})
     if(Number(request.headers.get('Content-Length'))>17000000)return new Response(null,{status:413})

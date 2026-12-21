@@ -4,9 +4,9 @@ import com.oyoplast.myoyobusinessapp.model.*
 
 internal data class ConnectLine(val name: String, val quantity: Long, val price: Long, val free:Long=0, val discount:Long=0)
 
-/** Parsed only from a live single-use redemption response. Amounts on the wire are whole YER. */
+/** Parsed only from an authenticated server accounting feed or a legacy redemption response. Amounts on the wire are whole YER. */
 internal class ConnectPosting private constructor(
-    private val account: String, val document: String, val phone: String, val personal: Boolean,
+    val account: String, val document: String, val phone: String, val personal: Boolean,
     val peerPhone: String, val peerName: String, val kind: String, val amount: Long,
     val acceptedAt: Long, val method: String, val reference: String, val lines: List<ConnectLine>
 ) {
@@ -58,7 +58,7 @@ internal class ConnectPosting private constructor(
         }.getOrNull()
     }
 
-    private fun matches(value: String, target: String): Boolean {
+    internal fun matches(value: String, target: String): Boolean {
         val raw = value.filterNot { it in " ()-" }.map {
             if (it in '٠'..'٩') '0'+(it-'٠') else it
         }.joinToString("")

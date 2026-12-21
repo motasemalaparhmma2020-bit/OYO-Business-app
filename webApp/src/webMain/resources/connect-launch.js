@@ -21,9 +21,10 @@ globalThis.oyoRedeem = async (code,done) => {
   if(code.startsWith('device|')){done(await deviceSecret(code).catch(()=>'error'));return}
   let value = ''
   try {
-    const result = await fetch(code.includes('|') ? '/connect/sync' : '/connect/redeem', {
+    const feed = code.startsWith('book-feed|')
+    const result = await fetch(feed ? '/connect/book-feed' : code.includes('|') ? '/connect/sync' : '/connect/redeem', {
       method:'POST', credentials:'same-origin', cache:'no-store', redirect:'error',
-      headers:{'Content-Type':'text/plain'}, body:code, signal:AbortSignal.timeout(12000)
+      headers:{'Content-Type':'text/plain'}, body:feed ? code.slice('book-feed|'.length) : code, signal:AbortSignal.timeout(12000)
     })
     if (result.status === 401) value='expired'
     if (result.ok && result.headers.get('Content-Type')?.startsWith('text/plain')) value = await result.text()
@@ -64,3 +65,4 @@ async function deviceSecret(command) {
     return 'ok'
   }finally{db.close()}
 }
+

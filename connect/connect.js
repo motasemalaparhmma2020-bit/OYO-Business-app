@@ -363,7 +363,7 @@ function render(){
       })
     }
     if(d.status==='accepted'&&!b.reversal&&reversed?.status!=='accepted')
-      add(a,'small','اعتُمد المستند في كشف التبادل لدى الطرفين. لا يلزم رمز ترحيل؛ الدفاتر المحلية منفصلة.')
+      add(a,'small','اعتُمد المستند لدى الطرفين. يرحّل إلى الدفتر المحلي المرتبط عند تطابق البيانات، دون رمز.')
     button(a,'كشف مشترك',()=>statement(a,d))
     button(a,'سجل المراجعات',()=>history(a,d))
   }
@@ -382,6 +382,15 @@ async function refresh(){
     }
   }
   rows=data;loaded=true;render()
+  if(route()==='account')updatePushStatus()
+}
+async function updatePushStatus(){
+  try{
+    const state=await api('pushStatus')
+    $('push-state').textContent=!state.pushConfigured?'إشعارات الخلفية: Firebase غير مهيأ على الخادم؛ الوارد يعمل داخل التطبيق':
+      state.registered?'إشعارات الخلفية: الجهاز مسجل؛ تحقق من وصول إشعار تجريبي':
+        'إشعارات الخلفية: الخادم مهيأ، لم يسجل هذا الجهاز بعد'
+  }catch{$('push-state').textContent='تعذر فحص إشعارات الخلفية'}
 }
 async function enter(){
   user=await api('me')
@@ -392,6 +401,7 @@ async function enter(){
   $('identity').textContent=user.name+' · '+user.phone
   $('home').hidden=false;$('auth').hidden=true;render()
   window.OyoAndroid?.enableNotifications?.()
+  updatePushStatus()
   $('generate').disabled=!user.edge
   $('drive').disabled=!user.driveClient
   if(!user.driveClient)$('drive-state').textContent='لم يُضبط معرّف Google على الخادم بعد'

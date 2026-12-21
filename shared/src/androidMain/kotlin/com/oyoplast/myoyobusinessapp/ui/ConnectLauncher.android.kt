@@ -34,8 +34,9 @@ internal actual fun postingReader(): suspend (String) -> String {
         withContext(Dispatchers.IO) {
             if(code.startsWith("device|"))return@withContext runCatching { deviceSecret(app,code) }.getOrDefault("error")
             requireNotNull(base)
+            val feed = code.startsWith("book-feed|")
             val sync = code.contains('|')
-            val target = if (sync) "sync" else "redeem"
+            val target = if (feed) "book-feed" else if (sync) "sync" else "redeem"
             val c = URL("$base/connect/$target").openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects = false
@@ -45,7 +46,12 @@ internal actual fun postingReader(): suspend (String) -> String {
                 c.connectTimeout = 8000
                 c.readTimeout = 12000
                 c.setRequestProperty("Content-Type", "text/plain")
-                c.outputStream.use { it.write(code.encodeToByteArray()) }
+                if (feed) {
+                    val cookie = android.webkit.CookieManager.getInstance().getCookie("$base/connect/") ?: return@withContext "expired"
+                    c.setRequestProperty("Origin",base)
+                    c.setRequestProperty("Cookie",cookie)
+                }
+                c.outputStream.use { it.write((if(feed) code.substringAfter('|') else code).encodeToByteArray()) }
                 if (sync && c.responseCode == 401) return@withContext "expired"
                 require(c.responseCode == 200 && c.contentType?.startsWith("text/plain") == true)
                 c.inputStream.bufferedReader().use { input ->

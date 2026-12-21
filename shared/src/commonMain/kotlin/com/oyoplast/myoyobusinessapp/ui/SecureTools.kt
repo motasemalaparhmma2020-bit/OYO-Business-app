@@ -20,16 +20,19 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 internal class BookLink {
     val session = mutableStateOf<LedgerSync?>(null)
     val message = mutableStateOf("")
+    val account = mutableStateOf<ConnectBookPage?>(null)
+    val bound = mutableStateOf<String?>(null)
+    val canBind = mutableStateOf(false)
 }
 
 @Composable
 internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository?,
-    link: BookLink, individual: Boolean) {
-    // OYO-SYNC-01: the pairing-code, sync-password and manual token-redemption
-    // screens are retired. Previously saved device links are left untouched and
-    // continue to sync automatically through SyncRunner.
+    link: BookLink, individual: Boolean, books: DeviceBooks? = null) {
+    // No peer pairing, password, or manual redemption; the current Connect
+    // session can be explicitly associated with this local book once.
     val open = connectLauncher()
     var dialog by remember { mutableStateOf(false) }
+    var confirmBinding by remember { mutableStateOf(false) }
 
     var unavailable by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -41,9 +44,30 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             MenuRow("مساعد أويو","spark",{dialog=true},if(individual)"اسأل عن المصروفات والادخار" else "اسأل عن الأرباح والمبيعات")
         }
         Panel(Modifier.fillMaxWidth()){
-            Text("التبادل في OYO Connect بالرقم، وتُحفظ الرسائل المعلقة حتى عودة الإنترنت. تُعتمد القيود في كشف التبادل بعد موافقة الطرف الآخر.",
-                color = OyoCss.mutedForeground, fontSize = 13.sp)
+            val page=link.account.value
+            Text("الترحيل إلى الدفتر المحلي", style=MaterialTheme.typography.titleMedium)
+            Text(link.message.value.ifBlank { "افتح OYO Connect بحسابك ثم ارجع إلى هنا." },
+                color=OyoCss.mutedForeground,fontSize=13.sp)
+            if (page!=null && books!=null && link.bound.value=="" && link.canBind.value) {
+                Text("حساب أويو: "+page.phone, fontSize=13.sp)
+                Button(onClick={confirmBinding=true}) { Text("تفعيل الترحيل لهذا الدفتر") }
+            }
+            Text("تُرحّل العمليات المعتمدة فقط عند تطابق الأطراف والأصناف والصناديق، دون تكرار. العمليات غير المطابقة تبقى للمراجعة.",
+                color=OyoCss.mutedForeground,fontSize=13.sp)
         }
+    }
+    if(confirmBinding){
+        val page=link.account.value
+        AlertDialog(onDismissRequest={confirmBinding=false},title={Text("تأكيد الدفتر")},
+            text={Text("ربط هذا الدفتر بحساب "+(page?.phone?:"")+" للترحيل التلقائي للعمليات المعتمدة. لا يلزم رمز أو كلمة مرور. لن يتم تبديل الحساب تلقائيًا.")},
+            confirmButton={TextButton(enabled=page!=null && link.canBind.value && link.bound.value=="",onClick={
+                if(page!=null && books!=null && runCatching { books.saveSetting("connect.book."+(if(individual)"personal" else "business"),page.account) }.getOrDefault(false)) {
+                    link.bound.value=page.account
+                    link.message.value="تم تأكيد الدفتر؛ بانتظار الترحيل"
+                }else link.message.value="تعذر حفظ الربط على الجهاز"
+                confirmBinding=false
+            }){Text("تأكيد")}},
+            dismissButton={TextButton(onClick={confirmBinding=false}){Text("إلغاء")}})
     }
     if (dialog) OyoAssistantChat(business, personal, individual) { dialog = false }
 }
@@ -128,6 +152,64 @@ internal fun SyncRunner(business: BusinessRepository, personal: PersonalReposito
             // session; the encrypted key remains in the device store for the next launch.
             if (current.stopped) { session.value = null; break }
             kotlinx.coroutines.delay(20000)
+        }
+    }
+}
+
+/** Pull only the approved documents of an explicitly chosen Connect identity.
+ * Replay complete pages cyclically: a missing product/contact never gets dropped.
+ * The accounting engines provide durable idempotency by document ID. */
+@Composable
+internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRepository?,
+    books:DeviceBooks?, link:BookLink, book:String) {
+    val call=postingReader()
+    LaunchedEffect(books,business,personal,book) {
+        if(books==null){link.message.value="تخزين إعدادات الدفتر غير متاح";return@LaunchedEffect}
+        link.bound.value=runCatching { books.setting("connect.book.$book").orEmpty() }.getOrElse {
+            link.message.value="تعذر قراءة هوية الدفتر";return@LaunchedEffect
+        }
+        var cursor=0L
+        var pending=0
+        var imported=0
+        while(true){
+            try{
+                val raw=call("book-feed|$cursor")
+                val page=ConnectBookPage.parse(raw)
+                link.account.value=page
+                link.canBind.value=page!=null && page.personal==(book=="personal") && page.eligible(business,personal)
+                val bound=link.bound.value
+                if(page==null){
+                    link.message.value=if(raw=="expired")"سجّل الدخول إلى OYO Connect بالرقم أولًا" else "بانتظار اتصال OYO Connect"
+                    cursor=0;pending=0;imported=0
+                }else if(!link.canBind.value){
+                    link.message.value=if(book=="personal")"طابق رقم الملف الشخصي ونوع الحساب والريال اليمني" else "يلزم حساب تاجر أو مورد ودفتر المالك المحفوظ"
+                    cursor=0;pending=0;imported=0
+                }else if(bound.isNullOrBlank()){
+                    link.message.value="أكد الهاتف مرة واحدة لتفعيل الترحيل في دفتر الجهاز"
+                    cursor=0;pending=0;imported=0
+                }else if(bound!=page.account){
+                    link.message.value="الحساب الحالي لا يطابق الدفتر المرتبط؛ لم تُنقل أي بيانات"
+                    cursor=0;pending=0;imported=0
+                }else{
+                    for(row in page.rows){
+                        if(!page.eligible(business,personal))break
+                        when(page.post(row,business,personal)){1->imported++;-1->pending++}
+                    }
+                    if(page.more && page.cursor>cursor){
+                        cursor=page.cursor
+                        link.message.value="جاري مطابقة العمليات المعتمدة..."
+                    }else{
+                        link.message.value=if(pending>0)"متصل • $pending عملية تحتاج مطابقة محلية" else "متصل • العمليات المطابقة مرحّلة"
+                        if(imported>0)link.message.value+=" • تمت إضافة $imported"
+                        cursor=0;pending=0;imported=0
+                    }
+                }
+            }catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(_:Exception){
+                link.account.value=null;link.canBind.value=false;link.message.value="تعذر الترحيل مؤقتًا؛ ستعاد المحاولة"
+                cursor=0;pending=0;imported=0
+            }
+            kotlinx.coroutines.delay(if(cursor>0) 1000 else 12000)
         }
     }
 }

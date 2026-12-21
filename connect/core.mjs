@@ -393,7 +393,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     res.setHeader('Content-Type','application/json; charset=utf-8')
     try{
       const route=req.url
-      if(req.method==='GET'&&route==='/connect/ready'){res.setHeader('X-Oyo-Connect','1');return res.end('{}')}
+      if(req.method==='GET'&&route==='/connect/ready'){res.setHeader('X-Oyo-Connect','1');return res.end(JSON.stringify({bookFeed:true,pushConfigured:!!push}))}
       if(req.method==='GET'&&['/connect/','/connect/connect.js','/connect/statement.mjs'].includes(route)){
         const js=route.endsWith('.js')||route.endsWith('.mjs')
         res.setHeader('Content-Type',js?'text/javascript':'text/html; charset=utf-8')
@@ -426,6 +426,23 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         },15000)
         res.on('close',()=>{clearInterval(timer);streams.delete(res)})
         return
+      }
+      // Cookie-authenticated accounting feed. No pairing key or redemption code.
+      if(route==='/connect/book-feed'&&req.method==='POST'){
+        check(req.headers.origin===origin&&req.headers['content-type']==='text/plain','غير مصرح',403)
+        check(u,'سجّل الدخول',401)
+        limit('book-feed:'+u.id,120,60000)
+        let cursor=''
+        for await(const chunk of req){cursor+=chunk.toString();check(cursor.length<=14)}
+        check(/^[0-9]{1,14}$/.test(cursor))
+        const rows=q(`SELECT j.rowid AS cursor,j.doc AS id,j.amount,json_extract(d.body,'$.reversal') AS original FROM journal j
+          JOIN docs d ON d.id=j.doc WHERE j.uid=? AND j.rowid>?
+          AND NOT EXISTS(SELECT 1 FROM docs r WHERE json_extract(r.body,'$.reversal')=j.doc AND r.status='accepted')
+          ORDER BY j.rowid LIMIT 21`).all(u.id,Number(cursor))
+        const page=rows.slice(0,20)
+        const header=['OYOBOOK1',u.id,u.phone,u.kind,page.at(-1)?.cursor||cursor,rows.length>20?'1':'0'].join('\t')
+        res.setHeader('Content-Type','text/plain; charset=utf-8')
+        return res.end([header,...page.map(r=>r.original?['RV1',u.id,r.original,r.id,r.amount].join('\t'):posting({uid:u.id,id:r.id}))].join('\n'))
       }
       if(route==='/connect/sync'&&req.method==='POST'){
         check(req.headers['content-type']==='text/plain'&&(!req.headers.origin||req.headers.origin===origin),'غير مصرح',403)
@@ -508,7 +525,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         })
         return ok({registered:true,pushConfigured:!!push})
       }
-      if(b.op==='pushStatus')return ok({pushConfigured:!!push})
+      if(b.op==='pushStatus')return ok({pushConfigured:!!push,registered:!!q('SELECT 1 FROM push_devices WHERE uid=? AND session=?').get(u.id,token)})
       if(b.op==='access'){
         check(legacyEnrollment,'رموز الربط الجديدة متوقفة',410)
         limit('access'+u.id,10,60000)

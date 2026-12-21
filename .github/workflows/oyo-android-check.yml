@@ -5,6 +5,10 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/oyo-android-check.yml'
+      - 'shared/**'
+      - 'androidApp/**'
+      - 'connect/**'
+      - 'gradle/**'
 permissions:
   contents: read
 jobs:
@@ -22,6 +26,8 @@ jobs:
         run: |
           node connect/test.mjs
           node connect/statement-test.mjs
+          node connect/pilot-test.mjs
+          node connect/fcm-test.mjs
           node scripts/test-personal-crypto.cjs
       - uses: actions/setup-java@v4
         with:
@@ -41,3 +47,4 @@ jobs:
           path: androidApp/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 5
+
