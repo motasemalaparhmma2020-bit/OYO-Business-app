@@ -54,11 +54,14 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         stores.values.forEach { it.close() }
+        OyoSnapshotJobService.activityClosed()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        OyoSnapshotJobService.activityOpened()
+        runCatching { OyoSnapshotJobService.schedule(this) }
 
         if (intent?.getBooleanExtra("oyo.inbox", false) == true) inboxRequest.value++
         setContent {

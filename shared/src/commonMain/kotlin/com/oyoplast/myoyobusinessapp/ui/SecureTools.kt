@@ -253,6 +253,7 @@ internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRe
             link.message.value="تعذر قراءة هوية الدفتر";return@LaunchedEffect
         }
         link.syncEnabled.value=runCatching{books.setting("sync.enabled.$book")=="yes"}.getOrDefault(false)
+        if(link.syncEnabled.value)link.syncMessage.value=runCatching{books.setting("sync.last.$book").orEmpty()}.getOrDefault("")
         var cursor=0L
         var pending=0
         var imported=0

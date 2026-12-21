@@ -16,6 +16,7 @@ private data class RemoteBranch(val id:String,val label:String)
 internal fun readBranchLink(books:DeviceBooks,id:String):BookLink = BookLink().also { link ->
     link.bound.value=runCatching { books.setting("connect.book.$id").orEmpty() }.getOrDefault("")
     link.syncEnabled.value=runCatching { books.setting("sync.enabled.$id")=="yes" }.getOrDefault(false)
+    if(link.syncEnabled.value)link.syncMessage.value=runCatching{books.setting("sync.last.$id").orEmpty()}.getOrDefault("")
 }
 
 @Composable

@@ -72,7 +72,7 @@ internal actual fun postingReader(): suspend (String) -> String {
 }
 
 @Synchronized
-private fun deviceSecret(context: android.content.Context, code: String): String {
+internal fun deviceSecret(context: android.content.Context, code: String): String {
     val p=code.split('|',limit=4)
     val slot=p[2]
     require(slot in listOf("owner","personal","business"))
@@ -104,7 +104,7 @@ private fun deviceSecret(context: android.content.Context, code: String): String
 }
 
 /** Same authenticated HTTPS session as the existing service. Never expose cookies to Compose. */
-private fun connectJson(base: String, body: String): String {
+internal fun connectJson(base: String, body: String): String {
     require(body.length <= 8_200_000)
     val cookies = android.webkit.CookieManager.getInstance()
     val endpoint = "$base/connect/api"
