@@ -75,7 +75,7 @@ private fun layoutPages(title:String,body:String):List<List<StaticLayout>> {
             textSize=if(index<2)19f else 13f
             typeface=Typeface.create("sans-serif",if(index<2)Typeface.BOLD else Typeface.NORMAL)
         }
-        val layout=StaticLayout.Builder.obtain(row,0,row.length,515,paint).setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        val layout=StaticLayout.Builder.obtain(row,0,row.length,paint,515).setAlignment(Layout.Alignment.ALIGN_NORMAL)
             .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_RTL).setIncludePad(true).build()
         if(height+layout.height+5>740&&pages.last().isNotEmpty()){
             pages.add(mutableListOf());height=0
