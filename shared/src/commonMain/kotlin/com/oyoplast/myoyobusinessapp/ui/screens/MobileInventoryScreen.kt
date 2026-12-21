@@ -15,13 +15,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.model.*
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoGradientBrush
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimaryDeep
 
@@ -37,6 +42,8 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
     var selectedId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(0) }
+    var category by remember { mutableStateOf("all") }
+    var status by remember { mutableStateOf("all") }
     var barcode by remember { mutableStateOf("") }
     var message by remember { mutableStateOf<String?>(null) }
     var countProduct by remember { mutableStateOf<Product?>(null) }
@@ -67,51 +74,131 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
             }
         }
         when (page) {
-            InventoryPage.HOME -> LazyColumn(Modifier.fillMaxSize().padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    // Reference values stock at selling prices and says so explicitly
-                    // (inventory.tsx:48: "قيمة المخزون بأسعار البيع"). inventoryValue is the
-                    // cost figure, so it must not be labelled as a sale value.
-                    val saleValue = runCatching {
-                        products.fold(0L) { sum, p -> checkedAdd(sum, (p.sellPrice * p.stockQuantity).toLong()) }.rials()
-                    }.getOrNull()
-                    AmountBanner("قيمة المخزون بأسعار البيع", saleValue ?: "تعذّر الحساب", "box", { stockList(0) })
-                }
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        InventoryMetric("إجمالي الأصناف", products.size.toString(), Modifier.weight(1f)){stockList(0)}
-                        InventoryMetric("متوفر", (products.size - empty.size).toString(), Modifier.weight(1f)){stockList(1)}
-                        InventoryMetric("نفد المخزون", empty.size.toString(), Modifier.weight(1f)){stockList(2)}
+            InventoryPage.HOME -> Column(Modifier.fillMaxSize().background(OyoCss.background)) {
+                // Blue header — port of BlueHeader in components/oyo/Headers.tsx
+                Column(Modifier.fillMaxWidth().background(OyoGradientBrush).padding(top = 8.dp)) {
+                    Text("OYO Business OS", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Glyph("boxes", Color.White, Modifier.size(24.dp))
+                            Text("المخزون", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        Glyph("back", Color.White, Modifier.size(22.dp))
                     }
+                    Box(Modifier.fillMaxWidth().height(16.dp)
+                        .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                        .background(OyoCss.background))
                 }
-                item { Heading("إدارة المخزون") }
-                item {
-                    QuickActions(listOf(
-                        OyoAction("الأصناف","box","list"){stockList(0)},
-                        OyoAction("إضافة صنف","plus","add"){navigate(InventoryPage.ADD)},
-                        OyoAction("الباركود","scan","barcode"){barcode="";navigate(InventoryPage.BARCODE)},
-                        OyoAction("المخازن","store","warehouses"){navigate(InventoryPage.WAREHOUSES)}
-                    ),"inventory")
+
+                val saleValue = runCatching {
+                    products.fold(0L) { sum, p -> checkedAdd(sum, (p.sellPrice * p.stockQuantity).toLong()) }
+                }.getOrNull()
+                val unitsTotal = products.sumOf { it.stockQuantity.toLong() }
+                val categories = listOf("all" to "كل الفئات") + products.map { it.category }.filter { it.isNotBlank() }
+                    .distinct().map { it to it }
+                val statusFilters = listOf("all" to "كل الحالات", "available" to "متوفر", "out" to "نفد المخزون")
+                val filtered = products.filter { p ->
+                    val q = query.trim()
+                    (q.isEmpty() || p.name.contains(q, true) || p.barcode.contains(q, true)) &&
+                        (category == "all" || p.category == category) &&
+                        when (status) { "available" -> p.stockQuantity > 0.0; "out" -> p.stockQuantity == 0.0; else -> true }
                 }
-                item {
-                    Panel(Modifier.fillMaxWidth()){
-                        MenuRow("متجر المحل","store",{navigate(InventoryPage.STORE)},"المنتجات المنشورة والسلة")
-                        MenuRow("طلبات المتجر","list",{navigate(InventoryPage.ORDERS)},"قبول الطلبات أو رفضها")
-                        MenuRow("المخازن والتحويلات","transfer",{navigate(InventoryPage.WAREHOUSES)},"نقل البضاعة بين المخازن")
+
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft)
+                            .padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Glyph("store", OyoCss.primaryDeep, Modifier.size(16.dp))
+                            Text("بيانات تجريبية موحدة · ليست أرصدة فعلية للفروع", fontSize = 12.sp, color = OyoCss.primaryDeep)
+                        }
                     }
-                }
-                item {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("تنبيهات انخفاض المخزون", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                        TextButton(onClick = { filter = 2; query = ""; navigate(InventoryPage.LIST) }) { Text("عرض الكل") }
+                    item {
+                        Panel(Modifier.fillMaxWidth()) {
+                            Text("قيمة المخزون بأسعار البيع", fontSize = 14.sp, color = OyoCss.mutedForeground)
+                            Text(saleValue?.let { it.rials() + " ريال" } ?: "تعذّر الحساب", fontSize = 30.sp,
+                                fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                            Text("ليست تكلفة شراء أو قيمة محاسبية", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                            HorizontalDivider(Modifier.padding(top = 12.dp), color = OyoCss.border)
+                            Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("عدد الأصناف", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                                    Text(products.size.toString(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text("إجمالي وحدات البيع", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                                    Text(unitsTotal.toString(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                }
+                            }
+                        }
                     }
-                }
-                if (low.isEmpty()) item { Text("لا توجد أصناف وصلت إلى حد التنبيه.") }
-                items(low.take(5), key = { "low-" + it.id }) { InventoryItemCard(it) { open(it) } }
-                if(products.isNotEmpty()) {
-                    item { Heading("أصناف من المخزون") }
-                    items(products.take(4),key={"preview-"+it.id}){ InventoryItemCard(it){open(it)} }
+                    item {
+                        Row(Modifier.fillMaxWidth().height(48.dp).oyoCard(RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Glyph("search", OyoCss.mutedForeground, Modifier.size(20.dp))
+                            Box(Modifier.weight(1f)) {
+                                if (query.isEmpty()) Text("ابحث باسم الصنف أو رمزه...", fontSize = 14.sp, color = OyoCss.mutedForeground)
+                                BasicTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                                    textStyle = TextStyle(fontSize = 14.sp, color = OyoCss.foreground))
+                            }
+                        }
+                    }
+                    item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(categories) { (id, label) -> OyoChip(label, category == id) { category = id } }
+                        }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            statusFilters.forEach { (id, label) ->
+                                val active = status == id
+                                Text(label, Modifier.clip(RoundedCornerShape(8.dp))
+                                    .background(if (active) OyoCss.primarySoft else Color.Transparent)
+                                    .clickable { status = id }.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                    color = if (active) OyoCss.primary else OyoCss.mutedForeground)
+                            }
+                        }
+                    }
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("الأصناف", Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                            Text("${filtered.size} أصناف", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                        }
+                    }
+                    items(filtered, key = { "inv-" + it.id }) { p ->
+                        Row(Modifier.fillMaxWidth().oyoCard().clickable { open(p) }.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ProductImage(p, 64.dp, 12.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(p.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(p.unit, fontSize = 12.sp, color = OyoCss.mutedForeground)
+                                Text(p.sellPrice.rials() + " ريال", fontSize = 14.sp, color = OyoCss.foreground)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(p.stockQuantity.toLong().toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                                    Text("وحدة متوفرة", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                                }
+                                Glyph("chevronLeft", OyoCss.mutedForeground, Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                    if (filtered.isEmpty()) item {
+                        EmptyState("لا توجد أصناف مطابقة", "إعادة ضبط البحث", "box")
+                    }
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Glyph("box", OyoCss.mutedForeground, Modifier.size(16.dp))
+                            Text("  عرض فقط · الجرد وتعديل الكميات غير مفعّلين", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                        }
+                    }
                 }
             }
             InventoryPage.LIST -> Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
