@@ -61,8 +61,8 @@ class ConnectNotificationReceiver : BroadcastReceiver() {
         if (fresh.isEmpty()) return
         if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL, "إشعارات OYO Connect", NotificationManager.IMPORTANCE_HIGH))
-        val open = PendingIntent.getActivity(context, 0, Intent(context, ConnectActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL, "إشعارات أويو", NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).putExtra("oyo.inbox",true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("مستند مالي وارد")
             .setContentText(if (fresh.size == 1) "لديك مستند جديد للمراجعة" else "لديك ${fresh.size} مستندات جديدة للمراجعة")

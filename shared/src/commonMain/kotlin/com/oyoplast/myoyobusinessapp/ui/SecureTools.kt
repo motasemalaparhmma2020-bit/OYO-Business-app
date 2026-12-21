@@ -30,7 +30,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
     link: BookLink, individual: Boolean, books: DeviceBooks? = null) {
     // No peer pairing, password, or manual redemption; the current Connect
     // session can be explicitly associated with this local book once.
-    val open = connectLauncher()
+    val open = LocalExchangeNavigation.current
     var dialog by remember { mutableStateOf(false) }
     var confirmBinding by remember { mutableStateOf(false) }
 
@@ -38,7 +38,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
     Column(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
         Heading(if(individual)"خدمات الحساب الشخصي" else "خدمات النشاط التجاري")
         Panel(Modifier.fillMaxWidth()){
-            MenuRow("OYO Connect","transfer",{ unavailable=open==null || runCatching{open.invoke()}.isFailure },"ابحث برقم الهاتف وأرسل العمليات بالريال اليمني")
+            MenuRow("المعاملات المالية","transfer",{ unavailable=open==null || runCatching{open.invoke("all")}.isFailure },"السندات والفواتير والبحث برقم الهاتف")
             if(unavailable) Text("لم يُضبط رابط الخدمة الآمن لهذا الإصدار.",color=OyoCss.destructive)
             HorizontalDivider()
             MenuRow("مساعد أويو","spark",{dialog=true},if(individual)"اسأل عن المصروفات والادخار" else "اسأل عن الأرباح والمبيعات")
@@ -46,7 +46,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
         Panel(Modifier.fillMaxWidth()){
             val page=link.account.value
             Text("الترحيل إلى الدفتر المحلي", style=MaterialTheme.typography.titleMedium)
-            Text(link.message.value.ifBlank { "افتح OYO Connect بحسابك ثم ارجع إلى هنا." },
+            Text(link.message.value.ifBlank { "افتح المعاملات المالية لتسجيل حسابك مرة واحدة." },
                 color=OyoCss.mutedForeground,fontSize=13.sp)
             if (page!=null && books!=null && link.bound.value=="" && link.canBind.value) {
                 Text("حساب أويو: "+page.phone, fontSize=13.sp)
@@ -174,6 +174,7 @@ internal fun SyncRunner(business: BusinessRepository, personal: PersonalReposito
 internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRepository?,
     books:DeviceBooks?, link:BookLink, book:String) {
     val call=postingReader()
+    val ready=LocalOyoSessionReady.current
     LaunchedEffect(books,business,personal,book) {
         if(books==null){link.message.value="تخزين إعدادات الدفتر غير متاح";return@LaunchedEffect}
         link.bound.value=runCatching { books.setting("connect.book.$book").orEmpty() }.getOrElse {
@@ -187,16 +188,20 @@ internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRe
                 val raw=call("book-feed|$cursor")
                 val page=ConnectBookPage.parse(raw)
                 link.account.value=page
+                if(page!=null && page.eligible(business,personal)) ready()
                 link.canBind.value=page!=null && page.personal==(book=="personal") && page.eligible(business,personal)
                 val bound=link.bound.value
                 if(page==null){
-                    link.message.value=if(raw=="expired")"سجّل الدخول إلى OYO Connect بالرقم أولًا" else "بانتظار اتصال OYO Connect"
+                    link.message.value=if(raw=="expired")"سجّل حساب أويو من المعاملات المالية" else "بانتظار اتصال خدمة المعاملات"
                     cursor=0;pending=0;imported=0
                 }else if(!link.canBind.value){
                     link.message.value=if(book=="personal")"طابق رقم الملف الشخصي ونوع الحساب والريال اليمني" else "يلزم حساب تاجر أو مورد ودفتر المالك المحفوظ"
                     cursor=0;pending=0;imported=0
                 }else if(bound.isNullOrBlank()){
-                    link.message.value="أكد الهاتف مرة واحدة لتفعيل الترحيل في دفتر الجهاز"
+                    if(book=="personal" && page.eligible(business,personal) && runCatching { books.saveSetting("connect.book.$book",page.account) }.getOrDefault(false)) {
+                        link.bound.value=page.account
+                        link.message.value="تم ربط الدفتر الشخصي بحساب أويو"
+                    } else link.message.value="أكد الدفتر التجاري مرة واحدة لتفعيل الترحيل"
                     cursor=0;pending=0;imported=0
                 }else if(bound!=page.account){
                     link.message.value="الحساب الحالي لا يطابق الدفتر المرتبط؛ لم تُنقل أي بيانات"

@@ -30,10 +30,10 @@ class OyoConnectMessagingService : FirebaseMessagingService() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL,"إشعارات أويو",NotificationManager.IMPORTANCE_HIGH))
-        val launch = PendingIntent.getActivity(this, 9408, Intent(this, ConnectActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val launch = PendingIntent.getActivity(this, 9408, Intent(this, MainActivity::class.java).putExtra("oyo.inbox",true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         // No financial or personal details on the lock screen. The app fetches its own inbox.
         manager.notify(9408, NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_email)
-            .setContentTitle("أويو • تحديث مالي").setContentText("لديك تحديث في OYO Connect؛ افتح التطبيق للمراجعة.")
+            .setContentTitle("أويو • تحديث مالي").setContentText("لديك تحديث مالي؛ افتح أويو للمراجعة.")
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(launch).build())
     }
     companion object {

@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.ui.LocalGoogleDriveBackup
+import com.oyoplast.myoyobusinessapp.ui.LocalExchangeNavigation
+import com.oyoplast.myoyobusinessapp.ui.OyoFinancialAlerts
 import com.oyoplast.myoyobusinessapp.ui.personalDriveBook
 import kotlin.math.abs
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
@@ -95,6 +97,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
 }
 
 @Composable private fun PersonalFinanceContent(repository:PersonalRepository,services:(@Composable () -> Unit)?,onChangeAccount:()->Unit){
+    val exchange = LocalExchangeNavigation.current
     val scope = rememberCoroutineScope()
     var settingsError by remember { mutableStateOf(false) }
     var tab by remember{mutableStateOf(0)}
@@ -129,13 +132,18 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                 alerts.isNotEmpty(),"personal-notifications",logoSubtitle="Personal"){showPage("الإشعارات")}
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screenScroll).padding(horizontal=12.dp).testTag("personal-screen-"+tab),
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
+                if (page==null && tab==0 && exchange!=null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    Button(onClick={exchange("send")},modifier=Modifier.weight(1f)){Text("إرسال سند أو فاتورة")}
+                    OutlinedButton(onClick={exchange("inbox")},modifier=Modifier.weight(1f)){Text("الوارد")}
+                }
                 if(!repository.durable) Text("معاينة فقط: الحفظ الدائم غير متاح.",color=OyoCss.destructive,fontSize=12.sp)
                 if(page!=null){
                     Row(verticalAlignment=Alignment.CenterVertically){Heading(page.orEmpty());Spacer(Modifier.weight(1f));TextButton({backPage()}){Text("رجوع")}}
                     when(page){
                         "خدمات أويو"->{ services?.invoke() }
                         "الإشعارات"->Panel(Modifier.fillMaxWidth()){
-                            if(alerts.isEmpty())Text("لا توجد تنبيهات حالياً.") else alerts.forEach{Text(it,color=OyoCss.destructive);HorizontalDivider()}
+                            if(exchange!=null) OyoFinancialAlerts()
+                            if(alerts.isEmpty())Text("لا توجد تنبيهات محلية حالياً.") else alerts.forEach{Text(it,color=OyoCss.destructive);HorizontalDivider()}
                         }
                         "آخر الحركات","التقارير المالية","مصروفي هذا الشهر"->{
                             if(page=="التقارير المالية"){

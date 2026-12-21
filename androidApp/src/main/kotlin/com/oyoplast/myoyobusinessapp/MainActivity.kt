@@ -1,6 +1,13 @@
 package com.oyoplast.myoyobusinessapp
 
 import android.os.Bundle
+import android.content.Intent
+import android.os.Build
+import android.content.pm.PackageManager
+import android.Manifest
+import androidx.compose.runtime.mutableStateOf
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoSessionReady
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoInboxRequest
 import com.oyoplast.myoyobusinessapp.data.SqliteBusinessStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -11,6 +18,31 @@ import com.oyoplast.myoyobusinessapp.ui.LocalGoogleDriveBackup
 import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
+    private val inboxRequest = mutableStateOf(0)
+    private var pushStarted = false
+    private var lastPushAttempt = -60_000L
+
+    private fun enableOyoNotifications() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastPushAttempt < 60_000L) return
+        lastPushAttempt = now
+        val origin = packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
+            .metaData?.getString("oyo.connect.origin").orEmpty()
+        if (!Regex("https://[A-Za-z0-9.-]+(:[0-9]+)?").matches(origin)) return
+        if (!pushStarted) {
+            pushStarted = true
+            ConnectNotificationReceiver.schedule(this, origin)
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 411)
+        }
+        OyoConnectMessagingService.enable(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra("oyo.inbox", false)) inboxRequest.value++
+    }
     private val googleDrive by lazy { AndroidGoogleDriveBackup(this) }
     private val businessStore by lazy { SqliteBusinessStore(applicationContext) }
     private val personalStore by lazy { SqliteBusinessStore(applicationContext, personal = true) }
@@ -28,8 +60,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        if (intent?.getBooleanExtra("oyo.inbox", false) == true) inboxRequest.value++
         setContent {
-            CompositionLocalProvider(LocalGoogleDriveBackup provides googleDrive) {
+            CompositionLocalProvider(LocalGoogleDriveBackup provides googleDrive,
+                LocalOyoSessionReady provides { enableOyoNotifications() },
+                LocalOyoInboxRequest provides inboxRequest.value) {
                 App(businessStore, personalStore, books = books)
             }
         }

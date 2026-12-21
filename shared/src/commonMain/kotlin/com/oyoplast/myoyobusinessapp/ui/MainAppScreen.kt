@@ -68,7 +68,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         check(!personalStorageFailed) { "Personal storage unavailable" }
         if (personalSession != null) PersonalRepository.openAsync(personalSession) else PersonalRepository(personalStorage)
     } }
-    val launch=connectLauncher()
+    var exchangePage by remember { mutableStateOf<String?>(null) }
+    val inboxRequest = LocalOyoInboxRequest.current
     var binding by remember { mutableStateOf("") }
     // OYO-SYNC-01: phone is a search identity, not proof of account ownership.
     // Saved device links are read for automatic sync only; there is no manual
@@ -138,6 +139,12 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     }
     var cartOpen by remember { mutableStateOf(false) }
     var pendingTab by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(inboxRequest, binding) {
+        if (inboxRequest > 0 && binding == "none" && !cartOpen) exchangePage = "inbox"
+    }
+    val openExchange: (String) -> Unit = { page ->
+        if (!demoShowcase && binding == "none" && !cartOpen && additional == null) exchangePage = page
+    }
     var quickAdd by remember { mutableStateOf(false) }
     var serviceSaveFailed by remember { mutableStateOf(false) }
     var homeServiceIds by remember { mutableStateOf(DefaultHomeServiceIds) }
@@ -145,7 +152,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         homeServiceIds = parseHomeServiceIds(runCatching { books?.setting("home.services.$active") }.getOrNull())
     }
     OyoTheme {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalExchangeNavigation provides openExchange) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = OyoBackdrop
@@ -156,7 +164,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                 if(preferenceFailed) AlertDialog(onDismissRequest={preferenceFailed=false},
                     text={Text("تعذّر تذكّر الحساب على الجهاز. يمكنك متابعة العمل.")},
                     confirmButton={TextButton({preferenceFailed=false}) {Text("حسنًا")}})
-                when (appMode) {
+                if(exchangePage != null && binding=="none" && !demoShowcase) {
+                    OyoExchangeScreen(exchangePage.orEmpty(), person?.profile?.name.orEmpty(), person?.profile?.phone.orEmpty(),
+                        if(appMode==AppMode.BUSINESS)"shop" else "personal", close={exchangePage=null})
+                } else when (appMode) {
                     AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
                         books.takeIf { binding=="none" }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
                         demoShowcase=false; previousBook=active?.takeUnless { it=="personal" }
@@ -182,8 +193,9 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             } else Column(Modifier.fillMaxSize()) {
                                 if (googleDrive != null) TextButton(onClick = { restoring = true }) { Text("استعادة حساب من Google Drive") }
                                 PersonalSetupScreen(person) {
-                                    active=previousBook
-                                    appMode=AppMode.NONE
+                                    active="personal"
+                                    appMode=AppMode.PERSONAL
+                                    if(binding=="none" && !demoShowcase) exchangePage="all"
                                 }
                             }
                         }
@@ -252,8 +264,16 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     if(showBackup && repository.canPerform(BusinessAction.BACKUP)){
                                         EncryptedBusinessBackup(repository, cloudAvailable = !demoShowcase && additional == null && storage != null){showBackup=false}
                                     }else when(tab){
-                                        0 -> DashboardScreen(repository,::open,homeServiceIds,
-                                            if (books == null) null else ({ open(17) }))
+                                        0 -> Column(Modifier.fillMaxSize()) {
+                                            if (!staff && !demoShowcase && additional==null && binding=="none") {
+                                                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                                    Button(onClick={openExchange("send")},modifier=Modifier.weight(1f)){Text("إرسال سند أو فاتورة")}
+                                                    OutlinedButton(onClick={openExchange("inbox")},modifier=Modifier.weight(1f)){Text("الوارد")}
+                                                }
+                                            }
+                                            Box(Modifier.weight(1f)){DashboardScreen(repository,::open,homeServiceIds,
+                                                if (books == null) null else ({ open(17) }))}
+                                        }
                                         1 -> PosScreen(repository) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
                                         3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
@@ -501,10 +521,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                             fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
                                                     }
                                                 }
-                                                if (launch != null) {
-                                                    Panel(Modifier.fillMaxWidth()) {
-                                                        MenuRow("إشعارات OYO Connect", "bell", launch)
-                                                    }
+                                                if (!staff && !demoShowcase && additional==null && binding=="none") {
+                                                    OyoFinancialAlerts()
                                                 }
                                             }
                                             if (noticeSheet) {
@@ -570,7 +588,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Glyph("cloud", OyoCss.primaryForeground, Modifier.size(20.dp))
                                         Text("المزامنة", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
-                                        Text("غير مفعّلة", fontSize = 13.sp,
+                                        Text(businessLink.message.value.ifBlank { "حفظ محلي" }, fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                                     }
                                 }
@@ -602,7 +620,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if(binding=="none"){
-                                            Text("دفتر محلي. البحث والتبادل عبر رقم الهاتف في OYO Connect، دون رمز ربط أو كلمة مزامنة.")
+                                            Text("دفتر محلي. استخدم قسم المعاملات المالية للتبادل عبر رقم الهاتف.")
                                         }else {
                                             Text(repository.demoRole.title)
                                             TextButton(onClick={showRole=false;lock()}) { Text("قفل الجهاز") }

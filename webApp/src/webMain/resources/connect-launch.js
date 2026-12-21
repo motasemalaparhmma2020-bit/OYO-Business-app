@@ -20,6 +20,14 @@ globalThis.oyoOpenConnect = async () => {
 globalThis.oyoRedeem = async (code,done) => {
   if(code.startsWith('device|')){done(await deviceSecret(code).catch(()=>'error'));return}
   let value = ''
+  if(code.startsWith('api|')){
+    try {
+      const r=await fetch('/connect/api',{method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},body:code.slice(4),signal:AbortSignal.timeout(20000)})
+      const body=await r.text(); if(body.length>2000000)throw Error('response too large')
+      done(String(r.status)+'\n'+body)
+    } catch { done('0\n{}') }
+    return
+  }
   try {
     const feed = code.startsWith('book-feed|')
     const result = await fetch(feed ? '/connect/book-feed' : code.includes('|') ? '/connect/sync' : '/connect/redeem', {

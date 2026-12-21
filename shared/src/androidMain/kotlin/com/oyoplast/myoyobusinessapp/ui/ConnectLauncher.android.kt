@@ -34,6 +34,7 @@ internal actual fun postingReader(): suspend (String) -> String {
         withContext(Dispatchers.IO) {
             if(code.startsWith("device|"))return@withContext runCatching { deviceSecret(app,code) }.getOrDefault("error")
             requireNotNull(base)
+            if (code.startsWith("api|")) return@withContext connectJson(base, code.substringAfter("|"))
             val feed = code.startsWith("book-feed|")
             val sync = code.contains('|')
             val target = if (feed) "book-feed" else if (sync) "sync" else "redeem"
@@ -100,4 +101,43 @@ private fun deviceSecret(context: android.content.Context, code: String): String
     c.updateAAD(slot.encodeToByteArray())
     val encoded=android.util.Base64.encodeToString(c.iv+c.doFinal(p[3].encodeToByteArray()),android.util.Base64.NO_WRAP)
     return if(prefs.edit().putString(slot,encoded).commit())"ok" else "error"
+}
+
+/** Same authenticated HTTPS session as the existing service. Never expose cookies to Compose. */
+private fun connectJson(base: String, body: String): String {
+    require(body.length <= 100_000)
+    val cookies = android.webkit.CookieManager.getInstance()
+    val endpoint = "$base/connect/api"
+    val conn = URL(endpoint).openConnection() as HttpsURLConnection
+    try {
+        conn.instanceFollowRedirects = false
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.useCaches = false
+        conn.connectTimeout = 10000
+        conn.readTimeout = 20000
+        conn.setRequestProperty("Origin", base)
+        conn.setRequestProperty("Content-Type", "application/json")
+        cookies.getCookie(endpoint)?.let { conn.setRequestProperty("Cookie", it) }
+        conn.outputStream.use { it.write(body.encodeToByteArray()) }
+        val status = conn.responseCode
+        if (status in 200..299) {
+            conn.headerFields.entries.filter { it.key?.equals("Set-Cookie", true) == true }
+                .flatMap { it.value }.forEach { cookies.setCookie(endpoint, it) }
+            cookies.flush()
+        }
+        val input = if (status in 200..299) conn.inputStream else conn.errorStream
+        val result = input?.bufferedReader()?.use { reader ->
+            val out = StringBuilder()
+            val buffer = CharArray(4096)
+            while (true) {
+                val n = reader.read(buffer)
+                if (n < 0) break
+                require(out.length + n <= 2_000_000)
+                out.append(buffer, 0, n)
+            }
+            out.toString()
+        }.orEmpty()
+        return "$status\n$result"
+    } finally { conn.disconnect() }
 }
