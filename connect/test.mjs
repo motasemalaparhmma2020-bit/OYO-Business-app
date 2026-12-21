@@ -12,7 +12,8 @@ const edge=process.argv.includes('--edge')
 const origin=edge?'https://test.invalid':'http://127.0.0.1:18787'
 const worker=edge?await (await import('./worker-test.mjs')).createFixture():null
 const send=worker?worker.dispatchFetch.bind(worker):fetch
-const start=()=>service({path:dir+'/test.sqlite',origin,legacyEnrollment:true}).listen(18787,'127.0.0.1')
+const googleAudience='test.apps.googleusercontent.com'
+const start=()=>service({path:dir+'/test.sqlite',origin,legacyEnrollment:true,driveClient:googleAudience}).listen(18787,'127.0.0.1')
 let server=edge?null:start()
 function client(){
   let cookie='',uid
@@ -21,7 +22,8 @@ function client(){
     const r=await send(origin+'/connect/api',{method:'POST',headers:{connection:'close',cookie,origin,'content-type':'application/json'},body:JSON.stringify({uid,op,...data})})
     const v=await r.json()
     assert.equal(r.status,expected,op+' '+JSON.stringify(v))
-    if(r.headers.has('set-cookie')&&op==='login'){cookie=r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');uid=v.id}
+    if(r.headers.has('set-cookie')&&['login','googleAuthenticate'].includes(op)){cookie=r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');if(v.id)uid=v.id}
+    if(op==='me'&&r.ok)uid=v.id
     return v
   }
 }
@@ -50,6 +52,26 @@ try{
     const phone='+96770000000'+i
     const creds={phone,name:'اختبار '+i,kind:['shop','personal','supplier'][i]}
     await call('login',creds)
+  }
+  if(!edge){
+    // Mock only Google's public certificates; the service still verifies a real RSA signature.
+    const originalFetch=globalThis.fetch
+    globalThis.fetch=async(url,options)=>url==='https://www.googleapis.com/oauth2/v3/certs'
+      ? new Response(JSON.stringify({keys:[key]}),{status:200}) : originalFetch(url,options)
+    try{
+      const first=await a('googleChallenge')
+      const token=makeToken({nonce:first.nonce})
+      await a('googleAuthenticate',{nonce:first.nonce,idToken:token})
+      assert.equal((await a('me')).googleLinked,true)
+      await a('googleAuthenticate',{nonce:first.nonce,idToken:token},401)
+      const other=await b('googleChallenge')
+      await b('googleAuthenticate',{nonce:other.nonce,idToken:makeToken({nonce:other.nonce})},409)
+      const fresh=client(),challenge=await fresh('googleChallenge')
+      await fresh('googleAuthenticate',{nonce:challenge.nonce,idToken:makeToken({nonce:challenge.nonce})})
+      assert.equal((await fresh('me')).id,(await a('me')).id)
+      const unlinked=client(),bad=await unlinked('googleChallenge')
+      await unlinked('googleAuthenticate',{nonce:bad.nonce,idToken:makeToken({nonce:bad.nonce,sub:'unknown'})},403)
+    }finally{globalThis.fetch=originalFetch}
   }
   await client()('login',{phone:'+966700000001',name:'خارج اليمن',kind:'personal'},400)
   const found=await a('lookup',{phone:'+967700000001'})

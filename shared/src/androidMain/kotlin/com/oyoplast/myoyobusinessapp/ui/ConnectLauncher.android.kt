@@ -133,7 +133,7 @@ private fun connectJson(base: String, body: String): String {
             while (true) {
                 val n = reader.read(buffer)
                 if (n < 0) break
-                require(out.length + n <= 2_000_000)
+                require(out.length + n <= 3_000_000)
                 out.append(buffer, 0, n)
             }
             out.toString()
