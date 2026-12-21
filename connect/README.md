@@ -1,168 +1,24 @@
-# OYO Connect | Firebase-Based Service
+# OYO Connect — تجربة الربط بالهاتف
 
-**🎉 تم الانتقال من Cloudflare إلى Firebase** ✅
+خادم Cloudflare Worker + Durable Object SQLite الأصلي (`OyoLedger`, `oyo-ledger-v1`). لا تغيير لاسم الدفتر أو حذف قاعدة البيانات. Firebase مخصص للإشعار الفوري للأندرويد؛ ليس قاعدة محاسبية ثانية. تحفظ المستندات والقيود في Connect؛ دفتر Kotlin المحلي ليس تلقائيًا مستوردًا من كشف التبادل الجديد، ويلزم تطابق الأطراف والأصناف والصناديق لتسجيله محليًا بأمان.
 
-تعمل خدمة Connect مع مشروع Kotlin من شاشة اختيار الحساب. يفتحها أندرويد داخل ConnectActivity. يسمح الجهاز غير المرتبط باستخدام محلي مستقل.
+## تدفق التجربة
+- أول تسجيل: رقم يمني يبدأ بـ7 من 9 أرقام واسم ونوع حساب. **لم يُتحقق من ملكية الرقم**. لا OTP ولا SMS مدفوع. تحفظ جلسة وخاصية الجهاز عبر HttpOnly cookies. الرقم المسجل لا يقبل دخولًا من جهاز جديد بالرقم وحده؛ لا مسار استرداد حتى تفعيل التحقق. لا تستخدم بيانات العملاء الحقيقية أو مبالغ حقيقية في الاختبار، ولا تنشر التجربة لعموم الناس قبل توثيق الرقم.
+- البحث بالرقم يظهر الاسم ونوع الحساب فقط؛ إرسال سند قبض/صرف أو فاتورة بيع/شراء، ثم تأكيد. لا تحويل أموال؛ تسجل وثيقة معلقة. لدى الطرف الآخر إشعار داخل Connect وتحديث WebSocket، وعند الموافقة يسجل الخادم قيدين متقابلين ذريًا. الإعادة بنفس معرف المستند لا تكرر القيود. الرفض لا يرحّل. صندوق إرسال محلي عند الانقطاع.
+- واتساب وSMS اختياريان عبر تطبيقات الجهاز، وليس إرسالًا تلقائيًا من خادم أويو. إشعار Firebase لا يحتوي على أسماء أو أرقام أو مبالغ.
+- لا إصدار لأكواد الربط أو الترحيل اليدوي في الإنتاج. يحتفظ الخادم بقراءة الروابط التاريخية والنسخ المشفرة دون حذف بياناتها. لا صلاحية مالك بالرقم المجرد.
 
----
+## النشر
+`wrangler.jsonc` يخدم `web-dist` ويشغّل Worker لواجهات `/connect/*` و`/store/api`. يعمل البناء القديم `bash scripts/cloudflare-build.sh` أو GitHub Actions، ويجمع Kotlin/Wasm ثم Connect. تحقق من `/connect/ready` (هيدر `X-Oyo-Connect: 1`) قبل أي اختبار حي. إن كانت أسرار GitHub `CLOUDFLARE_API_TOKEN` و`CLOUDFLARE_ACCOUNT_ID` غير مضبوطة، يتم تخطي خطوة نشر Actions؛ يلزم Workers Builds المرتبط بـ main أو ضبط الأسرار من لوحة GitHub. لا تخزن رموز الوصول في المستودع.
 
-## 🚀 نشر Firebase (الجديد)
+## تفعيل Firebase Cloud Messaging (بعد الربط الفعلي بالمشروع)
+1. داخل مشروع Firebase المعتمد: أضف تطبيق Android بالحزمة `com.oyoplast.myoyobusinessapp` وفعّل Cloud Messaging HTTP v1 API.
+2. ضع JSON لحساب خدمة ذي صلاحية إرسال FCM في Secret الـWorker `FCM_SERVICE_ACCOUNT_JSON` (من لوحة Cloudflare أو `wrangler secret put FCM_SERVICE_ACCOUNT_JSON`). لا تضع المفتاح في Git أو الهاتف أو المحادثة. يستخدم الخادم OAuth 2.0 ويصفّ الإشعارات الخاصة بكل جلسة، مع محاولات عند التعطل.
+3. عند بناء APK، عيّن خصائص Gradle العامة `oyoFirebaseAppId`, `oyoFirebaseApiKey`, `oyoFirebaseProjectId`, `oyoFirebaseSenderId` من إعدادات تطبيق Firebase. يمكن وضعها في `~/.gradle/gradle.properties` أو متغيرات `ORG_GRADLE_PROJECT_...`. هذه بيانات عميل لا مفتاح حساب الخدمة. عند غيابها يعمل التطبيق دون FCM مع إشعارات Connect داخل الصفحة وفحص Android الدوري السابق. لا يدّعي التطبيق وصول FCM دون إعداد مشروع فعلي.
+4. فعّل إذن الإشعارات، وسجّل حسابين تجريبيين على جهازين مختلفين، أرسل سندًا من أحدهما، افتح إشعار الآخر وراجع المستند. تحقق من تكرار الإرسال والاعتماد والرفض وإعادة فتح التطبيق. نسخة الويب تستقبل التحديث داخل Connect عبر WebSocket؛ إشعار متصفح مغلق عبر FCM Web غير مفعّل.
 
-### 1️⃣ التجهيز الأولي
-
-```bash
-# Install Firebase CLI
-npm install -g firebase-tools
-
-# Login to Google
-firebase login
-
-# Create Firebase project
-firebase projects:create oyo-business-app
-```
-
-### 2️⃣ إعداد Firebase Console
-
-1. اذهب إلى https://console.firebase.google.com
-2. انقر "Create Project" واسم المشروع "oyo-business-app"
-3. فعّل هذه الخدمات:
-   - ✅ Authentication (Phone Number)
-   - ✅ Realtime Database
-   - ✅ Cloud Messaging (FCM)
-   - ✅ Cloud Storage
-
-### 3️⃣ الإعدادات والتكوين
-
-```bash
-# Initialize Firebase in project
-firebase init
-
-# Copy Firebase config
-# → Go to Project Settings
-# → Copy Web SDK config
-# → Paste into FirebaseConfig.kt
-```
-
-### 4️⃣ اختبر على Firebase Emulator
-
-```bash
-# Start emulator
-firebase emulators:start
-
-# Run tests
-npm test
-```
-
-### 5️⃣ النشر
-
-```bash
-# Deploy to production
-firebase deploy --only database,functions,storage
-```
-
----
-
-## 📂 الملفات المتعلقة
-
-| الملف | الوصف |
-|------|-------|
-| `../docs/firebase-migration-plan.md` | الهندسة الكاملة والـ Schema |
-| `../docs/FIREBASE_GETTING_STARTED.md` | خطوات التطبيق خطوة بخطوة |
-| `../shared/src/.../firebase/` | الكود الأساسي (Kotlin) |
-| `../START_HERE.md` | ملخص سريع |
-
----
-
-## 🏗️ البنية الأساسية
-
-### Database Structure
-
-```
-Firebase Realtime DB
-├─ /users/{userId}
-│  └─ profile, phone, kind, createdAt
-├─ /transactions/{transactionId}
-│  └─ sender, receiver, amount, status, items
-├─ /ledgers/{userId}
-│  └─ accounts, balance, pending
-└─ /sync-queue/{userId}
-   └─ pending transactions to sync
-```
-
-### Security Rules
-
-```
-✅ User can only read/write their own data
-✅ Transactions visible to both parties
-✅ Ledger protected from unauthorized access
-✅ Sync queue isolated per user
-```
-
----
-
-## 🔄 مسار البيانات (Data Flow)
-
-```
-1. User A creates transaction (local SQLite)
-   ↓
-2. Upload to Firebase when online
-   ↓
-3. Send FCM notification to User B
-   ↓
-4. User B approves/rejects
-   ↓
-5. Automatic ledger reconciliation
-   ↓
-6. Sync to User B's local SQLite
-   ✅ COMPLETED
-```
-
----
-
-## 🧪 الاختبار
-
-### اختبار محلي
-
-```bash
-firebase emulators:start
-npm test
-```
-
-### اختبار على أجهزة حقيقية
-
-```bash
-# Android
-./gradlew :androidApp:installDebug
-
-# Web
-./gradlew :webApp:wasmJsBrowserDevelopmentRun
-```
-
----
-
-## 📚 موارد إضافية
-
-- [Firebase Docs](https://firebase.google.com/docs)
-- [Kotlin Firebase SDK](https://github.com/gitclone-com/firebase-kotlin-sdk)
-- [Firebase Security Rules](https://firebase.google.com/docs/database/security)
-- [Firebase Authentication](https://firebase.google.com/docs/auth)
-
----
-
-## ⚠️ ملاحظات مهمة
-
-✅ **افعل:**
-- اقرأ firebase-migration-plan.md قبل البدء
-- اختبر على Firebase Emulator أولاً
-- فعّل Security Rules قبل الإنتاج
-- راقب Firebase logs
-
-❌ **لا تفعل:**
-- لا تنشر بدون Security Rules
-- لا تضع credentials في Git
-- لا تهمل اختبار Offline scenarios
-
----
-
-**تم تحديث هذا الملف:** 2026-12-20
-**الحالة:** ✅ Firebase Migration Phase 2 — CLEANUP COMPLETE
+## الاختبارات
+`node connect/test.mjs` (اختبارات توافق تاريخي مع محرك الربط السابق في fixture محلي فقط)
+`node connect/statement-test.mjs`
+`node connect/pilot-test.mjs` (تسجيل جهاز، منع انتحال رقم مسجل، بحث، منع رموز الربط، إرسال واعتماد متقابل)
+`node connect/fcm-test.mjs` (توقيع JWT وOAuth ومحتوى الإشعار باستخدام transport مقلد، ليس تسليم Firebase حي)

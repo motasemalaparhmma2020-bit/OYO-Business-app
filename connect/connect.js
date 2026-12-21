@@ -7,7 +7,7 @@ const labels={reversal:'قيد عكسي',reversal_requested:'طلب عكس',reve
 const inverse={pay:'receive',receive:'pay',sale:'buy',buy:'sale'}
 const money=n=>n.toLocaleString('en-US')+' ر.ي'
 const time=n=>new Date(n).toLocaleString('ar-YE')
-const digits=s=>s.replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+const digits=s=>s.replace(/[٠-٩۰-۹]/g,d=>String(d.charCodeAt(0)>1775?d.charCodeAt(0)-1776:d.charCodeAt(0)-1632))
 const ref=id=>digits(val(id)).toUpperCase().replace(/\s/g,'')
 let user,peer,previous='',rows=[],review,stream,key,flushing=false,scanResult,seq=0,loaded=false
 const titles={all:'جميع المستندات',home:'مركز التواصل المالي',lookup:'البحث عن مستخدم',incoming:'السندات الواردة',outgoing:'السندات الصادرة',pending:'العمليات المعلقة',account:'الحساب المشترك',favorites:'المفضلة',backup:'النسخ الاحتياطي'}
@@ -52,11 +52,15 @@ async function shareText(text){
   if(navigator.share)await navigator.share({title:'OYO Connect',text})
   else {await navigator.clipboard.writeText(text);msg('تم نسخ المستند للمشاركة')}
 }
-function whatsapp(text){
-  if(!mobile('whatsapp',text))location.href='https://wa.me/?text='+encodeURIComponent(text)
+function whatsapp(text,phone=''){
+  if(window.OyoAndroid?.whatsappTo&&phone){window.OyoAndroid.whatsappTo(phone,text);return}
+  if(!phone&&mobile('whatsapp',text))return
+  location.href='https://wa.me/'+(phone||'').replace(/[^0-9]/g,'')+'?text='+encodeURIComponent(text)
 }
-function sms(text){
-  if(!mobile('sms',text))location.href='sms:?body='+encodeURIComponent(text)
+function sms(text,phone=''){
+  if(window.OyoAndroid?.smsTo&&phone){window.OyoAndroid.smsTo(phone,text);return}
+  if(!phone&&mobile('sms',text))return
+  location.href='sms:'+encodeURIComponent(phone)+'?body='+encodeURIComponent(text)
 }
 function printElement(element,title){
   document.querySelectorAll('.print-target').forEach(x=>x.classList.remove('print-target'))
@@ -69,11 +73,11 @@ function sharingButtons(element,d){
   const text=documentText(d)
   button(element,'طباعة / PDF',()=>printElement(element,'OYO-'+d.id.slice(0,8)))
   button(element,'مشاركة',()=>shareText(text))
-  button(element,'واتساب',()=>whatsapp(text))
-  button(element,'رسالة SMS',()=>sms(text))
+  button(element,'واتساب',()=>whatsapp(text,d.phone))
+  button(element,'رسالة SMS',()=>sms(text,d.phone))
 }
 function selectPeer(d){
-  reset();peer={id:d.author===user.id?d.peer:d.author,name:d.name}
+  reset();peer={id:d.author===user.id?d.peer:d.author,name:d.name,phone:d.phone}
   $('target').value=d.phone;showPeer();$('compose').open=true;go('lookup')
 }
 function renderAccounts(){
@@ -215,7 +219,7 @@ async function flush(){
         const data=JSON.parse(new TextDecoder().decode(raw))
         await api(data.owner?'teamSend':'send',data)
         await store('delete',item.id)
-        msg('تم الإرسال، بانتظار مراجعة الطرف الآخر')
+        msg('تم تسجيل المستند في أويو وإرساله للطرف الآخر؛ بانتظار المراجعة')
       }catch(e){
         const a=add(list,'article','إرسال غير مؤكد · '+item.id.slice(0,8)+' · '+(e.status?e.message:'تحقق من الاتصال'))
         button(a,'إعادة المحاولة',flush)
@@ -359,7 +363,7 @@ function render(){
       })
     }
     if(d.status==='accepted'&&!b.reversal&&reversed?.status!=='accepted')
-      add(a,'small','تمت المزامنة تلقائيًا إلى دفاتر الطرفين. لا يلزم رمز ترحيل يدوي.')
+      add(a,'small','اعتُمد المستند في كشف التبادل لدى الطرفين. لا يلزم رمز ترحيل؛ الدفاتر المحلية منفصلة.')
     button(a,'كشف مشترك',()=>statement(a,d))
     button(a,'سجل المراجعات',()=>history(a,d))
   }
@@ -387,6 +391,7 @@ async function enter(){
   $('alerts').hidden=false
   $('identity').textContent=user.name+' · '+user.phone
   $('home').hidden=false;$('auth').hidden=true;render()
+  window.OyoAndroid?.enableNotifications?.()
   $('generate').disabled=!user.edge
   $('drive').disabled=!user.driveClient
   if(!user.driveClient)$('drive-state').textContent='لم يُضبط معرّف Google على الخادم بعد'
@@ -398,12 +403,12 @@ async function enter(){
     let socket,retry,done=false
     function subscribe(){
       socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/connect/live')
-      socket.onmessage=()=>refresh().catch(()=>{})
+      socket.onopen=()=>{flush().then(refresh).catch(()=>{})};socket.onmessage=()=>refresh().catch(()=>{})
       socket.onclose=()=>{if(!done)retry=setTimeout(subscribe,10000)}
     }
     stream={close:()=>{done=true;clearInterval(timer);clearTimeout(retry);socket?.close()}}
     subscribe()
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh().catch(()=>{})})
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)flush().then(refresh).catch(()=>{})})
   }else{
   stream=new EventSource('/connect/events')
   stream.addEventListener('expired',()=>{stream.close();location.reload()})
@@ -418,9 +423,13 @@ on('login',async()=>{
 })
 on('logout',async()=>{await api('logout');stream.close();location.reload()})
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
-$('target').oninput=()=>{peer=null;showPeer()}
+let lookupDelay
+$('target').oninput=()=>{
+  peer=null;showPeer();clearTimeout(lookupDelay)
+  if(/^\+9677\d{8}$/.test(yemeni('target')))lookupDelay=setTimeout(()=>$('lookup').click(),350)
+}
 on('lookup',async()=>{
-  const phone=yemeni('target');peer=null;showPeer()
+  const phone=yemeni('target');if(!/^\+9677\d{8}$/.test(phone))throw Error('أدخل رقمًا يمنيًا صحيحًا من ٩ أرقام');peer=null;showPeer()
   try{
     const result=await api('lookup',{phone})
     if(phone===yemeni('target')){peer=result;showPeer()}

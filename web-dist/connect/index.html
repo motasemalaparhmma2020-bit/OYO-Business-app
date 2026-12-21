@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>أويو | التواصل المالي</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f7fa;color:#1f2937;font:16px/1.7 system-ui;margin:0 auto;max-width:670px;padding:14px}
+header,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header{justify-content:space-between}h1,h2,h3{margin:4px 0;font-size:19px}
+article,section,details{background:white;border:1px solid #e1e8f4;border-radius:16px;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+summary{font-weight:700;cursor:pointer}button,input,select,textarea{font:inherit;padding:10px;border-radius:11px;border:1px solid #cdd8ea}
+input,select,textarea{width:100%;margin:5px 0 9px;background:white;color:inherit}button{cursor:pointer;color:#144f9d;background:#edf5ff;border:none;margin:4px 0}
+button.primary,button[aria-pressed=true]{background:#126be2;color:white}button:disabled{opacity:.5}small{color:#54647a;display:block}
+strong{font-size:21px;color:#1168d7}img{width:100%;max-height:70vh;object-fit:contain}#msg{position:sticky;top:0;background:#fff3d5;z-index:1;padding:8px;border-radius:8px}#msg:empty,[hidden]{display:none!important}
+a{color:#095cb6}dialog{width:min(94%,470px);border:0;border-radius:18px}dialog::backdrop{background:#10264785}
+
+:root{--blue:#1677ff;--ink:#1f2937;--line:#e2e8f0}body{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;padding:12px 14px 90px}
+#status-filter{max-width:100%}.filter-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#list article{border-inline-start:4px solid #1677ff}#list article[data-status=pending],#list article[data-status=edit],#list article[data-status=waiting]{border-inline-start-color:#d97706}#list article[data-status=accepted]{border-inline-start-color:#15803d}#list article[data-status=rejected]{border-inline-start-color:#b91c1c}
+.account-card{display:grid;gap:5px}.wide{width:100%}.subtle{font-size:13px;color:#64748b}.empty{padding:18px;text-align:center;color:#64748b}#queue:empty{display:none}
+@font-face{font-family:"IBM Plex Sans Arabic";src:url(./runtime/regular.ttf);font-display:swap}
+@font-face{font-family:"IBM Plex Sans Arabic";src:url(./runtime/bold.ttf);font-weight:700 900;font-display:swap}
+body{max-width:540px;padding:12px 12px calc(100px + env(safe-area-inset-bottom))}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.logo{color:var(--blue);width:56px;flex:none}
+.brand>div{flex:1;border-inline-start:1px solid var(--line);padding-inline-start:12px}
+.brand h1{line-height:1.25;font-size:20px}
+#screen-title{color:#54647a;font-size:14px}
+.brand a{font-size:14px;text-decoration:none;color:#115dc4;padding-block:12px}
+#identity{unicode-bidi:plaintext;font-size:14px;overflow-wrap:anywhere}
+#logout{padding:6px 12px;font-size:14px}
+#live:not(:empty){padding:6px 10px;border-radius:12px;background:#eaf2ff;font-size:14px}
+button.primary{background:var(--blue);font-weight:700}
+button:active{filter:brightness(.95)}
+#metrics,.actions,#screen-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#metrics button,.actions button,#alerts{margin:0;border-radius:15px;border:1px solid var(--line);background:white;color:var(--ink);font-size:14px}
+#metrics button,.activity{display:flex;gap:9px;align-items:center;text-align:right}
+#metrics b{display:block;font-size:19px;line-height:1.25;color:var(--blue)}
+#metrics #count-ok,.accepted{color:#128044}
+#metrics #count-pending,.waiting,.edit,.pending{color:#98510d}
+.rejected,.cancelled{color:#c62641}
+[data-icon] svg{display:block;color:var(--blue);width:25px;height:25px;flex:none}
+#metrics svg,.activity svg{background:#eaf2ff;border-radius:10px;width:37px;height:37px;padding:7px}
+#alerts{position:relative;padding:9px}
+#alerts[data-unread=true]::after{content:'';position:absolute;right:9px;top:7px;background:var(--blue);border:2px solid white;border-radius:50%;width:7px;height:7px}
+#alerts svg{color:var(--ink)}
+.actions{grid-template-columns:repeat(4,minmax(0,1fr))}
+.actions button,#screen-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:10px 0}
+#screen-home h2{font-size:17px;margin:9px 2px}
+.sheet{padding:4px 12px}
+.sheet header button{font-size:14px;background:white;color:#125eba}
+.activity{background:white;width:100%;padding:10px 0;margin:0;border-radius:0;color:var(--ink);font-size:14px}
+.activity+.activity{border-top:1px solid var(--line)}
+.activity span{flex:1;min-width:0;overflow-wrap:anywhere}
+.activity span:last-child{flex:0 0 auto;max-width:46%;text-align:left;font-weight:bold}
+.activity small{font-weight:400;font-size:13px}
+#screen-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,540px);grid-template-columns:repeat(5,minmax(0,1fr));background:white;border:1px solid var(--line);padding:6px 5px calc(6px + env(safe-area-inset-bottom));gap:3px;border-radius:18px 18px 0 0;z-index:2}
+#screen-nav button{font-size:13px;margin:0;padding:5px 1px;background:white;color:#526276}
+#screen-nav svg{color:inherit;width:22px;height:22px}
+#screen-nav [aria-pressed=true]{background:#eaf2ff;color:#1167d7;font-weight:bold}
+@media(max-width:355px){#metrics button{padding:7px;gap:5px;font-size:13px}.actions button,#screen-nav button{font-size:12px}.brand{gap:6px}.brand>div{padding-inline-start:6px}.logo{width:45px}}
+@media print{body.printing *{visibility:hidden!important}body.printing .print-target,body.printing .print-target *{visibility:visible!important}body.printing .print-target{position:absolute;inset:0 auto auto 0;width:100%;box-shadow:none;border:0}body.printing .print-target button{display:none!important}}
+/* OYO unified identity tokens (approved Lovable reference) */
+:root{--blue:#1677ff;--blue-strong:#0958d9;--blue-deep:#0b2a6b;--ink:#1f2937;--muted:#6b7280;--line:#e5e9f0;--soft:#e0edff;--radius:22px;--shadow:0 1px 2px #1f29370a,0 4px 16px #1f29370d}
+body{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;background:#f5f7fa;color:var(--ink)}
+article,section,details{background:#fff;border:0;border-radius:var(--radius);box-shadow:var(--shadow)}
+button{border-radius:14px;background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:600}
+button.primary,button[aria-pressed=true]{background:linear-gradient(135deg,var(--blue),var(--blue-strong));color:#fff;border-color:transparent}
+input,select,textarea{border-radius:14px;border-color:var(--line);background:#fff}
+h1,h2,h3{font-weight:700}
+#screen-nav{border-radius:26px 26px 0 0;box-shadow:var(--shadow);border:0;padding-top:8px}
+#screen-nav [aria-pressed=true]{background:var(--soft);color:var(--blue-strong)}
+#metrics button,.actions button,#alerts{border-color:var(--line);border-radius:16px}
+#metrics b{color:var(--blue)}
+#alerts[data-unread=true]::after{background:var(--blue)}
+#msg{background:#fff0cc;border-radius:12px}
+dialog{border-radius:22px}
+</style>
+<header class="brand">
+<svg class="logo" viewBox="0 0 78 50" aria-label="أويو" fill="none" stroke="currentColor" stroke-linecap="round">
+<g stroke-width="6"><circle cx="14" cy="15" r="10"/><circle cx="64" cy="15" r="10"/><path d="M28 5l11 12L50 5M39 17v11"/></g>
+<path stroke-width="5" d="M21 38q18 13 36 0"/></svg>
+<div><h1 id="brand-name">OYO Connect</h1><div id="screen-title" role="heading" aria-level="2">التواصل المالي</div></div>
+<button id="alerts" hidden data-icon="bell" data-go="incoming" data-status="pending" aria-label="الوارد بانتظار المراجعة"></button>
+<a href="/">عودة إلى أويو</a></header>
+<div id="msg" role="status"></div>
+<section id="auth" hidden>
+<h2>الدخول برقم الهاتف</h2>
+<label>🇾🇪 +967 &nbsp; رقم الهاتف من ٩ أرقام<input id="phone" dir="ltr" type="tel" inputmode="numeric" maxlength="9" placeholder="7XXXXXXXX"></label>
+<label>الاسم عند التسجيل<input id="name" maxlength="70"></label>
+<select id="kind" aria-label="نوع الحساب"><option value="personal">فرد</option><option value="shop">نشاط تجاري</option><option value="supplier">مورد</option></select>
+<small>نسخة تجريبية دون OTP. استخدم رقمك الحقيقي؛ الدخول محفوظ على جهاز التسجيل، ولا يمكن فتح حساب مسجل من جهاز جديد بالرقم وحده.</small>
+<button class="primary" id="login">دخول أو إنشاء حساب</button></section>
+<main hidden id="home">
+<header><b id="identity"></b><button id="logout">خروج</button></header>
+
+<div id="live" role="status" aria-live="polite"></div><div id="screen-home" data-screen="home">
+<div id="metrics" aria-label="ملخص المستندات">
+<button data-go="incoming" data-status="pending" data-icon="incoming"><span>وارد جديد<b id="count-in">—</b></span></button>
+<button data-go="pending" data-icon="pending"><span>معلّق للمراجعة<b id="count-pending">—</b></span></button>
+<button data-go="all" data-status="accepted" data-icon="check"><span>معتمد<b id="count-ok">—</b></span></button>
+<button data-go="account" data-icon="account"><span>أطراف مالية<b id="count-peers">—</b></span></button>
+</div>
+<h2>إجراءات سريعة</h2>
+<div class="actions">
+<button data-go="lookup" data-icon="lookup">بحث</button>
+<button data-go="incoming" data-icon="incoming">الواردة</button>
+<button data-go="outgoing" data-icon="outgoing">الصادرة</button>
+<button data-go="pending" data-icon="pending">المعلّقة</button>
+</div>
+<section class="sheet">
+<header><h2>آخر الحركات</h2><button data-go="all">عرض الكل</button></header>
+<div id="recent"></div>
+</section>
+<button class="primary wide" id="new-doc">＋ إنشاء سند أو فاتورة</button>
+<small>يوثّق أويو الاتفاق بين الطرفين. لا يحوّل أموالًا. كشف التبادل مستقل عن دفاترك المحلية.</small>
+<details><summary>فريق النشاط والصلاحيات</summary>
+<div id="management" hidden>
+<label>رقم موظف مسجل<input id="staff-phone" type="tel" dir="ltr"></label>
+<select id="staff-role" aria-label="الدور"><option value="cashier">كاشير • بيع وقبض</option><option value="purchaser">مشتريات • شراء آجل</option><option value="observer">مراجع • ملخص الصادر</option><option value="remove">إلغاء الصلاحيات</option></select>
+<button id="assign">تطبيق الصلاحية</button><div id="staff-list"></div>
+<button id="audit-team">سجل الفريق</button><div id="team-log"></div></div>
+<button id="refresh-team">تحديث صلاحياتي</button>
+</details>
+<details><summary>مساعد أويو التوليدي على الجهاز</summary>
+<p>اختر ملف نموذج محادثة GGUF موثوقًا بحجم يناسب ذاكرة هاتفك ويدعم العربية. لا يُرفع الملف. الملخص يخص المستندات المعتمدة في Connect فقط.</p>
+<input type="file" id="gguf" accept=".gguf">
+<textarea id="question" maxlength="320" placeholder="كيف أتابع التحصيل؟"></textarea>
+<button id="generate">تحليل محلي</button><button id="unload">تحرير الذاكرة</button><p role="status" id="answer"></p>
+<small>اقتراحات قد تخطئ. راجع كشف الحساب. لا ينفذ المساعد عمليات مالية.</small></details>
+</div>
+<div id="screen-lookup" data-screen="lookup" hidden>
+<section><h3>البحث برقم الهاتف المسجل</h3><small>يظهر اسم المشترك تلقائيًا بعد إدخال رقم الهاتف. لا يُعرض رصيد الطرف الآخر.</small>
+<label>🇾🇪 +967 &nbsp; رقم الطرف من ٩ أرقام<input id="target" dir="ltr" type="tel" inputmode="numeric" maxlength="9" placeholder="7XXXXXXXX"></label><button class="primary wide" id="lookup">بحث بالرقم</button>
+<div id="peer" role="status"></div>
+<div class="actions" id="peer-actions" hidden>
+<button id="favorite-toggle">إضافة إلى المفضلة</button>
+<button id="choose-peer" class="primary">إنشاء سند أو فاتورة لهذا الطرف</button>
+<button id="open-store" data-go="store" hidden>تصفح متجره وطلب المنتجات</button>
+</div></section>
+<details id="compose"><summary>＋ إرسال سند أو فاتورة</summary>
+<label>الإرسال باسم<select id="send-owner"><option value="">حسابي</option></select></label>
+<select id="type" aria-label="المستند"><option value="pay">سند صرف</option><option value="receive">سند قبض</option><option value="sale">فاتورة بيع آجل</option><option value="buy">فاتورة شراء آجل</option></select>
+<label>المبلغ بالريال اليمني<input id="amount" inputmode="numeric"></label>
+<div id="payment">
+<select id="method" aria-label="طريقة الدفع"><option value="jaib">جيب</option><option value="bank">بنك</option><option value="remittance">حوالة</option><option value="cash">نقدًا</option></select>
+<label id="refbox">مرجع التحويل<input id="reference" dir="ltr" maxlength="60"></label>
+<label id="beneficiary-box">رقم المستفيد كما في جيب<input id="beneficiary" type="tel" dir="ltr"></label>
+<label>إرفاق إشعار يراه الطرف الآخر<input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+<button id="scan">رفع الصورة لخادم أويو لقراءة الأرقام</button>
+<small id="suggest"></small>
+</div>
+<label hidden id="lines">كل صنف في سطر بالصيغة التالية، الاسم | الكمية | سعر الوحدة | المجاني | خصم السطر بالريال<textarea id="items" placeholder="أكياس | 2 | 3000 | 1 | 500"></textarea></label>
+<label>البيان<input id="note" maxlength="300"></label>
+<button class="primary" id="send">متابعة</button> <button id="reset">إلغاء</button>
+</details>
+</div>
+<div id="screen-lists" hidden>
+<div class="filter-row"><label>من تاريخ<input id="list-from" type="date"></label><label>إلى تاريخ<input id="list-to" type="date"></label></div>
+<select id="status-filter" aria-label="تصفية الحالة"><option value="">كل الحالات</option><option value="pending">بانتظار الاعتماد</option><option value="accepted">معتمد</option><option value="rejected">مرفوض</option><option value="edit">طلب تعديل</option><option value="waiting">لم يصل المبلغ</option><option value="cancelled">ملغى</option></select>
+<small>العملة: الريال اليمني · تاريخ إنشاء المستند بتوقيت اليمن</small>
+<div id="queue" hidden></div>
+<input type="search" id="search" placeholder="بحث بالاسم أو الرقم أو المرجع أو المبلغ">
+<div id="list"></div>
+</div>
+<div id="screen-account" data-screen="account" hidden><section><h3>الأطراف المالية</h3><small>العمليات المعتمدة فقط تدخل كشف التبادل؛ لا يشمل رصيدًا محليًا أو افتتاحيًا خارج الشبكة.</small><input type="search" id="account-search" placeholder="بحث عن طرف بالاسم أو الرقم"></section><div id="account-list"></div></div>
+<div id="screen-favorites" data-screen="favorites" hidden><section><h3>المفضلة</h3><small>أطراف متكررة لإرسال العمليات إليهم بسرعة. تُحفظ الأسماء وأرقام الهاتف فقط.</small><div id="favorite-list"></div></section></div>
+<div id="screen-backup" data-screen="backup" hidden><details open><summary>نسخ مشفرة بين أجهزتي</summary>
+<small>صدّر ملفًا مشفرًا من أويو واختر القسم الصحيح. نزّل النسخة السابقة قبل استبدالها. الاستعادة من داخل القسم في حساب فارغ.</small>
+<select id="scope" aria-label="قسم النسخة"><option value="business">التجاري</option><option value="personal">الشخصي</option></select>
+<p>تتوفر آخر نسختين مشفرتين بعد المزامنة. افتح الملف بكلمة تشفير الدفتر في دفتر فارغ.</p>
+<button id="latest">تنزيل النسخة التلقائية</button><button id="prior">تنزيل الإصدار السابق</button>
+<p>للنسخ في Google Drive افتح هذه الصفحة في المتصفح. يحفظ أويو الإصدارات الجديدة للقسم المختار ما دامت الصفحة مفتوحة والتفويض ساريًا.</p>
+<button id="drive">ربط Google Drive والنسخ تلقائيًا</button><button id="stop-drive">إيقاف النسخ إلى Drive</button>
+<div id="drive-state" role="status"></div><hr><input id="backup" type="file" accept=".oyobak">
+<button id="download">تنزيل آخر نسخة</button> <button id="upload">رفع الملف المشفر</button>
+</details></div>
+<nav id="screen-nav" aria-label="التنقل المالي">
+<button data-go="home" data-icon="home">الرئيسية</button>
+<button data-go="incoming" data-icon="incoming">الواردة</button>
+<button data-go="outgoing" data-icon="outgoing">الصادرة</button>
+<button data-go="account" data-icon="account">الحسابات</button>
+<button data-go="favorites" data-icon="star">المفضلة</button>
+<button data-go="backup" data-icon="backup">النسخ</button>
+</nav>
+</main>
+<dialog id="review"><h2 id="title"></h2><div id="summary"></div>
+<label>أدخل المبلغ الذي تحققت منه<input id="actual" inputmode="numeric"></label>
+<label id="actualBox">مرجع التحويل في حسابك<input id="actualRef" dir="ltr"></label>
+<label id="verified-box">رقم المستفيد في إشعار جيب<input id="verified" type="tel" dir="ltr"></label>
+<label><input style="width:auto" type="checkbox" id="confirm"> راجعت بيانات العملية وتحققت من الدفع أو من تفاصيل الفاتورة وأوافق على تسجيلها</label>
+<button class="primary" id="approve">تأكيد واعتماد</button> <button id="cancel">إلغاء</button>
+</dialog>
+<dialog id="send-confirm"><h2>تأكيد إرسال العملية</h2>
+<div id="send-summary"></div>
+<button class="primary" id="send-go">تنفيذ وإرسال</button> <button id="send-back">رجوع للتعديل</button>
+</dialog>
+<script type="module" src="/connect/connect.js"></script></html>

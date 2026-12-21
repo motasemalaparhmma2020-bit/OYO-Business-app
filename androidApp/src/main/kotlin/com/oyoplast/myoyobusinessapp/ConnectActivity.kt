@@ -30,6 +30,10 @@ class ConnectActivity : Activity() {
             uri.userInfo == null && (uri.path == "/connect/" || uri.path?.startsWith("/connect/") == true)
 
     private inner class OyoBridge {
+        @JavascriptInterface fun enableNotifications() = runOnUiThread {
+            CookieManager.getInstance().flush()
+            OyoConnectMessagingService.enable(this@ConnectActivity)
+        }
         private fun safe(text: String) = text.take(12000)
         @JavascriptInterface fun share(text: String, title: String) = runOnUiThread {
             val intent = Intent(Intent.ACTION_SEND).apply {
@@ -45,6 +49,16 @@ class ConnectActivity : Activity() {
         @JavascriptInterface fun sms(text: String, title: String) = runOnUiThread {
             val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:")).putExtra("sms_body", safe(text))
             runCatching { startActivity(intent) }
+                .onFailure { Toast.makeText(this@ConnectActivity, "لا يوجد تطبيق رسائل متاح", Toast.LENGTH_LONG).show() }
+        }
+        @JavascriptInterface fun whatsappTo(phone: String, text: String) = runOnUiThread {
+            if (!Regex("[+]9677[0-9]{8}").matches(phone)) return@runOnUiThread
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + phone.drop(1) + "?text=" + Uri.encode(safe(text))))) }
+                .onFailure { Toast.makeText(this@ConnectActivity, "تعذر فتح واتساب", Toast.LENGTH_LONG).show() }
+        }
+        @JavascriptInterface fun smsTo(phone: String, text: String) = runOnUiThread {
+            if (!Regex("[+]9677[0-9]{8}").matches(phone)) return@runOnUiThread
+            runCatching { startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + phone)).putExtra("sms_body",safe(text))) }
                 .onFailure { Toast.makeText(this@ConnectActivity, "لا يوجد تطبيق رسائل متاح", Toast.LENGTH_LONG).show() }
         }
         @JavascriptInterface fun printPage(text: String, title: String) = runOnUiThread {

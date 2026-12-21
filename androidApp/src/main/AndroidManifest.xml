@@ -14,6 +14,13 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data android:name="oyo.connect.origin" android:value="${oyoConnectOrigin}" />
+        <meta-data android:name="oyo.firebase.appId" android:value="${oyoFirebaseAppId}" />
+        <meta-data android:name="oyo.firebase.apiKey" android:value="${oyoFirebaseApiKey}" />
+        <meta-data android:name="oyo.firebase.projectId" android:value="${oyoFirebaseProjectId}" />
+        <meta-data android:name="oyo.firebase.senderId" android:value="${oyoFirebaseSenderId}" />
+        <service android:name=".OyoConnectMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.productmedia"

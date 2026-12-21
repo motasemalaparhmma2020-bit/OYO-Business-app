@@ -39,7 +39,11 @@ android {
     }
 
     defaultConfig {
-        manifestPlaceholders["oyoConnectOrigin"] = providers.gradleProperty("oyoConnectOrigin").orElse("disabled").get()
+        manifestPlaceholders["oyoConnectOrigin"] = providers.gradleProperty("oyoConnectOrigin").orElse("https://oyo-business-app.yemenpack.com").get()
+        // Firebase client configuration is public project metadata, not the server credential.
+        for (key in listOf("oyoFirebaseAppId", "oyoFirebaseApiKey", "oyoFirebaseProjectId", "oyoFirebaseSenderId")) {
+            manifestPlaceholders[key] = providers.gradleProperty(key).orElse("disabled").get()
+        }
         applicationId = "com.oyoplast.myoyobusinessapp"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()

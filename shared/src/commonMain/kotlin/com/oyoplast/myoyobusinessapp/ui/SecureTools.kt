@@ -41,7 +41,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             MenuRow("مساعد أويو","spark",{dialog=true},if(individual)"اسأل عن المصروفات والادخار" else "اسأل عن الأرباح والمبيعات")
         }
         Panel(Modifier.fillMaxWidth()){
-            Text("المزامنة تعمل تلقائيًا عند توفر الإنترنت. تُحفظ العمليات المعلقة محليًا حتى عودة الاتصال.",
+            Text("التبادل في OYO Connect بالرقم، وتُحفظ الرسائل المعلقة حتى عودة الإنترنت. تُعتمد القيود في كشف التبادل بعد موافقة الطرف الآخر.",
                 color = OyoCss.mutedForeground, fontSize = 13.sp)
         }
     }

@@ -85,7 +85,7 @@ dialog{border-radius:22px}
 <label>🇾🇪 +967 &nbsp; رقم الهاتف من ٩ أرقام<input id="phone" dir="ltr" type="tel" inputmode="numeric" maxlength="9" placeholder="7XXXXXXXX"></label>
 <label>الاسم عند التسجيل<input id="name" maxlength="70"></label>
 <select id="kind" aria-label="نوع الحساب"><option value="personal">فرد</option><option value="shop">نشاط تجاري</option><option value="supplier">مورد</option></select>
-<small>نسخة تجريبية: الرقم غير موثّق برسالة. استخدم رقمك الحقيقي.</small>
+<small>نسخة تجريبية دون OTP. استخدم رقمك الحقيقي؛ الدخول محفوظ على جهاز التسجيل، ولا يمكن فتح حساب مسجل من جهاز جديد بالرقم وحده.</small>
 <button class="primary" id="login">دخول أو إنشاء حساب</button></section>
 <main hidden id="home">
 <header><b id="identity"></b><button id="logout">خروج</button></header>
@@ -126,7 +126,7 @@ dialog{border-radius:22px}
 <small>اقتراحات قد تخطئ. راجع كشف الحساب. لا ينفذ المساعد عمليات مالية.</small></details>
 </div>
 <div id="screen-lookup" data-screen="lookup" hidden>
-<section><h3>البحث برقم الهاتف المسجل</h3><small>يظهر الاسم ونوع الحساب فقط قبل إرسال عملية. لا يُعرض رصيد الطرف الآخر.</small>
+<section><h3>البحث برقم الهاتف المسجل</h3><small>يظهر اسم المشترك تلقائيًا بعد إدخال رقم الهاتف. لا يُعرض رصيد الطرف الآخر.</small>
 <label>🇾🇪 +967 &nbsp; رقم الطرف من ٩ أرقام<input id="target" dir="ltr" type="tel" inputmode="numeric" maxlength="9" placeholder="7XXXXXXXX"></label><button class="primary wide" id="lookup">بحث بالرقم</button>
 <div id="peer" role="status"></div>
 <div class="actions" id="peer-actions" hidden>
@@ -148,7 +148,7 @@ dialog{border-radius:22px}
 </div>
 <label hidden id="lines">كل صنف في سطر بالصيغة التالية، الاسم | الكمية | سعر الوحدة | المجاني | خصم السطر بالريال<textarea id="items" placeholder="أكياس | 2 | 3000 | 1 | 500"></textarea></label>
 <label>البيان<input id="note" maxlength="300"></label>
-<button class="primary" id="send">حفظ وإرسال</button> <button id="reset">إلغاء</button>
+<button class="primary" id="send">متابعة</button> <button id="reset">إلغاء</button>
 </details>
 </div>
 <div id="screen-lists" hidden>
@@ -189,6 +189,6 @@ dialog{border-radius:22px}
 </dialog>
 <dialog id="send-confirm"><h2>تأكيد إرسال العملية</h2>
 <div id="send-summary"></div>
-<button class="primary" id="send-go">إرسال إلى الطرف الآخر</button> <button id="send-back">رجوع للتعديل</button>
+<button class="primary" id="send-go">تنفيذ وإرسال</button> <button id="send-back">رجوع للتعديل</button>
 </dialog>
 <script type="module" src="/connect/connect.js"></script></html>

@@ -25,14 +25,14 @@ async function scan(data,crop=false){
   finally{busy=false}
 }
 
-export function service({path,origin}){
+export function service({path,origin,legacyEnrollment=false,push}){
   const db=new DatabaseSync(path)
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;')
   db.atomic=fn=>{
     db.exec('BEGIN IMMEDIATE')
     try{const a=fn();db.exec('COMMIT');return a}catch(e){db.exec('ROLLBACK');throw e}
   }
-  const server=createServer(handler({db,origin,scan,asset:name=>readFileSync(new URL(name,import.meta.url))}))
+  const server=createServer(handler({db,origin,scan,legacyEnrollment,push,asset:name=>readFileSync(new URL(name,import.meta.url))}))
   server.on('close',()=>db.close())
   return server
 }

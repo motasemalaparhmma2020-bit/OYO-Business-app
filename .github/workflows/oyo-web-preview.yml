@@ -29,6 +29,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify authenticated exchange and FCM transport
+        run: |
+          node connect/test.mjs
+          node connect/statement-test.mjs
+          node connect/pilot-test.mjs
+          node connect/fcm-test.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: zulu
@@ -38,6 +47,12 @@ jobs:
         run: chmod +x gradlew
       - name: Build wasm distribution
         run: ./gradlew --no-daemon --max-workers=2 :webApp:wasmJsBrowserDistribution
+      - name: Package offline release and Connect service assets
+        run: |
+          dist=webApp/build/dist/wasmJs/productionExecutable
+          find "$dist" -type f -name '*.map' -delete
+          node scripts/generate-offline-shell.cjs "$dist" "$GITHUB_SHA" scripts/offline-shell-template.js
+          bash scripts/stage-connect-assets.sh "$dist"
       - name: Upload dist artifact
         uses: actions/upload-artifact@v4
         with:
