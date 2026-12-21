@@ -54,7 +54,7 @@ private suspend fun api(call:suspend (String)->String, request:JsonObject):JsonE
 private fun req(op:String, uid:String?=null, fields:JsonObjectBuilder.()->Unit={}):JsonObject=buildJsonObject {
     put("op",op); if(uid!=null)put("uid",uid); fields()
 }
-internal data class Line(val name:String,val qty:Long,val price:Long)
+internal data class Line(val name:String,val qty:Long,val price:Long,val free:Long=0,val discount:Long=0)
 internal fun invoiceLines(text:String):List<Line>? {
     val rows=text.trim().lines().filter{it.isNotBlank()}
     if(rows.size !in 1..100)return null
@@ -90,7 +90,12 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     var peer by remember{mutableStateOf<JsonObject?>(null)}
     var type by remember{mutableStateOf("pay")}
     var amount by remember{mutableStateOf("")}
-    var items by remember{mutableStateOf("")}
+    var lines by remember{mutableStateOf<List<Line>>(emptyList())}
+    var lineName by remember{mutableStateOf("")}
+    var lineQty by remember{mutableStateOf("")}
+    var linePrice by remember{mutableStateOf("")}
+    var lineFree by remember{mutableStateOf("")}
+    var lineDiscount by remember{mutableStateOf("")}
     var note by remember{mutableStateOf("")}
     var method by remember{mutableStateOf("cash")}
     var referenceInput by remember{mutableStateOf("")}
@@ -211,11 +216,41 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){group.forEach{id->FilterChip(selected=type==id,onClick={type=id},label={Text(label(id))})}}
                         }
                         val invoice=type in listOf("sale","buy")
-                        val parsed=if(invoice)invoiceLines(items)else emptyList()
-                        val total=if(invoice)parsed?.sumOf{it.qty*it.price}?:0 else amount.toLongOrNull()?:0
+                        val parsed=if(invoice)lines.takeIf{it.isNotEmpty()} else emptyList()
+                        val total=if(invoice)parsed?.sumOf{it.qty*it.price-it.discount}?:0 else amount.toLongOrNull()?:0
                         if(invoice){
-                            OutlinedTextField(items,{items=it.take(12000)},label={Text("الأصناف: الاسم | الكمية | السعر")},modifier=Modifier.fillMaxWidth(),enabled=!busy,minLines=3)
-                            Text("الإجمالي: $total ر.ي")
+                            Text("أصناف الفاتورة",style=MaterialTheme.typography.titleMedium)
+                            lines.forEachIndexed{index,line->
+                                OutlinedCard(Modifier.fillMaxWidth()){
+                                    Column(Modifier.padding(10.dp)){
+                                        Text(line.name,fontWeight=FontWeight.Bold)
+                                        Text("${line.qty} × ${line.price} ر.ي • مجاني ${line.free} • خصم ${line.discount}")
+                                        Row(verticalAlignment=Alignment.CenterVertically){
+                                            Text("${line.qty*line.price-line.discount} ر.ي",modifier=Modifier.weight(1f),color=OyoCss.primary)
+                                            TextButton(onClick={lines=lines.filterIndexed{i,_->i!=index}},enabled=!busy){Text("حذف")}
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedTextField(lineName,{lineName=it.take(100)},label={Text("اسم الصنف")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                OutlinedTextField(lineQty,{lineQty=it.filter{c->c in '0'..'9'}.take(7)},label={Text("الكمية")},modifier=Modifier.weight(1f),singleLine=true)
+                                OutlinedTextField(linePrice,{linePrice=it.filter{c->c in '0'..'9'}.take(10)},label={Text("سعر الوحدة")},modifier=Modifier.weight(1f),singleLine=true)
+                            }
+                            Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                                OutlinedTextField(lineFree,{lineFree=it.filter{c->c in '0'..'9'}.take(9)},label={Text("مجاني")},modifier=Modifier.weight(1f),singleLine=true)
+                                OutlinedTextField(lineDiscount,{lineDiscount=it.filter{c->c in '0'..'9'}.take(12)},label={Text("خصم ر.ي")},modifier=Modifier.weight(1f),singleLine=true)
+                            }
+                            val q=lineQty.toLongOrNull()?:0L
+                            val unit=linePrice.toLongOrNull()?:0L
+                            val free=lineFree.toLongOrNull()?:0L
+                            val discount=lineDiscount.toLongOrNull()?:0L
+                            val valid=lineName.isNotBlank()&&q in 1..1_000_000&&unit in 1..1_000_000_000&&q*unit in 1..1_000_000_000_000L&&discount<q*unit&&q+free<=1_000_000_000L
+                            OutlinedButton(onClick={
+                                lines=lines+Line(lineName.trim(),q,unit,free,discount)
+                                lineName="";lineQty="";linePrice="";lineFree="";lineDiscount=""
+                            },enabled=!busy&&valid&&lines.size<100,modifier=Modifier.fillMaxWidth()){Text("إضافة الصنف")}
+                            Text("الإجمالي: $total ر.ي",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
                         }else OutlinedTextField(amount,{amount=it.filter{ch->ch in '0'..'9'}.take(12)},label={Text("المبلغ بالريال اليمني")},modifier=Modifier.fillMaxWidth(),singleLine=true,enabled=!busy)
                         if(!invoice){
                             Text("وسيلة السداد",style=MaterialTheme.typography.titleMedium)
@@ -262,9 +297,9 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                                 put("id",Uuid.random().toString());put("peer",target.str("id"));put("kind",type);put("amount",total)
                                 put("method",if(invoice)"credit" else method);put("reference",if(invoice||method=="cash")"" else referenceInput);put("note",note.trim())
                                 if(!invoice){put("proof",proof);if(method=="jaib")put("beneficiary",oyoPhone(beneficiaryInput))}
-                                put("items",buildJsonArray{parsed.orEmpty().forEach{line->add(buildJsonObject{put("name",line.name);put("qty",line.qty);put("price",line.price);put("free",0);put("discount",0)})}})
+                                put("items",buildJsonArray{parsed.orEmpty().forEach{line->add(buildJsonObject{put("name",line.name);put("qty",line.qty);put("price",line.price);put("free",line.free);put("discount",line.discount)})}})
                             }
-                        },enabled=!busy&&peer!=null&&total in 1..1_000_000_000_000L&&parsed!=null&&(invoice||method=="cash"||Regex("[A-Z0-9-]{5,60}").matches(referenceInput)&&referenceInput.count{it!='-'}>=6)&&(invoice||method!="jaib"||oyoPhone(beneficiaryInput)==(if(type=="pay")peer?.str("phone") else account.str("phone"))),modifier=Modifier.fillMaxWidth()){Text("مراجعة وإرسال")}
+                        },enabled=!busy&&peer!=null&&total in 1..1_000_000_000_000L&&parsed!=null&&(!invoice||listOf(lineName,lineQty,linePrice,lineFree,lineDiscount).all{it.isBlank()})&&(invoice||method=="cash"||Regex("[A-Z0-9-]{5,60}").matches(referenceInput)&&referenceInput.count{it!='-'}>=6)&&(invoice||method!="jaib"||oyoPhone(beneficiaryInput)==(if(type=="pay")peer?.str("phone") else account.str("phone"))),modifier=Modifier.fillMaxWidth()){Text("مراجعة وإرسال")}
                         Text("يوثّق أويو المستند ولا يحوّل أموالًا.",style=MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -289,7 +324,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     }
     pending?.let{document->AlertDialog(onDismissRequest={if(!busy)pending=null},title={Text("تأكيد المستند")},text={Text(pendingLabel)},
         confirmButton={TextButton(onClick={runAction{
-            api(call,document);pending=null;peer=null;recipient="";amount="";note="";items="";proof="";receiptText="";referenceInput="";beneficiaryInput="";method="cash";page="all"
+            api(call,document);pending=null;peer=null;recipient="";amount="";note="";lines=emptyList();lineName="";lineQty="";linePrice="";lineFree="";lineDiscount="";proof="";receiptText="";referenceInput="";beneficiaryInput="";method="cash";page="all"
             success="أُرسل المستند للمراجعة.";me?.let{readRows(it)}
         }},enabled=!busy){Text("إرسال")}},dismissButton={TextButton(onClick={pending=null},enabled=!busy){Text("تعديل")}})}
     review?.let{row->
