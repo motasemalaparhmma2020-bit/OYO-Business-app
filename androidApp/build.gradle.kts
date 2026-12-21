@@ -68,7 +68,14 @@ android {
     }
 
     defaultConfig {
-        manifestPlaceholders["oyoConnectOrigin"] = providers.gradleProperty("oyoConnectOrigin").orNull?.takeIf { it.isNotBlank() } ?: "https://oyo-business-app.yemenpack.com"
+        // Production moved to the official apex domain; ignore stale overrides of the retired host.
+        val officialConnectOrigin = "https://yemenpack.com"
+        val configuredConnectOrigin = providers.gradleProperty("oyoConnectOrigin").orNull
+            ?.trim()?.trimEnd('/')?.takeIf { it.isNotBlank() }
+        manifestPlaceholders["oyoConnectOrigin"] = when (configuredConnectOrigin) {
+            null, "https://oyo-business-app.yemenpack.com" -> officialConnectOrigin
+            else -> configuredConnectOrigin
+        }
         // Firebase client configuration is public project metadata, not the server credential.
         for (key in listOf("oyoFirebaseAppId", "oyoFirebaseApiKey", "oyoFirebaseProjectId", "oyoFirebaseSenderId")) {
             val value = providers.gradleProperty(key).orNull?.takeIf { it.isNotBlank() }
