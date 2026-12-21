@@ -483,6 +483,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
             drive.Controls(driveBook)
             TextButton(onClick={manual = !manual}) { Text(if (manual) "إخفاء النسخ اليدوي" else "خيارات النسخ اليدوي") }
         }
+        if (drive == null) Text("Google Drive غير متاح على هذه المنصة. يمكنك حفظ نسخة محلية.", style = MaterialTheme.typography.bodySmall)
         if (drive == null || manual) {
         Text("نسخة مشفرة بكلمة مرور مستقلة. احتفظ بها في مكان آمن. لا يمكن استعادة كلمة المرور المفقودة.")
         OutlinedTextField(password,{password=it.take(128);output=null},label={Text("كلمة المرور (12 محرفاً على الأقل)")},

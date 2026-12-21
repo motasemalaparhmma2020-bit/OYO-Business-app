@@ -93,6 +93,7 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: B
             drive.Controls(driveBook)
             TextButton(onClick = { manual = !manual }) { Text(if (manual) "إخفاء النسخ اليدوي" else "خيارات النسخ اليدوي") }
         }
+        if (drive == null) Text("Google Drive غير متاح لهذا الدفتر أو على هذه المنصة. يمكنك حفظ نسخة محلية.", style = MaterialTheme.typography.bodySmall)
         if (drive == null || manual) {
         Text("نسخة النشاط التجاري المشفّرة", style = MaterialTheme.typography.titleLarge)
         Text("احفظ كلمة المرور خارج الجهاز. لا يمكن استعادتها. الاستيراد متاح فقط لدفتر فارغ محفوظ على الجهاز.")

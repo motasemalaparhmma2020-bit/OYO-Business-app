@@ -18,6 +18,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.Scope
 import com.google.android.gms.tasks.Task
+import com.oyoplast.myoyobusinessapp.ui.DriveBackupActions
 import com.oyoplast.myoyobusinessapp.ui.DriveBook
 import com.oyoplast.myoyobusinessapp.ui.GoogleDriveBackup
 import kotlinx.coroutines.*
@@ -42,6 +43,7 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
     private val work = Mutex()
     private val status = mutableStateMapOf<String, String>()
     private val linked = mutableStateMapOf<String, Boolean>()
+    private val secured = mutableStateMapOf<String, Boolean>()
     private val driveScope = "https://www.googleapis.com/auth/drive.file"
     private data class Link(val owner: String, val password: String, val hash: String = "")
     private fun key(): SecretKey {
@@ -114,7 +116,8 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
             .getJSONObject("user").getString("permissionId").also { require(it.isNotBlank()) }
 
     private suspend fun upload(book: DriveBook, token: String, link: Link) {
-        if (!book.canUpload()) { status[book.kind] = "لا توجد بيانات جاهزة للنسخ."; return }
+        if (link.password.length < 12) { status[book.kind] = "أكمل حماية النسخ أولًا."; return }
+        if (!book.canUpload()) { status[book.kind] = "مرتبط بجوجل. سيبدأ النسخ عند توفر بيانات."; return }
         check(owner(token) == link.owner)
         val source = book.snapshot()
         val hash = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(source.encodeToByteArray()), Base64.NO_WRAP)
@@ -150,32 +153,57 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
         status[book.kind] = "تمت الاستعادة."
         return true
     }
-    @Composable override fun Controls(book: DriveBook) {
+    @Composable override fun Controls(book: DriveBook, restoreOnly: Boolean) {
         val scope = rememberCoroutineScope()
         var password by remember(book.kind) { mutableStateOf("") }
         var repeated by remember(book.kind) { mutableStateOf("") }
         var busy by remember(book.kind) { mutableStateOf(false) }
-        var operation by remember(book.kind) { mutableStateOf("backup") }
-        var confirmRestore by remember { mutableStateOf(false) }
-        val isLinked = linked[book.kind] ?: (prefs.contains(book.kind))
-        fun failure() { busy = false; status[book.kind] = "لم يكتمل ربط Google أو النسخ. تحقق من الإذن والإنترنت." }
+        var operation by remember(book.kind) { mutableStateOf("link") }
+        var recoveryDialog by remember(book.kind) { mutableStateOf("") }
+        var confirmDisconnect by remember(book.kind) { mutableStateOf(false) }
+        val savedLink = remember(book.kind) { runCatching { read(book.kind) }.getOrNull() }
+        val isLinked = linked[book.kind] ?: (savedLink != null)
+        val isSecured = secured[book.kind] ?: ((savedLink?.password?.length ?: 0) >= 12)
+        val invalidStoredLink = prefs.contains(book.kind) && !isLinked
+        val actions = DriveBackupActions(book.canManage(), isLinked, isSecured, book.canUpload(),
+            book.canRestore(), busy, restoreOnly, invalidStoredLink)
+        fun failure(message: String = "تعذر الاتصال بجوجل. تحقق من الإنترنت والحساب المسموح للاختبار ثم حاول مجددًا.") {
+            busy = false
+            status[book.kind] = message
+        }
         fun finish(result: AuthorizationResult) {
             val token = result.accessToken
-            if (token.isNullOrBlank()) { failure(); return }
+            if (token.isNullOrBlank()) { failure("لم تمنح Google إذن الوصول إلى Drive."); return }
             scope.launch {
                 try {
                     work.withLock {
-                        if (operation == "restore") {
-                            if (restore(book, token, password)) { password = ""; repeated = "" }
-                        } else {
-                            val existing = read(book.kind)
-                            val id = owner(token)
-                            val link = existing ?: Link(id, password.also { require(it.length >= 12) })
-                            check(id == link.owner) { "Google account changed" }
-                            write(book.kind, link)
-                            linked[book.kind] = true
-                            password = ""; repeated = ""
-                            upload(book, token, link)
+                        check(book.canManage())
+                        val existing = read(book.kind)
+                        val id = owner(token)
+                        if (existing != null && id != existing.owner) {
+                            failure("اختر حساب Google المرتبط سابقًا بهذا الدفتر.")
+                            return@withLock
+                        }
+                        when (operation) {
+                            "restore" -> {
+                                if (restore(book, token, password)) {
+                                    write(book.kind, Link(id, password))
+                                    linked[book.kind] = true
+                                    secured[book.kind] = true
+                                    password = ""; repeated = ""; recoveryDialog = ""
+                                }
+                            }
+                            "backup" -> {
+                                check(existing != null && existing.password.length >= 12)
+                                upload(book, token, existing)
+                            }
+                            else -> {
+                                // Authorization is independent of ledger contents and recovery setup.
+                                if (existing == null) write(book.kind, Link(id, ""))
+                                linked[book.kind] = true
+                                secured[book.kind] = (existing?.password?.length ?: 0) >= 12
+                                status[book.kind] = "تم ربط Google. أكمل حماية النسخ لحفظ بياناتك."
+                            }
                         }
                     }
                 } catch (e: CancellationException) { throw e }
@@ -184,11 +212,12 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
             }
         }
         val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { r ->
-            if (r.resultCode != android.app.Activity.RESULT_OK) failure()
+            if (r.resultCode != android.app.Activity.RESULT_OK) failure("أُلغيت موافقة Google. يمكنك المحاولة مجددًا.")
             else runCatching { Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(r.data) }
                 .onSuccess(::finish).onFailure { failure() }
         }
         fun begin(mode: String) {
+            if (!book.canManage() || busy) return
             operation = mode; busy = true
             status[book.kind] = "بانتظار موافقة Google..."
             Identity.getAuthorizationClient(context).authorize(request())
@@ -198,35 +227,109 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
                         if (pending == null) failure()
                         else runCatching { launcher.launch(IntentSenderRequest.Builder(pending.intentSender).build()) }.onFailure { failure() }
                     } else finish(result)
-                }.addOnFailureListener { failure() }.addOnCanceledListener { failure() }
+                }.addOnFailureListener { failure() }.addOnCanceledListener { failure("أُلغيت العملية.") }
         }
-        Text("Google Drive", style = MaterialTheme.typography.titleMedium)
-        Text(if (isLinked) "النسخ التلقائي أثناء تشغيل أويو." else "اربط Google مرة واحدة لحفظ نسخة خاصة بك.")
-        if (!isLinked || book.canRestore()) {
-            OutlinedTextField(password, { password = it.take(128) }, label = { Text("كلمة استرداد النسخة (مرة واحدة)") },
-                modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-                visualTransformation = PasswordVisualTransformation())
-            if (!isLinked && book.canUpload()) {
-                OutlinedTextField(repeated, { repeated = it.take(128) }, label = { Text("تأكيد كلمة الاسترداد") },
-                    modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, visualTransformation = PasswordVisualTransformation())
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if (restoreOnly) "استعادة من Google Drive" else "حساب Google Drive",
+                    style = MaterialTheme.typography.titleLarge)
+                Text(when {
+                    invalidStoredLink -> "تعذرت قراءة إعداد الربط المحفوظ على الجهاز."
+                    isLinked && isSecured -> "Google مرتبط • النسخ تلقائي أثناء تشغيل أويو"
+                    isLinked -> "Google مرتبط • حماية النسخ غير مكتملة"
+                    else -> "اربط حسابك لحفظ بياناتك واستعادتها."
+                }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (!book.canManage()) Text("هذا الحساب لا يملك صلاحية إدارة النسخ.")
+                else {
+                    if (!isLinked && !restoreOnly && !invalidStoredLink) {
+                        Button(onClick = { begin("link") }, modifier = Modifier.fillMaxWidth(), enabled = actions.canLink) {
+                            Text("ربط حساب Google")
+                        }
+                    }
+                    if (!restoreOnly && isLinked && !isSecured) {
+                        Button(onClick = { password = ""; repeated = ""; recoveryDialog = "protect" },
+                            modifier = Modifier.fillMaxWidth(), enabled = actions.canProtect) { Text("حماية النسخ الاحتياطية") }
+                        Text("اضبط كلمة استرداد مرة واحدة. لا تُطلب عند كل نسخة.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!restoreOnly && isLinked && isSecured) {
+                        Button(onClick = { begin("backup") }, modifier = Modifier.fillMaxWidth(),
+                            enabled = actions.canBackup) { Text("نسخ الآن") }
+                        if (!book.canUpload()) Text("سيبدأ النسخ عند توفر بيانات.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (book.canRestore() && !invalidStoredLink) {
+                        OutlinedButton(onClick = { password = ""; repeated = ""; recoveryDialog = "restore" },
+                            modifier = Modifier.fillMaxWidth(), enabled = actions.canRestore) { Text("استعادة نسخة من Google Drive") }
+                    } else if (!restoreOnly) {
+                        Text("الاستعادة متاحة لدفتر فارغ، لحماية بياناتك الحالية.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if ((!restoreOnly && isLinked) || invalidStoredLink) TextButton(onClick = { confirmDisconnect = true }, enabled = !busy) {
+                        Text("إلغاء الربط على هذا الجهاز")
+                    }
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                status[book.kind]?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
-            Text("احتفظ بكلمة الاسترداد خارج الجهاز. ستحتاجها عند تغيير الهاتف.")
         }
-        Button(onClick = { begin("backup") }, modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && book.canUpload() && (isLinked || password.length >= 12 && password == repeated)) {
-            Text(if (isLinked) "نسخ الآن" else "ربط حساب Google")
+        if (recoveryDialog.isNotEmpty()) {
+            val restoreMode = recoveryDialog == "restore"
+            AlertDialog(onDismissRequest = { if (!busy) { recoveryDialog = ""; password = ""; repeated = "" } },
+                title = { Text(if (restoreMode) "استعادة النسخة" else "حماية النسخة") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (restoreMode) "أدخل كلمة استرداد النسخة السابقة. لن يُستبدل دفتر غير فارغ."
+                            else "اختر كلمة استرداد من 12 حرفًا على الأقل، واحفظها خارج الهاتف لاستعادة بياناتك عند تغييره.")
+                        OutlinedTextField(password, { password = it.take(128) }, label = { Text("كلمة الاسترداد") },
+                            modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                            visualTransformation = PasswordVisualTransformation())
+                        if (!restoreMode) OutlinedTextField(repeated, { repeated = it.take(128) },
+                            label = { Text("تأكيد كلمة الاسترداد") }, modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                        if (password.length < 12) Text("12 حرفًا على الأقل", style = MaterialTheme.typography.bodySmall)
+                        else if (!restoreMode && password != repeated) Text("يجب أن تتطابق الكلمتان.")
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        status[book.kind]?.let { if (restoreMode) Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(enabled = !busy && book.canManage() && password.length >= 12 &&
+                        (if (restoreMode) book.canRestore() else password == repeated), onClick = {
+                        if (restoreMode) begin("restore")
+                        else {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    work.withLock {
+                                        check(book.canManage())
+                                        val existing = requireNotNull(read(book.kind))
+                                        check(existing.password.isEmpty())
+                                        write(book.kind, existing.copy(password = password))
+                                        secured[book.kind] = true
+                                        status[book.kind] = "تمت حماية النسخ. اضغط نسخ الآن أو انتظر النسخ التلقائي."
+                                        password = ""; repeated = ""; recoveryDialog = ""
+                                    }
+                                } catch (e: CancellationException) { throw e }
+                                catch (_: Exception) { failure("تعذر حفظ إعداد الحماية. حاول مجددًا.") }
+                                finally { busy = false }
+                            }
+                        }
+                    }) { Text(if (restoreMode) "استعادة من Google" else "حفظ الحماية") }
+                },
+                dismissButton = { TextButton(onClick = { recoveryDialog = ""; password = ""; repeated = "" }, enabled = !busy) { Text("إلغاء") } })
         }
-        OutlinedButton(onClick = { confirmRestore = true }, modifier = Modifier.fillMaxWidth(),
-            enabled = !busy && book.canRestore() && password.length >= 12) { Text("استعادة من Google Drive") }
-        if (isLinked) TextButton(onClick = {
-            if (prefs.edit().remove(book.kind).commit()) { linked[book.kind] = false; status[book.kind] = "تم إيقاف النسخ على هذا الجهاز." }
-        }, enabled = !busy) { Text("إيقاف النسخ التلقائي") }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        status[book.kind]?.let { Text(it) }
-        if (confirmRestore) AlertDialog(onDismissRequest = { confirmRestore = false },
-            title = { Text("استعادة آخر نسخة") }, text = { Text("لن يُستبدل أي دفتر غير فارغ.") },
-            confirmButton = { TextButton(onClick = { confirmRestore = false; begin("restore") }) { Text("استعادة") } },
-            dismissButton = { TextButton(onClick = { confirmRestore = false }) { Text("إلغاء") } })
+        if (confirmDisconnect) AlertDialog(onDismissRequest = { confirmDisconnect = false },
+            title = { Text("إلغاء الربط؟") }, text = { Text("ستتوقف النسخ على هذا الجهاز. لن تُحذف بياناتك أو النسخ الموجودة في Google Drive.") },
+            confirmButton = { TextButton(onClick = {
+                confirmDisconnect = false
+                scope.launch {
+                    work.withLock {
+                        if (book.canManage() && prefs.edit().remove(book.kind).commit()) {
+                            linked[book.kind] = false; secured[book.kind] = false
+                            status[book.kind] = "تم إلغاء الربط على هذا الجهاز."
+                        }
+                    }
+                }
+            }) { Text("إلغاء الربط") } },
+            dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("رجوع") } })
     }
     @Composable override fun Auto(book: DriveBook) {
         LaunchedEffect(book) {
@@ -236,6 +339,7 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
                 try {
                     work.withLock {
                         val current = read(book.kind) ?: return@withLock
+                        if (current.password.length < 12 || !book.canManage()) return@withLock
                         val result = Identity.getAuthorizationClient(context).authorize(request()).awaitResult()
                         val token = result.accessToken
                         if (result.hasResolution() || token.isNullOrBlank()) {

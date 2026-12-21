@@ -172,11 +172,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         else if (person.needsSetup) {
                             var restoring by remember { mutableStateOf(false) }
                             if (restoring && googleDrive != null) {
-                                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                                Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("استعادة حساب أويو", style = MaterialTheme.typography.titleLarge)
                                     val driveBook = remember(person) { personalDriveBook(person) }
-                                    googleDrive.Controls(driveBook)
+                                    googleDrive.Controls(driveBook, restoreOnly = true)
                                     TextButton(onClick = { restoring = false }) { Text("رجوع") }
                                 }
                             } else Column(Modifier.fillMaxSize()) {
@@ -233,14 +233,13 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 if (businessLink.message.value.contains("تعذر") || businessLink.message.value.contains("متوقفة")) OyoTone.Warning else OyoTone.Info,
                                                 "cloud", Modifier.weight(1f, fill = false))
                                             Spacer(Modifier.weight(1f))
-                                            // Reference renders the branch as a plain muted caption:
-                                            // "{branch} · المزامنة غير مفعّلة بعد" (index.tsx:73) — no white pill.
+                                            // The status is supplied by BookLink above; do not hard-code sync state here.
                                             Row(Modifier.clip(OyoRadius.pillShape)
                                                 .clickable(role = Role.Button) { open(6) }
                                                 .padding(horizontal = 4.dp, vertical = 4.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text("$shopName · المزامنة غير مفعّلة بعد",
+                                                Text(shopName,
                                                     fontSize = 12.sp, color = OyoCss.mutedForeground,
                                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.widthIn(max = 210.dp))
