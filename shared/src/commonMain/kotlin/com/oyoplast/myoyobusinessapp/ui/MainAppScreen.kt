@@ -170,9 +170,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         if (!demoShowcase && binding == "none" && !cartOpen && additional == null) {
             val book=page.substringBefore(':')
             if(page.contains(':') && book in listOf("personal","business")){
-                active=book
-                appMode=if(book=="personal")AppMode.PERSONAL else AppMode.BUSINESS
-                selectedTab=0;showBackup=false
+                val targetMode=if(book=="personal")AppMode.PERSONAL else AppMode.BUSINESS
+                if(appMode!=targetMode){
+                    active=book;appMode=targetMode;selectedTab=0;showBackup=false
+                }
                 exchangePage=page.substringAfter(':')
             }else exchangePage=page
         }
@@ -197,7 +198,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                     text={Text("تعذّر تذكّر الحساب على الجهاز. يمكنك متابعة العمل.")},
                     confirmButton={TextButton({preferenceFailed=false}) {Text("حسنًا")}})
                 if(exchangePage != null && binding=="none" && !demoShowcase) {
-                    key(appMode){OyoExchangeScreen(exchangePage.orEmpty(), person?.profile?.name.orEmpty(), person?.profile?.phone.orEmpty(),
+                    key(appMode,exchangePage){OyoExchangeScreen(exchangePage.orEmpty(), person?.profile?.name.orEmpty(), person?.profile?.phone.orEmpty(),
                         if(appMode==AppMode.BUSINESS)"shop" else "personal", close={exchangePage=null})}
                 } else when (appMode) {
                     AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
@@ -227,7 +228,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 PersonalSetupScreen(person) {
                                     active="personal"
                                     appMode=AppMode.PERSONAL
-                                    if(binding=="none" && !demoShowcase) exchangePage="all"
+                                    if(binding=="none" && !demoShowcase) exchangePage="account"
                                 }
                             }
                         }
@@ -249,8 +250,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
                         val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام")
-                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),OyoTab(2,"المخزون","boxes"),
-                            OyoTab(5,"التقارير","chart"),OyoTab(6,"المزيد","more"))
+                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(15,"الخدمات","grid"),
+                            OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         fun open(next:Int){
                             val destination=when(next){19->1;20->3;else->next}
@@ -303,7 +304,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             if (!staff && !demoShowcase && additional==null && binding=="none") {
                                                 Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                                     Button(onClick={openExchange("send")},modifier=Modifier.weight(1f)){Text("إرسال سند أو فاتورة")}
-                                                    OutlinedButton(onClick={openExchange("inbox")},modifier=Modifier.weight(1f)){Text("الوارد")}
+                                                    OutlinedButton(onClick={open(10)},modifier=Modifier.weight(1f)){Text("الإشعارات")}
                                                 }
                                             }
                                             Box(Modifier.weight(1f)){DashboardScreen(repository,::open,homeServiceIds,
@@ -313,10 +314,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         2 -> InventoryScreen(repository)
                                         3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
                                         4 -> CustomersSuppliersScreen(repository)
-                                        13,14 -> CustomersSuppliersScreen(repository,if(tab==13)1 else 2)
+                                        13,14 -> Column(Modifier.fillMaxSize()){
+                                            if(!staff && !demoShowcase && additional==null && binding=="none"){
+                                                OutlinedButton(onClick={openExchange(if(tab==13)"send/receive" else "send/pay")},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp)){Text(if(tab==13)"إرسال سند قبض إلى مشترك" else "إرسال سند صرف إلى مشترك")}
+                                            }
+                                            Box(Modifier.weight(1f)){CustomersSuppliersScreen(repository,if(tab==13)1 else 2)}
+                                        }
                                         15 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)){
+                                            if(!staff && !demoShowcase && additional==null && binding=="none") OyoDocumentActions(openExchange)
                                             OyoServicesDirectory(::open)
-                                            if(additional==null) OyoTools(repository,null,businessLink,false,books)
                                             if(books!=null && binding=="none" && !demoShowcase && repository.demoRole==DemoRole.OWNER) BranchSyncPanel(books,additional,shopName,activeBusinessLink,::refreshBranch)
                                             Panel(Modifier.fillMaxWidth()){
                                                 MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
@@ -325,7 +331,12 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             }
                                             TextButton({open(0)}){ Text("العودة للرئيسية") }
                                         }
-                                        5 -> ReportsScreen(repository)
+                                        5 -> Column(Modifier.fillMaxSize()){
+                                            if(!staff && !demoShowcase && additional==null && binding=="none"){
+                                                TextButton(onClick={openExchange("history")},modifier=Modifier.fillMaxWidth()){Text("سجل المستندات المتبادلة")}
+                                            }
+                                            Box(Modifier.weight(1f)){ReportsScreen(repository)}
+                                        }
                                         6 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp, vertical=6.dp),
                                             verticalArrangement=Arrangement.spacedBy(12.dp)){
                                             Panel(Modifier.fillMaxWidth()){
@@ -403,11 +414,19 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         22 -> QuickOperationsScreen(repository, ::open)
                                         23 -> SectionsScreen(::open)
                                         7 -> CashStatementScreen(repository){open(0)}
-                                        8,11,12 -> InvoiceControlsScreen(repository,when(tab){
-                                            11 -> InvoiceGroup.SALES
-                                            12 -> InvoiceGroup.PURCHASES
-                                            else -> InvoiceGroup.ALL
-                                        }){open(0)}
+                                        8,11,12 -> Column(Modifier.fillMaxSize()){
+                                            if(!staff && !demoShowcase && additional==null && binding=="none"){
+                                                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                                    if(tab!=12)OutlinedButton(onClick={openExchange("send/sale")},modifier=Modifier.weight(1f)){Text("إرسال فاتورة بيع")}
+                                                    if(tab!=11)OutlinedButton(onClick={openExchange("send/buy")},modifier=Modifier.weight(1f)){Text("إرسال فاتورة شراء")}
+                                                }
+                                            }
+                                            Box(Modifier.weight(1f)){InvoiceControlsScreen(repository,when(tab){
+                                                11 -> InvoiceGroup.SALES
+                                                12 -> InvoiceGroup.PURCHASES
+                                                else -> InvoiceGroup.ALL
+                                            }){open(0)}}
+                                        }
                                         9 -> JournalList(repository)
                                         10 -> {
                                             var noticeFilter by remember { mutableStateOf("all") }
@@ -559,10 +578,12 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     TextButton({lock()},Modifier.fillMaxWidth()){Text("قفل الجهاز • "+repository.demoRole.title)}
                                 }else OyoNavigation(nav,when{
                                     showBackup -> 6
-                                    tab==15 || tab==16 -> 6
+                                    tab==16 -> 6
                                     tab==17 -> 0
-                                    tab in listOf(3,4,13,14) -> 0
-                                    tab in listOf(7,8,9,10,11,12) -> 0
+                                    tab in listOf(1,2,3,4,13,14,19,20,21,22,23) -> 15
+                                    tab in listOf(7,8,11,12) -> 15
+                                    tab==9 -> 5
+                                    tab==10 -> 0
                                     else -> tab
                                 },"business",{ open(it) }, onQuickAdd = if (staff) null else ({ quickAdd = true }))
                             }
@@ -607,6 +628,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                                     }
                                 }
+                                if(!staff && !demoShowcase && additional==null && binding=="none") OyoDocumentActions { route -> quickAdd=false;openExchange(route) }
                                 // Reference 2-column ActionTile grid (quick.tsx:72-76).
                                 listOf(
                                     Triple("بيع سريع", "calculator", 1),
@@ -635,7 +657,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 text = {
                                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         if(binding=="none"){
-                                            Text("دفتر محلي. استخدم قسم المعاملات المالية للتبادل عبر رقم الهاتف.")
+                                            Text("دفتر محلي. يمكنك إرسال السندات والفواتير من الخدمات عبر رقم الهاتف.")
                                         }else {
                                             Text(repository.demoRole.title)
                                             TextButton(onClick={showRole=false;lock()}) { Text("قفل الجهاز") }

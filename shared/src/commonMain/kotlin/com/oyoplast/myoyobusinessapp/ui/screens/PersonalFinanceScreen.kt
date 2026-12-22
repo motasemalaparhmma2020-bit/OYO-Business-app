@@ -36,12 +36,13 @@ import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.ui.LocalGoogleDriveBackup
 import com.oyoplast.myoyobusinessapp.ui.LocalExchangeNavigation
 import com.oyoplast.myoyobusinessapp.ui.OyoFinancialAlerts
+import com.oyoplast.myoyobusinessapp.ui.OyoDocumentActions
 import com.oyoplast.myoyobusinessapp.ui.personalDriveBook
 import kotlin.math.abs
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
-private val tabs=listOf("الرئيسية","الميزانية","الديون","حسابي")
-private val tabIcons=listOf("home","pie","coins","person")
+private val tabs=listOf("الرئيسية","الميزانية","الديون","حسابي","الخدمات","التقارير")
+private val tabIcons=listOf("home","pie","coins","person","grid","chart")
 private val categories=listOf("الطعام","المواصلات","الفواتير","التسوق","الصحة","التعليم","أخرى")
 internal val LocalPersonalSyncStatus = staticCompositionLocalOf { "المزامنة غير مفعّلة" }
 private val LocalPersonalBook = staticCompositionLocalOf<PersonalRepository> { error("Missing personal book") }
@@ -130,19 +131,19 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     val activeDebts=displayedDebts.filter{repository.debtBalance(it.id)>0}
     Box(Modifier.fillMaxSize().background(OyoCss.background),contentAlignment=Alignment.TopCenter){
         Column(Modifier.widthIn(max=480.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
-            OyoHeader("أويو للأفراد",page ?: listOf("ملخصي المالي","الميزانية الشهرية","الديون والأقساط","حسابي")[tab],
+            OyoHeader("أويو للأفراد",page ?: listOf("ملخصي المالي","الميزانية الشهرية","الديون والأقساط","حسابي","الخدمات","التقارير")[tab],
                 alerts.isNotEmpty(),"personal-notifications",logoSubtitle="Personal"){showPage("الإشعارات")}
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screenScroll).padding(horizontal=12.dp).testTag("personal-screen-"+tab),
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if (page==null && tab==0 && exchange!=null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     Button(onClick={exchange("send")},modifier=Modifier.weight(1f)){Text("إرسال سند أو فاتورة")}
-                    OutlinedButton(onClick={exchange("inbox")},modifier=Modifier.weight(1f)){Text("الوارد")}
+                    OutlinedButton(onClick={showPage("الإشعارات")},modifier=Modifier.weight(1f)){Text("الإشعارات")}
                 }
                 if(!repository.durable) Text("معاينة فقط: الحفظ الدائم غير متاح.",color=OyoCss.destructive,fontSize=12.sp)
                 if(page!=null){
                     Row(verticalAlignment=Alignment.CenterVertically){Heading(page.orEmpty());Spacer(Modifier.weight(1f));TextButton({backPage()}){Text("رجوع")}}
                     when(page){
-                        "خدمات أويو"->{ services?.invoke() }
+                        "ربط الحساب والمزامنة"->{ services?.invoke() }
                         "الإشعارات"->Panel(Modifier.fillMaxWidth()){
                             if(exchange!=null) OyoFinancialAlerts()
                             if(alerts.isEmpty())Text("لا توجد تنبيهات محلية حالياً.") else alerts.forEach{Text(it,color=OyoCss.destructive);HorizontalDivider()}
@@ -236,7 +237,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                 } else when(tab){
                     0->{
                         Panel(Modifier.fillMaxWidth()) {
-                            MenuRow("مزامنة الدفتر الشخصي","cloud",{ if(services!=null)showPage("خدمات أويو") else go(3) },syncStatus)
+                            MenuRow("مزامنة الدفتر الشخصي","cloud",{ if(services!=null)showPage("ربط الحساب والمزامنة") else go(3) },syncStatus)
                         }
                         AmountBanner("رصيد الدفتر "+repository.currency.name,money(totals.cash),"wallet",
                             {showPage("المحافظ والحسابات")}) {
@@ -266,7 +267,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                             Heading("إجراءات سريعة")
                             Spacer(Modifier.weight(1f))
-                            if(services!=null)TextButton({showPage("خدمات أويو")}){ Text("خدمات أويو") }
+                            TextButton({go(4)}){ Text("جميع الخدمات") }
                         }
                         QuickActions(listOf(
                             OyoAction("إضافة دخل","plus","income"){openForm("income")},
@@ -353,6 +354,35 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         }
                         Primary("＋ إضافة دين",{openForm("debt")},Modifier.fillMaxWidth())
                     }
+                    4->{
+                        if(exchange!=null) OyoDocumentActions(exchange)
+                        Panel(Modifier.fillMaxWidth()){
+                            MenuRow("الديون والأقساط","coins",{go(2)})
+                            HorizontalDivider()
+                            MenuRow("الميزانية","pie",{go(1)})
+                            HorizontalDivider()
+                            MenuRow("إضافة دخل","plus",{openForm("income")})
+                            HorizontalDivider()
+                            MenuRow("إضافة مصروف","cart",{openForm("expense")})
+                            HorizontalDivider()
+                            MenuRow("تحويل بين حساباتي","transfer",{openTransfer()})
+                            HorizontalDivider()
+                            MenuRow("المحافظ والحسابات","wallet",{showPage("المحافظ والحسابات")})
+                        }
+                    }
+                    5->{
+                        Panel(Modifier.fillMaxWidth()){
+                            MenuRow("التقارير المالية","chart",{showPage("التقارير المالية")})
+                            HorizontalDivider()
+                            MenuRow("آخر الحركات","receipt",{showPage("آخر الحركات")})
+                            HorizontalDivider()
+                            MenuRow("الميزانية الشهرية","pie",{go(1)})
+                            if(exchange!=null){
+                                HorizontalDivider()
+                                MenuRow("سجل المستندات المتبادلة","doc",{exchange("history")})
+                            }
+                        }
+                    }
                     3->{
                         Panel(Modifier.fillMaxWidth()){
                             MenuRow(repository.profile.name.ifBlank{"الحساب الشخصي"},"person",{showPage("البيانات الشخصية")},repository.profile.phone)
@@ -362,14 +392,14 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                         Heading("الحساب والحماية")
                         Panel(Modifier.fillMaxWidth()){
                             MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showPage("النسخ الاحتياطي والاستعادة")})
-                            if(services!=null){HorizontalDivider(color=OyoCss.border);MenuRow("ربط الحساب والمزامنة","cloud",{showPage("خدمات أويو")},syncStatus)}
+                            if(exchange!=null){HorizontalDivider(color=OyoCss.border);MenuRow("حساب أويو","person",{exchange("account")})}
+                            if(services!=null){HorizontalDivider(color=OyoCss.border);MenuRow("ربط الحساب والمزامنة","cloud",{showPage("ربط الحساب والمزامنة")},syncStatus)}
                             HorizontalDivider(color=OyoCss.border)
                             MenuRow("الإشعارات","bell",{showPage("الإشعارات")})
                             HorizontalDivider(color=OyoCss.border)
                             MenuRow("الإعدادات","gear",{showPage("الإعدادات")})
                         }
-                        if(services!=null)services.invoke()
-                        Heading("إدارة الأموال")
+                         Heading("إدارة الأموال")
                         Panel(Modifier.fillMaxWidth()){
                             val items=listOf("المحافظ والحسابات" to "wallet","العملات" to "coins","الأهداف والادخار" to "target","التقارير المالية" to "chart")
                             items.forEachIndexed{i,(label,icon)->if(i>0)HorizontalDivider(color=OyoCss.border);MenuRow(label,icon,{showPage(label)})}
@@ -383,10 +413,11 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                 }
                 Spacer(Modifier.height(4.dp))
             }
-            OyoNavigation(listOf(0,2,1,3).map { OyoTab(it,tabs[it],tabIcons[it]) },tab,"personal",::go,
+            OyoNavigation(listOf(0,4,5,3).map { OyoTab(it,tabs[it],tabIcons[it]) },if(tab==1||tab==2)4 else tab,"personal",::go,
                 onQuickAdd = { quickAdd = true })
             if (quickAdd) OyoSheet(onDismiss = { quickAdd = false }, title = "إجراء سريع") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if(exchange!=null) OyoDocumentActions { route -> quickAdd=false;exchange(route) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ServiceTile("plus", "إضافة دخل", { quickAdd = false; openForm("income") }, compact = true, modifier = Modifier.weight(1f))
                         ServiceTile("cart", "إضافة مصروف", { quickAdd = false; openForm("expense") }, compact = true, modifier = Modifier.weight(1f))

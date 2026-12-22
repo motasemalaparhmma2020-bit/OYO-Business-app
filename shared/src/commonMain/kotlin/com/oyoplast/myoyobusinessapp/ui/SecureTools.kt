@@ -41,9 +41,9 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
 
     var unavailable by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(bottom=8.dp),verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Heading(if(individual)"خدمات الحساب الشخصي" else "خدمات النشاط التجاري")
+        Heading("الهوية والمزامنة")
         Panel(Modifier.fillMaxWidth()){
-            MenuRow("المعاملات المالية","transfer",{ unavailable=open==null || runCatching{open.invoke("all")}.isFailure },"السندات والفواتير والبحث برقم الهاتف")
+            MenuRow("حساب أويو","person",{ unavailable=open==null || runCatching{open.invoke("account")}.isFailure },"تسجيل الدخول وهوية Google")
             if(unavailable) Text("لم يُضبط رابط الخدمة الآمن لهذا الإصدار.",color=OyoCss.destructive)
             HorizontalDivider()
             MenuRow("مساعد أويو","spark",{dialog=true},if(individual)"اسأل عن المصروفات والادخار" else "اسأل عن الأرباح والمبيعات")
@@ -51,7 +51,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
         Panel(Modifier.fillMaxWidth()){
             val page=link.account.value
             Text("الترحيل إلى الدفتر المحلي", style=MaterialTheme.typography.titleMedium)
-            Text(link.message.value.ifBlank { "افتح المعاملات المالية لتسجيل حسابك مرة واحدة." },
+            Text(link.message.value.ifBlank { "افتح حساب أويو لتسجيل هويتك مرة واحدة." },
                 color=OyoCss.mutedForeground,fontSize=13.sp)
             if (page!=null && books!=null && link.bound.value=="" && link.canBind.value) {
                 Text("حساب أويو: "+page.phone, fontSize=13.sp)
