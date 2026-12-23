@@ -3,6 +3,9 @@
   "name": "oyo-business-app",
   "compatibility_date": "2026-12-14",
   "workers_dev": true,
+  "routes": [
+    { "pattern": "oyo-business-app.yemenpack.com", "custom_domain": true }
+  ],
   "assets": {
     "directory": "./web-dist",
     "binding": "ASSETS",
