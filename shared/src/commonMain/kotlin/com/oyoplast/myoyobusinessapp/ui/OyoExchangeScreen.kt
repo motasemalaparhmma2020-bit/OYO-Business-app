@@ -72,7 +72,8 @@ internal fun invoiceLines(text:String):List<Line>? {
 @OptIn(ExperimentalUuidApi::class)
 @Composable
 internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPhone:String,
-    defaultKind:String, close:()->Unit, enableLocalSync:((String,String)->Boolean)?=null, syncEnabled:Boolean=false) {
+    defaultKind:String, close:()->Unit, enableLocalSync:((String,String)->Boolean)?=null, syncEnabled:Boolean=false,
+    canEnableBook:((String,String)->Boolean)?=null) {
     val call=postingReader()
     val nativeReady=LocalOyoSessionReady.current
     val googleIdentity=LocalOyoGoogleIdentity.current
@@ -254,31 +255,40 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 if(pushTestStatus.isNotBlank())Text(pushTestStatus,style=MaterialTheme.typography.bodySmall)
             }
             }
-            LaunchedEffect(account.str("id"), googleLinked, syncEnabled, currentBook) {
+            // Sync switches itself on with no user action: linking Google is the only step.
+            LaunchedEffect(account.str("id"), googleLinked, syncEnabled, currentBook, account.books()) {
                 if (googleLinked && !syncEnabled && currentBook in account.books() && enableLocalSync != null) {
                     if (enableLocalSync(account.str("id"), account.str("phone")))
                         success="تم ربط الدفتر؛ المزامنة التلقائية تعمل في الخلفية."
                 }
             }
+            LaunchedEffect(account.str("id"), googleLinked, currentBook, account.books()) {
+                if (googleLinked && currentBook !in account.books() &&
+                    canEnableBook?.invoke(currentBook, account.str("phone")) == true) {
+                    runCatching { api(call, req("enableBook", account.str("id")) { put("scope", currentBook) }) }
+                    loadAccount()
+                }
+            }
             if(page=="account")Text(
-                if(syncEnabled) "المزامنة التلقائية مفعّلة لهذا الدفتر."
-                else if(googleLinked) "جاري تفعيل المزامنة التلقائية..."
-                else "اربط هوية Google مرة واحدة؛ بعدها تعمل المزامنة تلقائيًا.",
+                when {
+                    syncEnabled -> "المزامنة التلقائية مفعّلة لهذا الدفتر."
+                    googleLinked -> "جاري تجهيز المزامنة التلقائية..."
+                    else -> "اربط هوية Google مرة واحدة؛ بعدها تعمل المزامنة تلقائيًا."
+                },
                 color=OyoCss.primary)
             if(page=="notifications"){
                 OyoFinancialAlerts()
             }else if(currentBook !in account.books()){
                 Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-                        Text("تفعيل "+bookLabel(currentBook),style=MaterialTheme.typography.titleLarge)
-                        Text("يحتفظ حساب أويو بهوية واحدة، ولكل دفتر مستنداته وبياناته المستقلة.")
-                        Button(onClick={runAction{api(call,req("enableBook",account.str("id")){put("scope",currentBook)});loadAccount()}},enabled=!busy&&googleLinked,modifier=Modifier.fillMaxWidth()){Text("تفعيل هذا الدفتر")}
-                        if(!googleLinked)Text("اربط Google أولًا لتفعيل الدفتر الثاني.")
+                        Text("المزامنة التلقائية",style=MaterialTheme.typography.titleLarge)
+                        Text(if(googleLinked) "جاري تجهيز هذا الدفتر تلقائيًا للعمل مع حساب أويو..."
+                            else "لا يوجد أي تفعيل يدوي؛ بعد ربط هوية Google بحساب أويو يعمل هذا الدفتر تلقائيًا.")
                     }
                 }
             }else{
             if(page=="account"){
-                Text("هذا الدفتر مفعّل في حساب أويو. يمكنك إدارة المزامنة من حسابي.")
+                Text("هذا الدفتر يعمل تلقائيًا مع حساب أويو؛ لا حاجة لأي تفعيل يدوي.")
             } else if(page=="send"){
                 Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(10.dp)){

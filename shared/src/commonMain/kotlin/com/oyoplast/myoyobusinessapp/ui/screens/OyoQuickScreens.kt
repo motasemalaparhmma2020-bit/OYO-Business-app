@@ -86,7 +86,7 @@ internal fun QuickOperationsScreen(repository: BusinessRepository, onOpen: (Int)
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Glyph("cloud", Color.White, Modifier.size(20.dp))
                 Text("المزامنة", fontSize = 12.sp, color = Color.White.copy(alpha = 0.9f))
-                Text("غير مفعّلة بعد", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                Text("تلقائية", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
 

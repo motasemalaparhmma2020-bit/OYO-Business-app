@@ -200,6 +200,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     LaunchedEffect(active, books) {
         homeServiceIds = parseHomeServiceIds(runCatching { books?.setting("home.services.$active") }.getOrNull())
     }
+    // A book may sync only when it belongs to this device's owner; no manual switch exists.
+    fun bookEligible(scope:String, phone:String):Boolean = if(scope=="personal")
+        person?.let{it.durable&&!it.needsSetup&&it.currency==com.oyoplast.myoyobusinessapp.data.PersonalCurrency.YER&&
+            com.oyoplast.myoyobusinessapp.data.ConnectBookPage.matchesPhone(it.profile.phone,phone)}==true
+    else scope=="business" && additional==null && primary?.let{it.hasDurableStore&&it.demoRole==DemoRole.OWNER}==true
     OyoTheme {
         val inbox=rememberOyoInbox(!demoShowcase && binding=="none" && appMode!=AppMode.NONE,books)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
@@ -222,13 +227,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             val personalMode=appMode==AppMode.PERSONAL
                             val scope=if(personalMode)"personal" else "business"
                             val link=if(personalMode)personalLink else businessLink
-                            val eligible=if(personalMode)person?.let{it.durable&&!it.needsSetup&&it.currency==com.oyoplast.myoyobusinessapp.data.PersonalCurrency.YER&&
-                                com.oyoplast.myoyobusinessapp.data.ConnectBookPage.matchesPhone(it.profile.phone,phone)}==true
-                            else additional==null&&primary?.let{it.hasDurableStore&&it.demoRole==DemoRole.OWNER}==true
-                            val saved=eligible&&books!=null&&runCatching{books.activateSync(scope,uid)}.getOrDefault(false)
+                            val saved=bookEligible(scope,phone)&&books!=null&&runCatching{books.activateSync(scope,uid)}.getOrDefault(false)
                             if(saved){link.bound.value=uid;link.syncEnabled.value=true;link.syncMessage.value="بانتظار مطابقة النسخة"}
                             saved
-                        },syncEnabled=if(appMode==AppMode.PERSONAL)personalLink.syncEnabled.value else businessLink.syncEnabled.value)}
+                        },canEnableBook={ scope,phone -> bookEligible(scope,phone) },
+                        syncEnabled=if(appMode==AppMode.PERSONAL)personalLink.syncEnabled.value else businessLink.syncEnabled.value)}
                 } else when (appMode) {
                     AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
                         books.takeIf { binding=="none" }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
@@ -261,7 +264,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 }
                             }
                         }
-                        else CompositionLocalProvider(LocalPersonalSyncStatus provides (if(personalLink.syncEnabled.value) personalLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة")) {
+                        else CompositionLocalProvider(LocalPersonalSyncStatus provides (if(personalLink.syncEnabled.value) personalLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة تبدأ تلقائياً بعد ربط الهوية")) {
                             PersonalFinanceScreen(person,services=if(primary==null) null else {
                                 { OyoTools(primary,person,personalLink,true,books) }
                             }) { appMode=AppMode.NONE }
@@ -445,7 +448,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             }
                                             if(books!=null && binding=="none" && !demoShowcase && repository.demoRole==DemoRole.OWNER)
                                                 BranchSyncPanel(books,additional,shopName,activeBusinessLink,::refreshBranch)
-                                            else Text("إدارة مزامنة الفروع متاحة لمالك الدفتر المحفوظ.")
+                                            else Text("مزامنة الفروع تعمل تلقائيًا لمالك الدفتر المحفوظ.")
                                         }
                                         26,27,28 -> key(tab) {
                                             MobileInventoryScreen(repository, when(tab){26 -> "items";27 -> "count";else -> "barcode"})

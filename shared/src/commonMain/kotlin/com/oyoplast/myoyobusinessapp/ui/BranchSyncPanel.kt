@@ -8,7 +8,6 @@ import com.oyoplast.myoyobusinessapp.data.DeviceBooks
 import com.oyoplast.myoyobusinessapp.ui.screens.Panel
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.serialization.json.*
 
 private data class RemoteBranch(val id:String,val label:String)
@@ -19,17 +18,16 @@ internal fun readBranchLink(books:DeviceBooks,id:String):BookLink = BookLink().a
     if(link.syncEnabled.value)link.syncMessage.value=runCatching{books.setting("sync.last.$id").orEmpty()}.getOrDefault("")
 }
 
+/**
+ * Branch and book sync is fully automatic: the panel only reports status.
+ * There is no button, toggle or prompt that asks the user to enable, disable or pair sync.
+ */
 @Composable
 internal fun BranchSyncPanel(books:DeviceBooks, selected:String?, label:String, link:BookLink?,
     onImported:(String)->Unit) {
     val call=postingReader()
-    val scope=rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    var remote by remember { mutableStateOf<List<RemoteBranch>>(emptyList()) }
-    var remoteOwner by remember { mutableStateOf("") }
-    var confirmLocal by remember { mutableStateOf(false) }
-    var confirmImport by remember { mutableStateOf<RemoteBranch?>(null) }
+    var settled by remember(books, selected) { mutableStateOf(false) }
 
     suspend fun request(op:String,owner:String?=null,fields:JsonObjectBuilder.()->Unit={}):JsonElement {
         val raw=call("api|"+buildJsonObject { put("op",op);if(owner!=null)put("uid",owner);fields() }.toString())
@@ -42,24 +40,14 @@ internal fun BranchSyncPanel(books:DeviceBooks, selected:String?, label:String, 
     }
     suspend fun owner():String {
         val me=request("me") as JsonObject
-        check(me["googleLinked"]?.jsonPrimitive?.booleanOrNull==true) {"اربط هوية Google بحساب أويو أولًا"}
-        check((me["books"] as? JsonArray)?.any { it.jsonPrimitive.contentOrNull=="business" }==true) {"فعّل الدفتر التجاري أولًا"}
+        check(me["googleLinked"]?.jsonPrimitive?.booleanOrNull==true) {"تُستكمل المزامنة تلقائياً بعد ربط هوية Google بحساب أويو"}
+        check((me["books"] as? JsonArray)?.any { it.jsonPrimitive.contentOrNull=="business" }==true) {"تُستكمل المزامنة تلقائياً بعد تهيئة الدفتر التجاري في حساب أويو"}
         return me["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: error("تعذر التحقق من الحساب")
     }
-    fun runAction(action:suspend ()->Unit) {
-        if(busy)return
-        busy=true;message=""
-        scope.launch {
-            try { action() }
-            catch(e:CancellationException){throw e}
-            catch(e:Exception){message=e.message?.take(180) ?: "تعذر إكمال الطلب"}
-            finally { busy=false }
-        }
-    }
-    fun bind(id:String,owner:String) {
+    fun bind(id:String,owner:String):Boolean {
         val previous=books.setting("connect.book.$id").orEmpty()
-        check(previous.isBlank()||previous==owner) {"الفرع مربوط بحساب آخر؛ لن يُنقل"}
-        check(books.activateSync(id,owner)) {"تعذر حفظ ربط ومزامنة الفرع"}
+        if(previous.isNotBlank() && previous!=owner)return false
+        return books.activateSync(id,owner)
     }
     fun parse(data:JsonElement):List<RemoteBranch> = (data as? JsonArray)?.mapNotNull {
         val obj=it as? JsonObject ?:return@mapNotNull null
@@ -71,53 +59,50 @@ internal fun BranchSyncPanel(books:DeviceBooks, selected:String?, label:String, 
     Panel(Modifier.fillMaxWidth()) {
         Text("مزامنة الفروع والدفاتر",style=MaterialTheme.typography.titleMedium)
         if(selected!=null&&link!=null) {
-            Text(link.syncMessage.value.ifBlank { "المزامنة غير مفعّلة لهذا الفرع" },color=OyoCss.mutedForeground)
+            Text(link.syncMessage.value.ifBlank {
+                if(link.syncEnabled.value) "المزامنة التلقائية تعمل لهذا الفرع."
+                else "المزامنة تبدأ تلقائياً بعد ربط هوية Google بحساب أويو."
+            },color=OyoCss.mutedForeground)
             Text("للفرع نسخة مستقلة. ترحيل المستندات المتبادلة يبقى للدفتر التجاري الرئيسي.",style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick={
-                if(link.syncEnabled.value){
-                    if(books.saveSetting("sync.enabled.$selected","no"))link.syncEnabled.value=false
-                    else message="تعذر حفظ الإيقاف"
-                }else confirmLocal=true
-            },enabled=!busy,modifier=Modifier.fillMaxWidth()){Text(if(link.syncEnabled.value)"إيقاف مزامنة الفرع" else "ربط ومزامنة هذا الفرع")}
         } else {
-            Text("استعد فرعًا من حساب أويو نفسه دون دمجه مع المحل الرئيسي.",style=MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick={runAction {
-                remote=emptyList();remoteOwner=""
-                val uid=owner()
-                remote=parse(request("branch-list",uid));remoteOwner=uid
-                if(remote.isEmpty())message="لا توجد فروع سحابية مرتبطة حتى الآن"
-            }},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("عرض فروع الحساب السحابية")}
-            remote.forEach { branch ->
-                val local=books.names().any { it.substringBefore(':')==branch.id }
-                ListItem(headlineContent={Text(branch.label)},supportingContent={Text(if(local)"موجود على هذا الجهاز" else "نسخة سحابية مستقلة")},
-                    trailingContent={TextButton(enabled=!busy,onClick={confirmImport=branch}){Text(if(local)"تفعيل" else "استعادة")}})
-                HorizontalDivider()
-            }
+            Text("تُستعاد فروع حساب أويو وتُربط تلقائياً على هذا الجهاز دون أي تفعيل يدوي.",style=MaterialTheme.typography.bodySmall)
         }
-        if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotBlank())Text(message,style=MaterialTheme.typography.bodySmall)
     }
-    if(confirmLocal&&selected!=null&&link!=null)AlertDialog(onDismissRequest={confirmLocal=false},
-        title={Text("ربط الفرع بحساب أويو")},text={Text("ستُزامن بيانات «$label» في مساحة مستقلة. لن تُستبدل بيانات متعارضة.")},
-        confirmButton={TextButton(onClick={confirmLocal=false;runAction{
+
+    LaunchedEffect(books, selected, label) {
+        if(settled)return@LaunchedEffect
+        settled=true
+        try {
             val uid=owner()
-            val previous=books.setting("connect.book.$selected").orEmpty()
-            check(previous.isBlank()||previous==uid) {"الفرع مربوط بحساب مختلف"}
-            request("branch-register",uid){put("scope",selected);put("label",label)}
-            bind(selected,uid)
-            link.bound.value=uid;link.syncEnabled.value=true;message="تم الربط، بانتظار مطابقة النسخة"
-        }}){Text("ربط")}},dismissButton={TextButton(onClick={confirmLocal=false}){Text("إلغاء")}})
-    confirmImport?.let { branch ->
-        AlertDialog(onDismissRequest={confirmImport=null},title={Text("استعادة "+branch.label)},
-            text={Text("سيُفتح الفرع كمحل مستقل. لن يتم حذف الدفاتر الموجودة أو دمجها.")},
-            confirmButton={TextButton(onClick={confirmImport=null;runAction{
-                val uid=owner();check(uid==remoteOwner) {"تغير الحساب، أعد تحميل الفروع"}
-                val available=parse(request("branch-list",uid)).any { it.id==branch.id }
-                check(available) {"الفرع غير متاح"}
-                check(books.importShop(branch.id,branch.label)) {"تعذر فتح الفرع"}
-                bind(branch.id,uid)
-                remote=emptyList();onImported(branch.id)
-                message="بدأت مطابقة الفرع"
-            }}){Text("استعادة ومزامنة")}},dismissButton={TextButton(onClick={confirmImport=null}){Text("إلغاء")}})
+            if(selected!=null&&link!=null) {
+                if(!link.syncEnabled.value||link.bound.value.orEmpty().isBlank()) {
+                    val previous=books.setting("connect.book.$selected").orEmpty()
+                    if(previous.isNotBlank()&&previous!=uid){message="الفرع مربوط بحساب آخر؛ لن يُنقل";return@LaunchedEffect}
+                    request("branch-register",uid){put("scope",selected);put("label",label)}
+                    if(bind(selected,uid)) {
+                        link.bound.value=uid;link.syncEnabled.value=true
+                        link.syncMessage.value="المزامنة التلقائية تعمل لهذا الفرع."
+                        message="تم ربط الفرع تلقائياً"
+                    } else message="تعذر حفظ ربط الفرع على هذا الجهاز"
+                }
+            } else {
+                val remote=parse(request("branch-list",uid))
+                var restored=0
+                for(branch in remote) {
+                    if(!books.importShop(branch.id,branch.label))continue
+                    val previous=books.setting("connect.book.${branch.id}").orEmpty()
+                    if(previous.isNotBlank()&&previous!=uid)continue
+                    if(bind(branch.id,uid)){restored++;onImported(branch.id)}
+                }
+                message=when {
+                    restored>0 -> "تمت استعادة $restored فرع تلقائياً"
+                    remote.isEmpty() -> "لا توجد فروع على حساب أويو بعد"
+                    else -> "كل الفروع مستعادة على هذا الجهاز"
+                }
+            }
+        }
+        catch(e:CancellationException){throw e}
+        catch(e:Exception){message=e.message?.take(180) ?: "تتم المزامنة تلقائياً عند توفر الحساب"}
     }
 }

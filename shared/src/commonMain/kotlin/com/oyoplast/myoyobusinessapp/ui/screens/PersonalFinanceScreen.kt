@@ -46,7 +46,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 private val tabs=listOf("الرئيسية","الميزانية","الديون","حسابي","الخدمات","التقارير")
 private val tabIcons=listOf("home","pie","coins","person","grid","chart")
 private val categories=listOf("الطعام","المواصلات","الفواتير","التسوق","الصحة","التعليم","أخرى")
-internal val LocalPersonalSyncStatus = staticCompositionLocalOf { "المزامنة غير مفعّلة" }
+internal val LocalPersonalSyncStatus = staticCompositionLocalOf { "المزامنة تلقائية" }
 private val LocalPersonalBook = staticCompositionLocalOf<PersonalRepository> { error("Missing personal book") }
 @Composable private fun money(n:Long) = LocalPersonalBook.current.money(n)
 private fun normalized(s:String)=s.trim().map{it.digitToIntOrNull()?.digitToChar()?:it}.joinToString("")
@@ -240,7 +240,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                 } else when(tab){
                     0->{
                         Panel(Modifier.fillMaxWidth()) {
-                            MenuRow("مزامنة الدفتر الشخصي","cloud",{ if(services!=null)showPage("ربط الحساب والمزامنة") else go(3) },syncStatus)
+                            MenuRow("حساب أويو والمزامنة","cloud",{ if(services!=null)showPage("ربط الحساب والمزامنة") else go(3) },syncStatus)
                         }
                         AmountBanner("رصيد الدفتر "+repository.currency.name,money(totals.cash),"wallet",
                             {showPage("المحافظ والحسابات")}) {
