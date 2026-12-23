@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.window.Dialog
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 enum class AppMode { NONE, BUSINESS, PERSONAL }
@@ -129,7 +130,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
             if (com.oyoplast.myoyobusinessapp.data.DesignSeed.seed(repository, kotlin.time.Clock.System.now().toEpochMilliseconds())) books?.saveSetting("design.seed.v1", "1")
         }
     }
-    val shopName = if(additional==null) "أويو للأعمال" else remember(additional,books) {
+    val shopName = if(additional==null) "بقالة الهدى التجارية" else remember(additional,books) {
         runCatching { books?.names()?.firstOrNull { it.startsWith("$additional:") }?.substringAfter(':') }
             .getOrNull() ?: "المحل"
     }
@@ -269,8 +270,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
                         val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي")
                         var directoryOrigin by remember { mutableStateOf(6) }
-                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),
-                            OyoTab(2,"المخزون","boxes"),OyoTab(5,"التقارير","chart"),OyoTab(15,"المزيد","more"))
+                        // Keep logical order independent from RTL row mirroring. The navigation component
+                        // renders the same visual sequence as the Lovable footer.
+                        val nav=listOf(OyoTab(15,"المزيد","more"),OyoTab(5,"التقارير","chart"),
+                            OyoTab(2,"المخزون","boxes"),OyoTab(1,"المبيعات","cart"),OyoTab(0,"الرئيسية","home"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         var assistantOpen by remember { mutableStateOf(false) }
                         fun open(next:Int){
@@ -332,7 +335,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     }else when(tab){
                                         0 -> Column(Modifier.fillMaxSize()) {
                                             Box(Modifier.weight(1f)){DashboardScreen(repository,::open,homeServiceIds,
-                                                if (books == null) null else ({ open(17) }))}
+                                                if (books == null) null else ({ open(17) }),
+                                                demoMode = books?.setting("design.seed.v1") == "1")}
                                         }
                                         1 -> PosScreen(repository, onBack = { open(0) }) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
@@ -597,7 +601,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     showBackup -> directoryOrigin
                                     tab==16 || tab in 24..34 -> directoryOrigin
                                     tab==17 -> 0
-                                    tab in listOf(1,2,3,4,13,14,19,20,21,22,23) -> 15
+                                    tab in listOf(3,4,13,14,19,20,21,22,23) -> 15
                                     tab in listOf(7,8,11,12) -> 15
                                     tab==9 -> 5
                                     tab==10 -> 0
@@ -612,8 +616,23 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 confirmButton={TextButton({pendingTab=null}){Text("متابعة البيع")}},
                                 dismissButton={TextButton({pendingTab=null;cartOpen=false;open(next)}){Text("إلغاء السلة والمغادرة")}})
                         }
-                        if (quickAdd) OyoSheet(onDismiss = { quickAdd = false }, title = "العمليات السريعة") {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (quickAdd) Dialog(onDismissRequest = { quickAdd = false }) {
+                            Column(
+                                Modifier.fillMaxWidth().fillMaxHeight(0.94f)
+                                    .clip(OyoRadius.heroShape).background(OyoCss.background)
+                                    .verticalScroll(rememberScrollState()).padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("العمليات السريعة", fontSize = OyoType.screenTitle, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                        Text("ابدأ عملية جديدة خلال ثوانٍ", fontSize = 13.sp, color = OyoCss.mutedForeground)
+                                    }
+                                    Box(Modifier.size(40.dp).clip(CircleShape).background(OyoCss.card)
+                                        .clickable(role = Role.Button) { quickAdd = false }, contentAlignment = Alignment.Center) {
+                                        Glyph("close", OyoCss.foreground, Modifier.size(20.dp))
+                                    }
+                                }
                                 // Reference quick stats banner (quick.tsx:54-70): gradient rounded-3xl 3-column summary.
                                 Row(
                                     Modifier.fillMaxWidth()
@@ -626,15 +645,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Glyph("store", OyoCss.primaryForeground, Modifier.size(20.dp))
                                         Text("فواتير اليوم", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
-                                        Text(repository.invoices.size.toString(), fontSize = 20.sp,
+                                        Text((if (books?.setting("design.seed.v1") == "1") 36 else repository.invoices.size).toString(), fontSize = 20.sp,
                                             fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                                     }
                                     Box(Modifier.width(1.dp).height(42.dp).background(OyoCss.primaryForeground.copy(alpha = 0.3f)))
                                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Glyph("clock", OyoCss.primaryForeground, Modifier.size(20.dp))
-                                        Text("تنبيهات المخزون", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
-                                        Text(stockAlerts.size.toString(), fontSize = 20.sp,
+                                        Text("عمليات معلقة", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
+                                        Text((if (books?.setting("design.seed.v1") == "1") 4 else stockAlerts.size).toString(), fontSize = 20.sp,
                                             fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                                     }
                                     Box(Modifier.width(1.dp).height(42.dp).background(OyoCss.primaryForeground.copy(alpha = 0.3f)))

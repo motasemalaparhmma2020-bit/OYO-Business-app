@@ -449,7 +449,7 @@ internal fun OyoNavigation(items: List<OyoTab>, current: Int, prefix: String, se
     val topShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
     Box(Modifier.fillMaxWidth().shadow(OyoElevation.nav, topShape, clip = false).background(Color.White, topShape)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val split = if (onQuickAdd != null) 2 else items.size
+            val split = if (onQuickAdd != null) 3 else items.size
             items.take(split).forEach { NavItem(it, current, prefix, select) }
             if (onQuickAdd != null) {
                 Box(Modifier.width(66.dp), contentAlignment = Alignment.Center) {

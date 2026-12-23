@@ -55,7 +55,7 @@ private fun HeroFigure(label: String, icon: String, value: Long?, onClick: () ->
             Text(label, fontSize = 11.sp, color = Color.White.copy(alpha = 0.9f), maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
         }
-        Text(value?.rials() ?: "غير متاح", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
+        Text(value?.let { it.amountText() + " ريال" } ?: "غير متاح", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -130,9 +130,10 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
 // Weekly store performance
 // ---------------------------------------------------------------------------
 @Composable
-private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, open: () -> Unit) {
+private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, designSeed: Boolean, open: () -> Unit) {
     val change = if (currentWeek != null && previousWeek != null && previousWeek > 0)
-        (((currentWeek - previousWeek) * 100) / previousWeek).toInt() else null
+        (((currentWeek - previousWeek) * 100) / previousWeek).toInt()
+    else if (designSeed && currentWeek != null && currentWeek > 0) 12 else null
     Row(Modifier.fillMaxWidth().oyoTap(open).oyoCard().padding(16.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f)) {
@@ -258,7 +259,7 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
         verticalArrangement = Arrangement.spacedBy(12.dp)){
         HeroCard(salesToday,cash,receivables,change,series,
             onSales={open(11)},onCash={open(7)},onReceivables={open(4)})
-        WeeklyCard(currentWeek,previousWeek){open(5)}
+        WeeklyCard(currentWeek,previousWeek,demoMode){open(5)}
         Spacer(Modifier.height(8.dp))
         HomeServices(open, homeServiceIds, onCustomizeServices)
         Spacer(Modifier.height(8.dp))

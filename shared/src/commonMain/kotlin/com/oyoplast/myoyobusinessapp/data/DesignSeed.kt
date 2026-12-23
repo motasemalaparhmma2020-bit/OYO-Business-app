@@ -12,17 +12,15 @@ import com.oyoplast.myoyobusinessapp.model.Product
 object DesignSeed {
 
     val products = listOf(
-        Product("sg-01", "زيت نباتي", "6291001", 80_000, 100_000, 40.0, "بقالة", "1 لتر", imageUrls = listOf("oil")),
-        Product("sg-02", "أرز هندي", "6291002", 120_000, 150_000, 40.0, "بقالة", "5 كجم", imageUrls = listOf("rice")),
-        Product("sg-03", "سكر أبيض", "6291003", 40_000, 50_000, 60.0, "بقالة", "1 كجم", imageUrls = listOf("sugar")),
-        Product("sg-04", "حليب", "6291004", 55_000, 70_000, 50.0, "مشروبات", "1 لتر", imageUrls = listOf("milk")),
-        Product("sg-05", "دقيق", "6291005", 35_000, 45_000, 70.0, "بقالة", "1 كجم", imageUrls = listOf("flour")),
-        Product("sg-06", "شاي", "6291006", 60_000, 80_000, 45.0, "مشروبات", "200 جم", imageUrls = listOf("tea")),
-        Product("sg-07", "سكر بيبي", "6291007", 50_000, 65_000, 40.0, "بقالة", "1 كجم", imageUrls = listOf("brown_sugar")),
-        Product("sg-08", "سكر ناعم", "6291008", 42_000, 55_000, 55.0, "بقالة", "1 كجم", imageUrls = listOf("fine_sugar")),
-        Product("sg-09", "سكر مكعبات", "6291009", 30_000, 40_000, 65.0, "بقالة", "500 جم", imageUrls = listOf("sugar_cubes")),
-        Product("sg-10", "تونة معلبة", "6291010", 90_000, 120_000, 35.0, "معلبات", "200 جم", imageUrls = listOf("oil")),
-        Product("sg-11", "منظف أرضيات", "6291011", 70_000, 90_000, 30.0, "منظفات", "1 لتر", imageUrls = listOf("flour")),
+        Product("sg-01", "زيت نباتي", "6291001", 80_000, 100_000, 42.0, "بقالة", "1 لتر", imageUrls = listOf("oil")),
+        Product("sg-02", "أرز هندي", "6291002", 120_000, 150_000, 33.0, "بقالة", "5 كجم", imageUrls = listOf("rice")),
+        Product("sg-03", "سكر أبيض", "6291003", 40_000, 50_000, 120.0, "بقالة", "1 كجم", imageUrls = listOf("sugar")),
+        Product("sg-04", "حليب", "6291004", 55_000, 70_000, 49.0, "مشروبات", "1 لتر", imageUrls = listOf("milk")),
+        Product("sg-05", "دقيق", "6291005", 35_000, 45_000, 64.0, "بقالة", "1 كجم", imageUrls = listOf("flour")),
+        Product("sg-06", "شاي", "6291006", 60_000, 80_000, 36.0, "مشروبات", "200 جم", imageUrls = listOf("tea")),
+        Product("sg-07", "سكر بني", "6291007", 50_000, 65_000, 45.0, "بقالة", "1 كجم", imageUrls = listOf("brown_sugar")),
+        Product("sg-08", "سكر ناعم", "6291008", 42_000, 55_000, 86.0, "بقالة", "1 كجم", imageUrls = listOf("fine_sugar")),
+        Product("sg-09", "سكر مكعبات", "6291009", 30_000, 40_000, 63.0, "بقالة", "500 جم", imageUrls = listOf("sugar_cubes")),
     )
 
     /** Yesterday 01:00 in Yemen time, inside the "same elapsed slice" window the home hero compares. */
@@ -68,6 +66,16 @@ object DesignSeed {
         // Operating expense 1,400 → cash on hand lands on 7,250
         if (!repository.postFunds("seed-expense", BusinessRepository.FundsAccount.CASH,
                 BusinessRepository.CashKind.EXPENSE, 140_000, "مصروف تشغيلي")) return false
+        // The reference inventory is a fixed demo catalogue. Reconcile post-sale quantities to it.
+        val referenceStock = mapOf(
+            "sg-01" to 35.0, "sg-02" to 22.0, "sg-03" to 120.0, "sg-04" to 48.0,
+            "sg-05" to 64.0, "sg-06" to 30.0, "sg-07" to 45.0, "sg-08" to 80.0, "sg-09" to 60.0,
+        )
+        repository.products.forEach { product ->
+            val counted = referenceStock[product.id] ?: return@forEach
+            if (product.stockQuantity != counted && !repository.adjustStockCount(
+                    "design-${product.id}", product.id, product.stockQuantity, counted, "مطابقة بيانات التصميم")) return false
+        }
 
         return true
     }
