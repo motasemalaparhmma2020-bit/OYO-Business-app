@@ -91,6 +91,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
           command: deploy
       - name: Commit built web-dist (main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
