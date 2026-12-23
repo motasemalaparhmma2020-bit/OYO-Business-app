@@ -36,7 +36,7 @@ import com.oyoplast.myoyobusinessapp.ui.platformDocumentAction
 import com.oyoplast.myoyobusinessapp.ui.theme.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
-private enum class PosStep { CATALOG, CART, PAYMENT, RECEIPT }
+private enum class PosStep { CATALOG, CART, CUSTOMER, PAYMENT, RECEIPT }
 private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("آجل"), PARTIAL("جزئي وآجل") }
 
 /**
@@ -54,6 +54,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     val hasItems = cart.isNotEmpty()
     SideEffect { onCart(hasItems) }
     var discountText by remember { mutableStateOf("0") }
+    var discountPercent by remember { mutableStateOf(true) }
     var paidText by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf(PaymentKind.CASH) }
     var funds by remember { mutableStateOf(FundsAccount.CASH) }
@@ -61,7 +62,10 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     var message by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<Invoice?>(null) }
     val subtotal = try { cart.fold(0L) { sum, item -> checkedAdd(sum, item.total) } } catch (_: ArithmeticException) { null }
-    val discount = parseRialMinor(discountText)
+    val discountPct = discountText.trim().toLongOrNull()
+    val discount: Long? = if (discountPercent) {
+        if (discountPct == null || discountPct !in 0L..100L || subtotal == null) null else subtotal * discountPct / 100
+    } else parseRialMinor(discountText)
     val due = if (subtotal != null && discount != null && discount in 0L..subtotal) subtotal - discount else null
     val customers = repository.contacts.filter { it.type == Contact.ContactType.CUSTOMER }
     val selectedCustomer = customers.find { it.id == customerId }
@@ -100,6 +104,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     fun reset() {
         cart.clear()
         discountText = "0"
+        discountPercent = true
         paidText = ""
         customerId = null
         payment = PaymentKind.CASH
@@ -114,17 +119,17 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
             when (step) {
                 PosStep.CATALOG -> "نقطة البيع السريع (POS)"
                 PosStep.CART -> "سلة المبيعات"
-                PosStep.PAYMENT -> "العميل وطريقة الدفع"
+                PosStep.CUSTOMER -> "العميل والخصم"
+                PosStep.PAYMENT -> "اختيار العميل وطريقة الدفع"
                 PosStep.RECEIPT -> "فاتورة البيع"
             },
             when (step) {
-                PosStep.CATALOG -> "cart"; PosStep.CART -> "cart"; PosStep.PAYMENT -> "hand"; PosStep.RECEIPT -> "receipt"
+                PosStep.CATALOG -> "cart"; PosStep.CART -> "cart"; PosStep.CUSTOMER -> "person"; PosStep.PAYMENT -> "hand"; PosStep.RECEIPT -> "receipt"
             },
             back = when (step) {
-                PosStep.CART, PosStep.PAYMENT -> ({
-                    message = null
-                    step = if (step == PosStep.PAYMENT) PosStep.CART else PosStep.CATALOG
-                })
+                PosStep.CART -> ({ message = null; step = PosStep.CATALOG })
+                PosStep.CUSTOMER -> ({ message = null; step = PosStep.CART })
+                PosStep.PAYMENT -> ({ message = null; step = PosStep.CUSTOMER })
                 else -> null
             }
         )
@@ -282,20 +287,129 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             Text(due?.rials() ?: "—", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
                         }
                     }
-                    BigButton(onClick = { message = null; step = PosStep.PAYMENT },
+                    BigButton(onClick = { message = null; step = PosStep.CUSTOMER },
                         enabled = cart.isNotEmpty() && due != null && due > 0L) {
                         Text("متابعة", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                     if (discountSheet) {
                         OyoSheet(onDismiss = { discountSheet = false }, title = "قيمة الخصم") {
                             OutlinedTextField(discountText, { discountText = it }, Modifier.fillMaxWidth(),
-                                singleLine = true, label = { Text("الخصم (ريال)") }, shape = OyoRadius.buttonShape,
+                                singleLine = true, label = { Text(if (discountPercent) "الخصم (%)" else "الخصم (ريال)") }, shape = OyoRadius.buttonShape,
                                 isError = discount == null || due == null)
                             Spacer(Modifier.height(12.dp))
                             BigButton(onClick = { discountSheet = false }) {
                                 Text("تطبيق الخصم", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             }
                         }
+                    }
+                }
+                PosStep.CUSTOMER -> {
+                    var customerQuery by remember { mutableStateOf("") }
+                    val list = customers.filter {
+                        customerQuery.isBlank() || it.name.contains(customerQuery, true) || it.phone.contains(customerQuery)
+                    }
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.weight(1f).height(48.dp).oyoCard(OyoRadius.cardShape).padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Glyph("search", OyoCss.mutedForeground, Modifier.size(18.dp))
+                                    BasicTextField(customerQuery, { customerQuery = it }, Modifier.weight(1f), singleLine = true,
+                                        textStyle = TextStyle(fontSize = 13.sp, color = OyoCss.foreground),
+                                        decorationBox = { inner ->
+                                            Box(contentAlignment = Alignment.CenterStart) {
+                                                if (customerQuery.isEmpty()) Text("ابحث عن عميل بالاسم أو الرقم...", fontSize = 13.sp,
+                                                    color = OyoCss.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                inner()
+                                            }
+                                        })
+                                }
+                                Row(Modifier.height(48.dp).clip(OyoRadius.pillShape).background(OyoCss.primary)
+                                    .clickable(role = Role.Button) { message = "أضف العملاء من شاشة العملاء والموردون." }
+                                    .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Glyph("person", Color.White, Modifier.size(18.dp))
+                                    Text("إضافة عميل", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                            }
+                        }
+                        item {
+                            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text("قائمة العملاء (${customers.size})", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                Glyph("people", OyoCss.primary, Modifier.size(18.dp))
+                            }
+                        }
+                        item {
+                            Panel(Modifier.fillMaxWidth()) {
+                                list.forEach { c ->
+                                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { customerId = c.id }.padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(c.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            if (c.phone.isNotBlank()) Text(c.phone, fontSize = 12.sp, color = OyoCss.mutedForeground, maxLines = 1)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text("رصيد مستحق", fontSize = 11.sp, color = OyoCss.mutedForeground)
+                                            Text(c.balance.rials(), fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                                color = if (c.balance > 0) OyoCss.destructive else OyoCss.foreground, maxLines = 1)
+                                        }
+                                        PosRadio(customerId == c.id)
+                                    }
+                                    HorizontalDivider(color = OyoCss.border)
+                                }
+                                Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { customerId = null }.padding(vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("عميل نقدي", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                        Text("بدون حساب", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                                    }
+                                    PosRadio(customerId == null)
+                                }
+                            }
+                        }
+                        item {
+                            Text("الخصم", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                        }
+                        item {
+                            Panel(Modifier.fillMaxWidth()) {
+                                Row(Modifier.fillMaxWidth().clip(OyoRadius.pillShape).background(OyoCss.muted)
+                                    .padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    PosSegment("نسبة مئوية", discountPercent) { discountPercent = true; discountText = "0" }
+                                    PosSegment("مبلغ ثابت", !discountPercent) { discountPercent = false; discountText = "0" }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Column {
+                                        Text("قيمة الخصم", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                                        Text((discount ?: 0L).rials() + " ريال", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                            color = if (discount == null) OyoCss.destructive else OyoCss.primary)
+                                    }
+                                    Row(Modifier.weight(1f).height(46.dp).oyoCard(OyoRadius.cardShape, borderColor = OyoCss.border)
+                                        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        BasicTextField(discountText, { discountText = it }, Modifier.weight(1f), singleLine = true,
+                                            textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground, textAlign = TextAlign.End),
+                                            decorationBox = { inner -> Box(contentAlignment = Alignment.CenterEnd) { inner() } })
+                                        Text(if (discountPercent) " %" else " ريال", fontSize = 14.sp, color = OyoCss.mutedForeground)
+                                    }
+                                }
+                            }
+                        }
+                        item {
+                            Panel(Modifier.fillMaxWidth()) {
+                                PosRow("إجمالي الفاتورة", subtotal)
+                                PosRow("الخصم", discount)
+                                HorizontalDivider(color = OyoCss.border)
+                                PosRow("الإجمالي بعد الخصم", due, strong = true)
+                            }
+                        }
+                    }
+                    BigButton(onClick = { message = null; step = PosStep.PAYMENT },
+                        enabled = cart.isNotEmpty() && due != null && due > 0L) {
+                        Text("متابعة للدفع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 PosStep.PAYMENT -> {
@@ -766,4 +880,23 @@ private fun parseRialMinor(raw: String): Long? {
     val fraction = if (parts.size == 1) "" else parts[1]
     if (fraction.length > 2 || fraction.any { it !in '0'..'9' }) return null
     return try { checkedAdd(whole * 100L, fraction.padEnd(2, '0').toLong()) } catch (_: ArithmeticException) { null }
+}
+
+@Composable
+private fun PosRadio(selected: Boolean) {
+    Box(Modifier.size(20.dp).clip(RoundedCornerShape(50))
+        .border(1.5.dp, if (selected) OyoCss.primary else OyoCss.border, RoundedCornerShape(50)),
+        contentAlignment = Alignment.Center) {
+        if (selected) Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(OyoCss.primary))
+    }
+}
+
+@Composable
+private fun RowScope.PosSegment(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(Modifier.weight(1f).height(38.dp).clip(OyoRadius.pillShape)
+        .background(if (selected) OyoCss.card else Color.Transparent)
+        .clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Text(label, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            color = if (selected) OyoCss.primary else OyoCss.mutedForeground)
+    }
 }

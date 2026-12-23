@@ -167,25 +167,11 @@ private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, open: () -> Unit
 // ---------------------------------------------------------------------------
 @Composable
 private fun HomeServices(open: (Int) -> Unit, ids: List<String>, onCustomize: (() -> Unit)?) {
-    // Reference always shows the "تخصيص" link to /customize (index.tsx:132-137).
-    SectionTitle("خدماتي", action = {
-        Row(Modifier.clip(OyoRadius.pillShape).oyoTap({ onCustomize?.invoke() ?: open(15) })
-            .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("تخصيص", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.primary)
-            Glyph("chevronLeft", OyoCss.primary, Modifier.size(16.dp))
-        }
-    })
-    val services = ids.mapNotNull { id -> OyoHomeServiceCatalog.firstOrNull { it.id == id } }
-    // Reference grid: grid-cols-3 gap-3 (12px).
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        services.chunked(3).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { service ->
-                    ServiceTile(service.icon, service.label, { open(service.tab) }, modifier = Modifier.weight(1f))
-                }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-            }
-        }
+    // Home services grid replaced by a single «المبيعات» tile that opens the selling flow
+    // (POS → cart → customer & discount → payment → invoice).
+    SectionTitle("المبيعات")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ServiceTile("cart", "المبيعات", { open(1) }, modifier = Modifier.weight(1f))
     }
 }
 
