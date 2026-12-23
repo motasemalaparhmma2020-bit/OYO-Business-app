@@ -63,8 +63,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                 OyoChip(option.label, group==option) { group=option }
             }
         }
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("رقم الفاتورة أو اسم الحساب") })
+        OyoSearchField(search, { search = it }, "رقم الفاتورة أو اسم الحساب")
         Text("الفواتير المطابقة: ${visible.size}", style = MaterialTheme.typography.bodySmall, color = OyoCss.mutedForeground)
         if (message.isNotBlank()) Text(message)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {

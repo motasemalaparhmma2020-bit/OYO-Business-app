@@ -1,0 +1,185 @@
+package com.oyoplast.myoyobusinessapp.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.oyoplast.myoyobusinessapp.data.personalDate
+import com.oyoplast.myoyobusinessapp.ui.ExchangeException
+import com.oyoplast.myoyobusinessapp.ui.api
+import com.oyoplast.myoyobusinessapp.ui.oyoPhone
+import com.oyoplast.myoyobusinessapp.ui.postingReader
+import com.oyoplast.myoyobusinessapp.ui.req
+import com.oyoplast.myoyobusinessapp.ui.str
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoDangerSoft
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
+
+private val staffRoles = listOf(
+    "cashier" to "كاشير — بيع وتحصيل",
+    "purchaser" to "مسؤول مشتريات",
+    "observer" to "مراجع — قراءة فقط",
+)
+
+/** Owner side of the OYO team: delegate a registered phone as staff, review, or remove. */
+@Composable
+internal fun StaffScreen(onClose: () -> Unit) {
+    val call = postingReader()
+    val scope = rememberCoroutineScope()
+    var uid by remember { mutableStateOf("") }
+    var members by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
+    var owners by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
+    var log by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
+    var phone by remember { mutableStateOf("") }
+    var role by remember { mutableStateOf("cashier") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf("") }
+
+    suspend fun refresh() {
+        if (uid.isBlank()) {
+            val me = api(call, req("me")) as JsonObject
+            uid = me.str("id")
+        }
+        val team = api(call, req("team", uid)) as JsonObject
+        members = (team["members"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        owners = (team["owners"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        log = runCatching { api(call, req("teamLog", uid)) as? JsonArray }.getOrNull()?.mapNotNull { it as? JsonObject }.orEmpty()
+    }
+
+    fun run(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true; error = ""; message = ""
+        scope.launch {
+            try { action() }
+            catch (e: CancellationException) { throw e }
+            catch (e: ExchangeException) { error = e.message.orEmpty().ifBlank { "تعذر إكمال العملية." } }
+            catch (_: Exception) { error = "تعذر الاتصال. تحقق من الإنترنت." }
+            finally { busy = false }
+        }
+    }
+
+    LaunchedEffect(Unit) { run { refresh() } }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(OyoCss.card).oyoTap(onClose), contentAlignment = Alignment.Center) {
+                Glyph("back", OyoCss.foreground, Modifier.size(20.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("الموظفون والصلاحيات", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                Text("فوّض موظفًا مسجلًا في أويو برقم هاتفه وحدد دوره.", fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+            }
+        }
+
+        Panel(Modifier.fillMaxWidth()) {
+            Text("تفويض موظف", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+            OutlinedTextField(phone, { phone = it.filter { ch -> ch.isDigit() }.take(9); error = "" }, Modifier.fillMaxWidth(),
+                label = { Text("رقم هاتف الموظف") }, prefix = { Text("+967 ") }, singleLine = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                staffRoles.forEach { (id, label) ->
+                    val on = role == id
+                    Box(Modifier.weight(1f).clip(OyoRadius.pillShape).background(if (on) OyoCss.primarySoft else OyoCss.card)
+                        .clickable(role = Role.Button) { role = id }.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(label, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (on) OyoCss.primaryDeep else OyoCss.mutedForeground)
+                    }
+                }
+            }
+            BigButton(onClick = {
+                run {
+                    val normalized = oyoPhone(phone)
+                    if (normalized.isEmpty()) { error = "أدخل رقم هاتف صحيحًا (9 أرقام تبدأ بـ 7)."; return@run }
+                    api(call, req("assign", uid) { put("phone", normalized); put("role", role) })
+                    phone = ""
+                    message = "تم تفويض الموظف. عند فتحه التطبيق برقمه سيدخل بالصلاحية المحددة."
+                    refresh()
+                }
+            }, enabled = !busy) { Text("تفويض الموظف", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+            Text("يجب أن يكون للموظف حساب أويو مسجل بنفس الرقم.", fontSize = 11.5.sp, color = OyoCss.mutedForeground)
+        }
+
+        Panel(Modifier.fillMaxWidth()) {
+            Text("الموظفون المفوّضون (${members.size})", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+            if (members.isEmpty()) Text("لا يوجد موظفون مفوّضون بعد.", fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+            members.forEach { member ->
+                val memberPhone = member.str("phone")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(member.str("name"), fontSize = 14.5.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                        Text(staffRoles.firstOrNull { it.first == member.str("role") }?.second ?: member.str("role"),
+                            fontSize = 12.sp, color = OyoCss.mutedForeground)
+                        Text(memberPhone, fontSize = 11.5.sp, color = OyoCss.mutedForeground)
+                    }
+                    Text("إلغاء", Modifier.clip(OyoRadius.pillShape).background(OyoDangerSoft)
+                        .clickable(enabled = !busy, role = Role.Button) {
+                            run {
+                                api(call, req("assign", uid) { put("phone", memberPhone); put("role", "remove") })
+                                message = "تم إلغاء تفويض الموظف."
+                                refresh()
+                            }
+                        }.padding(horizontal = 12.dp, vertical = 6.dp),
+                        fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoCss.destructive)
+                }
+            }
+        }
+
+        if (owners.isNotEmpty()) {
+            Panel(Modifier.fillMaxWidth()) {
+                Text("أنت موظف لدى", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                owners.forEach { owner ->
+                    Text(owner.str("name") + " · " + (staffRoles.firstOrNull { it.first == owner.str("role") }?.second ?: owner.str("role")),
+                        fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+                }
+            }
+        }
+
+        if (log.isNotEmpty()) {
+            Panel(Modifier.fillMaxWidth()) {
+                Text("سجل النشاط", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                log.take(12).forEach { row ->
+                    val at = row["at"]?.toString()?.trim('"')?.toLongOrNull()
+                    Text("${row.str("name")} · ${row.str("operation")}" + (at?.let { " · " + personalDate(it) } ?: ""),
+                        fontSize = 12.sp, color = OyoCss.mutedForeground)
+                }
+            }
+        }
+
+        if (error.isNotBlank()) Text(error, color = OyoCss.destructive, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        if (message.isNotBlank()) Text(message, color = OyoCss.success, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}

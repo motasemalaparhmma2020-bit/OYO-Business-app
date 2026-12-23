@@ -328,6 +328,19 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                         }
                         peer?.let{ target->
                             Text(target.str("name")+" • "+target.str("phone"),color=OyoCss.success,fontWeight=FontWeight.Bold)
+                            val shopBits=listOfNotNull(
+                                target.str("shop_name").takeIf{it.isNotBlank()}?.let{"المحل: $it"},
+                                target.str("activity").takeIf{it.isNotBlank()}?.let{"النشاط: $it"},
+                                target.str("activity_type").takeIf{it.isNotBlank()}?.let{
+                                    when(it){"wholesale"->"جملة";"retail"->"تجزئة";"both"->"جملة وتجزئة";else->""}.takeIf{c->c.isNotBlank()}
+                                },
+                                listOf("governorate","district","azla","area","market").map{target.str(it)}.filter{it.isNotBlank()}.joinToString(" · ").takeIf{it.isNotBlank()}
+                            )
+                            if(shopBits.isNotEmpty()){
+                                Column(verticalArrangement=Arrangement.spacedBy(2.dp)){
+                                    shopBits.forEach{ bit-> Text(bit,style=MaterialTheme.typography.bodySmall,color=OyoCss.mutedForeground) }
+                                }
+                            }
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                                 target.books().forEach{b->FilterChip(selected=peerBook==b,onClick={peerBook=b},label={Text(bookLabel(b))},enabled=!busy&&previous.isBlank())}
                             }

@@ -644,6 +644,37 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     fun addContact(contact: Contact): Boolean = transact(BusinessAction.CONTACT) { addContactInternal(contact) }
+    /**
+     * Wipes the current book back to an empty ledger (products, contacts, invoices, vouchers,
+     * journal, orders, transfers, FX). Owner only; durable stores only.
+     */
+    fun resetAllData(): Boolean {
+        val store = storage ?: return false
+        if (demoRole != DemoRole.OWNER) return false
+        val fresh = BusinessRepository(nowMillis = nowMillis)
+        val state = fresh.snapshot()
+        val next = BusinessSnapshotCodec.encode(state)
+        if (!store.compareAndSet(persisted, next)) return false
+        persisted = next
+        install(state)
+        return true
+    }
+
+    /** Manual accountant journal entry: one debit account and one credit account, equal amounts. */
+    fun postManualEntry(timestamp: Long, description: String, debitAccount: String, creditAccount: String, amount: Money): Boolean {
+        if (description.isBlank() || amount <= 0L || debitAccount == creditAccount) return false
+        return transact(BusinessAction.FUNDS) {
+            val accounts = accountingEngine.getAccounts()
+            val debit = accounts.firstOrNull { it.id == debitAccount } ?: return@transact false
+            val credit = accounts.firstOrNull { it.id == creditAccount } ?: return@transact false
+            val serial = ledger.getJournalEntries().count { it.id.startsWith("JV-") } + 1
+            ledger.postEntry(JournalEntry("JV-$timestamp-$serial", timestamp, description.trim().take(120), listOf(
+                JournalLine(debit.id, debit.name, amount, 0L),
+                JournalLine(credit.id, credit.name, 0L, amount),
+            )))
+        }
+    }
+
 
     private fun addContactInternal(contact: Contact): Boolean {
         if (contact.id.isBlank() || contact.name.isBlank() || contact.balance < 0L || contacts.any { it.id == contact.id }) return false

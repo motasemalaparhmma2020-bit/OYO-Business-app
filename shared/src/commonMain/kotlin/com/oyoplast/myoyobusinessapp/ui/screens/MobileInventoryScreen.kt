@@ -427,8 +427,7 @@ private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<S
                 Text("${published.size} منتج منشور ومتوفر", color = Color.White)
             }
         }
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("ابحث عن منتج أو تصنيف") })
+        OyoSearchField(search, { search = it }, "ابحث عن منتج أو تصنيف")
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(categories, key = { it }) { item ->
                 OyoChip(item, category == item) { category = item }

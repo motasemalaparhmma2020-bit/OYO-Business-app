@@ -322,19 +322,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
-                                Row(Modifier.weight(1f).height(48.dp).oyoCard(OyoRadius.cardShape).padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Glyph("search", OyoCss.mutedForeground, Modifier.size(18.dp))
-                                    BasicTextField(customerQuery, { customerQuery = it }, Modifier.weight(1f), singleLine = true,
-                                        textStyle = TextStyle(fontSize = 13.sp, color = OyoCss.foreground),
-                                        decorationBox = { inner ->
-                                            Box(contentAlignment = Alignment.CenterStart) {
-                                                if (customerQuery.isEmpty()) Text("ابحث عن عميل بالاسم أو الرقم...", fontSize = 13.sp,
-                                                    color = OyoCss.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                inner()
-                                            }
-                                        })
-                                }
+                                OyoSearchField(customerQuery, { customerQuery = it }, "ابحث عن عميل بالاسم أو الرقم...", Modifier.weight(1f))
                                 Row(Modifier.height(48.dp).clip(OyoRadius.pillShape).background(OyoCss.primary)
                                     .clickable(role = Role.Button) { message = "أضف العملاء من شاشة العملاء والموردون." }
                                     .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically,
@@ -754,6 +742,25 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             Text("مشاركة", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
+                    val customerPhone = invoice?.contactId?.let { id -> repository.contacts.firstOrNull { it.id == id }?.phone }.orEmpty()
+                    val waPhone = oyoWhatsAppPhone(customerPhone)
+                    if (export != null && waPhone.isNotEmpty()) {
+                        val handler = androidx.compose.ui.platform.LocalUriHandler.current
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BigButton({ runCatching { handler.openUri("https://wa.me/$waPhone?text=" + oyoUrlEncode(export)) }.onFailure { message = "تعذر فتح واتساب" } },
+                                variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                                Glyph("share", OyoCss.success, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("واتساب", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                            BigButton({ runCatching { handler.openUri("sms:$waPhone?body=" + oyoUrlEncode(export)) }.onFailure { message = "تعذر فتح الرسائل" } },
+                                variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                                Glyph("doc", OyoCss.primary, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("رسالة SMS", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
             message?.let {
@@ -801,21 +808,7 @@ private fun PosSearch(value: String, onChange: (String) -> Unit, scanner: @Compo
         Box(Modifier.widthIn(min = 48.dp).height(48.dp).oyoCard(RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
             scanner()
         }
-        Row(Modifier.weight(1f).height(48.dp).oyoCard(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.padding(4.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primary), contentAlignment = Alignment.Center) {
-                Glyph("search", Color.White, Modifier.size(20.dp))
-            }
-            androidx.compose.foundation.text.BasicTextField(value, onChange,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp), singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = OyoCss.foreground),
-                decorationBox = { inner ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) Text("ابحث عن صنف أو امسح الباركود", fontSize = 13.sp, color = OyoCss.mutedForeground,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        inner()
-                    }
-                })
-        }
+        OyoSearchField(value, onChange, "ابحث عن صنف أو امسح الباركود", Modifier.weight(1f))
     }
 }
 
