@@ -182,3 +182,131 @@ globalThis.oyoDocument = (mode,title,body) => {
   win.focus();win.print()
   setTimeout(()=>frame.remove(),60000)
 }
+
+// --- OYO-WEB-GOOGLE: Google Identity Services (sign-in + Drive app data) ---
+globalThis.oyoGoogleSignIn = (clientId, nonce, done) => {
+  let finished = false
+  const finish = v => { if (finished) return; finished = true; try { done(String(v || '')) } catch {} }
+  const run = () => {
+    try {
+      google.accounts.id.initialize({
+        client_id: clientId, nonce: nonce, ux_mode: 'popup', auto_select: false,
+        callback: res => finish(res && res.credential ? res.credential : ''),
+      })
+      google.accounts.id.prompt(n => {
+        try {
+          if ((n.isNotDisplayed && n.isNotDisplayed()) || (n.isSkippedMoment && n.isSkippedMoment()) ||
+              (n.isDismissedMoment && n.isDismissedMoment())) finish('')
+        } catch {}
+      })
+    } catch { finish('') }
+  }
+  let s = document.getElementById('oyo-gsi')
+  if (globalThis.google && google.accounts && google.accounts.id) return run()
+  if (!s) {
+    s = document.createElement('script'); s.id = 'oyo-gsi'; s.async = true; s.defer = true
+    s.src = 'https://accounts.google.com/gsi/client'; document.head.append(s)
+  }
+  s.addEventListener('load', run, { once: true })
+  s.addEventListener('error', () => finish(''), { once: true })
+}
+
+;((scopes) => {
+  let token = '', expires = 0, client = null, boundId = ''
+  const load = () => new Promise(resolve => {
+    if (globalThis.google && google.accounts && google.accounts.oauth2) return resolve()
+    let s = document.getElementById('oyo-gsi')
+    const done = () => resolve()
+    if (s) { s.addEventListener('load', done, { once: true }); s.addEventListener('error', done, { once: true }); return }
+    s = document.createElement('script'); s.id = 'oyo-gsi'; s.async = true; s.defer = true
+    s.src = 'https://accounts.google.com/gsi/client'
+    s.addEventListener('load', done, { once: true }); s.addEventListener('error', done, { once: true })
+    document.head.append(s)
+  })
+  const ensure = async (clientId, mode) => {
+    if (token && Date.now() < expires - 60000) return true
+    if (!clientId || !clientId.endsWith('.apps.googleusercontent.com')) return false
+    await load()
+    if (!(globalThis.google && google.accounts && google.accounts.oauth2)) return false
+    return await new Promise(resolve => {
+      try {
+        if (!client || boundId !== clientId) {
+          boundId = clientId
+          client = google.accounts.oauth2.initTokenClient({
+            client_id: clientId, scope: scopes,
+            callback: resp => {
+              if (resp && resp.access_token) { token = resp.access_token; expires = Date.now() + (Number(resp.expires_in) || 3600) * 1000; resolve(true) }
+              else resolve(false)
+            },
+            error_callback: () => resolve(false),
+          })
+        }
+        client.requestAccessToken({ prompt: mode === 'silent' ? 'none' : '' })
+      } catch { resolve(false) }
+    })
+  }
+  const api = (url, opts) => fetch(url, Object.assign({}, opts || {}, {
+    headers: Object.assign({}, (opts && opts.headers) || {}, { Authorization: 'Bearer ' + token }),
+  })).then(r => { if (!r.ok) throw Error('drive ' + r.status); return r })
+  globalThis.oyoDriveAuthorize = async (clientId, mode, done) => {
+    let ok = false
+    try { ok = await ensure(clientId, mode) } catch { ok = false }
+    try { done(ok ? '1' : '') } catch {}
+  }
+  globalThis.oyoDriveOwner = async (clientId, done) => {
+    let out = ''
+    try {
+      if (await ensure(clientId, 'silent')) {
+        const d = await (await api('https://www.googleapis.com/drive/v3/about?fields=user%28permissionId%29')).json()
+        out = (d.user && d.user.permissionId) || ''
+      }
+    } catch { out = '' }
+    try { done(out) } catch {}
+  }
+  globalThis.oyoDriveUpload = async (clientId, kind, sealed, done) => {
+    let out = ''
+    try {
+      if (await ensure(clientId, 'silent')) {
+        const meta = JSON.stringify({ name: 'OYO-' + kind + '-' + Date.now() + '.oyobak',
+          mimeType: 'application/octet-stream', appProperties: { oyoBook: kind } })
+        const boundary = 'oyo-' + crypto.randomUUID()
+        const enc = new TextEncoder()
+        const parts = [
+          enc.encode('--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta +
+            '\r\n--' + boundary + '\r\nContent-Type: application/octet-stream\r\n\r\n'),
+          enc.encode(sealed),
+          enc.encode('\r\n--' + boundary + '--\r\n'),
+        ]
+        const body = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+        let at = 0
+        for (const p of parts) { body.set(p, at); at += p.length }
+        const r = await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+          method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body })
+        const d = await r.json()
+        out = d && d.id ? '1' : ''
+      }
+    } catch { out = '' }
+    try { done(out) } catch {}
+  }
+  globalThis.oyoDriveLatest = async (clientId, kind, done) => {
+    let out = ''
+    try {
+      if (await ensure(clientId, 'silent')) {
+        const q = "trashed = false and appProperties has { key='oyoBook' and value='" + kind + "' }"
+        const list = await (await api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) +
+          '&orderBy=createdTime%20desc&pageSize=1&fields=files%28id%29')).json()
+        const f = list.files && list.files[0]
+        if (f) out = await (await api('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?alt=media')).text()
+      }
+    } catch { out = '' }
+    try { done(out) } catch {}
+  }
+  globalThis.oyoDriveHash = async (text, done) => {
+    let out = ''
+    try {
+      const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
+      out = Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('')
+    } catch { out = '' }
+    try { done(out) } catch {}
+  }
+})('https://www.googleapis.com/auth/drive.file')
