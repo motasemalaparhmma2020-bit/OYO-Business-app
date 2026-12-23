@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessNotice
 import com.oyoplast.myoyobusinessapp.data.NoticeKind
+import com.oyoplast.myoyobusinessapp.ui.LocalWebPushEnabler
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoDangerSoft
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
@@ -104,6 +105,7 @@ internal fun BusinessNoticesScreen(
 ) {
     var filter by remember { mutableStateOf("all") }
     var filterOpen by remember { mutableStateOf(false) }
+    val pushEnabler = LocalWebPushEnabler.current
     val filters = remember {
         listOf("all" to "جميع الإشعارات", "unread" to "غير المقروءة") +
             NoticeKind.entries.map { it.name to it.label }
@@ -161,6 +163,20 @@ internal fun BusinessNoticesScreen(
                     "تحديد الكل كمقروء", fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     color = OyoCss.primaryForeground, maxLines = 1,
                 )
+            }
+        }
+
+        if (pushEnabler != null) {
+            Row(
+                Modifier.fillMaxWidth().clip(OyoRadius.cardShape).background(OyoCss.primarySoft).padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Glyph("bell", OyoCss.primaryStrong, Modifier.size(18.dp))
+                Text("فعّل الإشعارات الفورية ليصلك تنبيه على الجهاز عند وصول سند أو فاتورة",
+                    fontSize = 12.sp, color = OyoCss.primaryDeep, modifier = Modifier.weight(1f))
+                Text("تفعيل", Modifier.clip(OyoRadius.pillShape).background(OyoCss.primary)
+                    .clickable(role = Role.Button) { pushEnabler() }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
 

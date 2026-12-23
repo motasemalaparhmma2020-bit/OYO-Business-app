@@ -36,3 +36,6 @@ internal fun personalDriveBook(repo: PersonalRepository) = DriveBook(
     { data, password -> encryptPersonalBackup(data, password) },
     { data, password -> decryptPersonalBackup(data, password)?.let { decoded -> repo.perform { restoreEmpty(decoded) } } == true },
 )
+
+/** Yemen calendar day index (UTC+3) used to guarantee one backup per day. */
+internal fun driveDayKey(now: Long): Long = ((now + 10_800_000L) / 86_400_000L)

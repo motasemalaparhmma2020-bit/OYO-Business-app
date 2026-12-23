@@ -2,6 +2,7 @@ import {DurableObject} from 'cloudflare:workers'
 import {Buffer} from 'node:buffer'
 import {handler,check} from './core.mjs'
 import {createFcm} from './fcm.mjs'
+import {sendWebPush} from './webpush.mjs'
 
 // One strongly consistent coordinator for mirrored financial transactions.
 // Session and financial document state persist across object eviction.
@@ -23,11 +24,9 @@ export class OyoLedger extends DurableObject {
     }
   }
   async queuePush(){
-    if(!this.fcm)return
     await this.ctx.storage.setAlarm(Date.now()+1000)
   }
   async alarm(){
-    if(!this.fcm)return
     // Delivery is private, session-scoped, and successful sends remove queued jobs.
     // A revoked session or re-assigned token must never get another account's alert.
     const rows=this.sql.exec(`SELECT o.event,o.registration,o.uid,o.attempts,p.session
@@ -36,10 +35,12 @@ export class OyoLedger extends DurableObject {
       WHERE o.created>? AND o.attempts<8 AND s.expires>? ORDER BY o.created LIMIT 40`,Date.now()-86400000,Date.now()).toArray()
     for(const row of rows){
       try{
-        const result=await this.fcm(row.registration,row.event)
+        const result=row.registration.startsWith('w:')
+          ? await sendWebPush(this.db,row.registration,row.event)
+          : (this.fcm ? await this.fcm(row.registration,row.event) : 'pending')
         if(result==='sent'&&row.event.startsWith('test:'))this.sql.exec('UPDATE push_diagnostics SET submitted=? WHERE id=? AND uid=? AND session=?',Date.now(),row.event.slice(5),row.uid,row.session)
         if(result==='expired')this.sql.exec('DELETE FROM push_devices WHERE registration=? AND uid=?',row.registration,row.uid)
-        this.sql.exec('DELETE FROM push_outbox WHERE event=? AND registration=?',row.event,row.registration)
+        if(result!=='pending')this.sql.exec('DELETE FROM push_outbox WHERE event=? AND registration=?',row.event,row.registration)
       }catch{this.sql.exec('UPDATE push_outbox SET attempts=attempts+1 WHERE event=? AND registration=?',row.event,row.registration)}
     }
     this.sql.exec(`DELETE FROM push_outbox WHERE attempts>=8 OR created<=? OR NOT EXISTS(SELECT 1 FROM push_devices p JOIN sessions s ON p.session=s.token WHERE p.registration=push_outbox.registration AND p.uid=push_outbox.uid AND s.uid=p.uid AND s.expires>?)`,Date.now()-86400000,Date.now())
@@ -53,7 +54,7 @@ export class OyoLedger extends DurableObject {
       this.origin=url.origin
       this.handle=handler({db:this.db,origin:this.origin,
         edge:true,driveClient:this.env.GOOGLE_CLIENT_ID||'',
-        push:this.fcm?()=>this.ctx.waitUntil(this.queuePush()):undefined,
+        push:()=>this.ctx.waitUntil(this.queuePush()),
         listen:(uid,token)=>{
           const pair=new WebSocketPair()
           check(this.ctx.getWebSockets(uid).length<12,'اتصالات كثيرة',429)

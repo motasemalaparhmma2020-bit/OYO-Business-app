@@ -356,3 +356,27 @@ globalThis.oyoScanBarcode = (done) => {
     }, 250)
   }).catch(() => finish(''))
 }
+
+// --- OYO-WEB-PUSH: browser Web Push subscription registered as "w:<b64url>" ---
+globalThis.oyoWebPushSubscribe = async (keyB64, done) => {
+  let out = ''
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in globalThis) || !('Notification' in globalThis)) return done('')
+    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
+    if (permission !== 'granted') return done('')
+    const pad = '='.repeat((4 - (keyB64.length % 4)) % 4)
+    const raw = atob(keyB64.replace(/-/g, '+').replace(/_/g, '/') + pad)
+    const key = new Uint8Array(raw.length)
+    for (let i = 0; i < raw.length; i++) key[i] = raw.charCodeAt(i)
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+    await navigator.serviceWorker.ready
+    let sub = await reg.pushManager.getSubscription()
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key })
+    const json = sub.toJSON()
+    if (!json.endpoint || !json.keys || !json.keys.p256dh || !json.keys.auth) return done('')
+    const packed = btoa(JSON.stringify({ e: json.endpoint, k: { p256dh: json.keys.p256dh, auth: json.keys.auth } }))
+      .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    out = 'w:' + packed
+  } catch { out = '' }
+  try { done(out) } catch {}
+}

@@ -1,4 +1,5 @@
 import {Buffer} from 'node:buffer'
+import {getVapid} from './webpush.mjs'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 export function check(ok,message='بيانات غير صالحة',status=400){
@@ -66,6 +67,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE TABLE IF NOT EXISTS push_outbox(event TEXT,registration TEXT,uid TEXT,attempts INTEGER DEFAULT 0,created INTEGER,PRIMARY KEY(event,registration));
     CREATE TABLE IF NOT EXISTS push_diagnostics(id TEXT PRIMARY KEY,uid TEXT NOT NULL,session TEXT NOT NULL,created INTEGER NOT NULL,submitted INTEGER DEFAULT 0,received INTEGER DEFAULT 0,displayed INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS push_events(event TEXT,uid TEXT,created INTEGER,PRIMARY KEY(event,uid));
+    CREATE TABLE IF NOT EXISTS webpush_keys(id INTEGER PRIMARY KEY CHECK(id=1),pub TEXT NOT NULL,priv TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS docs(id TEXT PRIMARY KEY,author TEXT REFERENCES users,peer TEXT REFERENCES users,
       body TEXT,digest TEXT,proof TEXT,ref TEXT,status TEXT,reason TEXT,created INTEGER,changed INTEGER);
     CREATE UNIQUE INDEX IF NOT EXISTS live_ref ON docs(ref) WHERE status IN ('pending','accepted');
@@ -535,6 +537,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       try{b=JSON.parse(Buffer.concat(chunks).toString())}catch{check(false)}
       check(b&&typeof b.op==='string')
       const ok=v=>res.end(JSON.stringify(v))
+      if(b.op==='pushKey')return ok({key:(await getVapid(db)).pub})
       if(b.op==='googleChallenge'){
         check(driveClient.endsWith('.apps.googleusercontent.com'),'مصادقة Google غير مهيأة',503)
         limit('googleChallenge',120,60000)

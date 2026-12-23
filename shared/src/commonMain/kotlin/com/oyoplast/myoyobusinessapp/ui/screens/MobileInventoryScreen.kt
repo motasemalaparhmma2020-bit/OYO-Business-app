@@ -24,6 +24,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.parseExpiryDate
+import com.oyoplast.myoyobusinessapp.data.personalDate
 import com.oyoplast.myoyobusinessapp.model.*
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
@@ -254,6 +256,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository, entry: String
                                     InventoryLine("وحدة الكرتون", "${p.cartonUnit} = ${p.unitsPerCarton} ${p.unit}")
                                     InventoryLine("حد تنبيه المخزون", p.minimumStock.toString())
                                     InventoryLine("حالة المتجر", if (p.published) "منشور" else "مخفي")
+                                    InventoryLine("تاريخ الصلاحية", p.expiryDate?.let { personalDate(it) } ?: "غير محدد")
                                     InventoryLine("عدد الصور", p.imageUrls.size.toString())
                                     InventoryLine("القيمة الدفترية", p.inventoryValue.rials())
                                     if (p.description.isNotBlank()) {
@@ -668,6 +671,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
     var minimumStock by remember { mutableStateOf((existing?.minimumStock ?: 0.0).toString()) }
     var imageUrls by remember { mutableStateOf(existing?.imageUrls?.joinToString("\n").orEmpty()) }
     var published by remember { mutableStateOf(existing?.published ?: false) }
+    var expiry by remember { mutableStateOf(existing?.expiryDate?.let { personalDate(it) } ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     var advanced by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(OyoCss.background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -678,6 +682,8 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("اسم الصنف") }, singleLine = true)
                     OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("مجموعة الصنف (اختياري)") }, singleLine = true)
                     OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("الباركود (اختياري)") }, singleLine = true)
+                    OutlinedTextField(expiry, { expiry = it.take(10) }, Modifier.fillMaxWidth(),
+                        label = { Text("تاريخ الصلاحية (اختياري) مثال 2027-01-31") }, singleLine = true)
                     val currentImages = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
                     Text("صورة المنتج", fontWeight = FontWeight.Medium)
                     ProductImagePicker(currentImages.firstOrNull()) { picked ->
@@ -740,16 +746,19 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
             val cartonFactor = normalizeInventoryNumber(unitsPerCarton.ifBlank { "1" }).toIntOrNull()
             val wholesaleValue = if (cartonPrice != null && cartonFactor != null && cartonFactor > 0 && cartonPrice % cartonFactor == 0L) cartonPrice / cartonFactor else null
             val minimum = normalizeInventoryNumber(minimumStock).toDoubleOrNull()
+            val expiryValue = if (expiry.isBlank()) null else parseExpiryDate(expiry)
             val images = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
             if (name.isBlank() || unit.isBlank() || 
                 b == null || retailValue == null || semiValue == null || wholesaleValue == null ||
                 (wholesaleValue > 0L && semiValue > 0L && semiValue < wholesaleValue) || (semiValue > 0L && retailValue > 0L && retailValue < semiValue) || (wholesaleValue > 0L && retailValue > 0L && retailValue < wholesaleValue) ||
                 q == null || !q.isFinite() || q < 0 || minimum == null || !minimum.isFinite() || minimum < 0 ||
+                (expiry.isNotBlank() && expiryValue == null) ||
                 packageFactor == null || cartonFactor == null || packageFactor < 1 || cartonFactor < packageFactor ||
                 images.size > (if (existing == null) 1 else 6)) {
                 error = when {
                     name.isBlank() -> "أدخل اسم الصنف."
                     unit.isBlank() -> "أدخل الوحدة الأساسية."
+                    expiry.isNotBlank() && expiryValue == null -> "أدخل تاريخ الصلاحية بصيغة YYYY-MM-DD (مثال 2027-01-31)."
                     b == null -> "أدخل تكلفة وحدة صحيحة."
                     retailValue == null -> "أدخل سعر تجزئة صحيحًا أو اتركه فارغًا."
                     wholesaleValue == null -> "سعر الكرتون يجب أن يقبل القسمة على عدد القطع بدقة منزلتين عشريتين."
@@ -777,7 +786,8 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                     wholesalePrice = wholesaleValue,
                     semiWholesalePrice = semiValue,
                     minimumStock = minimum,
-                    published = published && retailValue > 0L
+                    published = published && retailValue > 0L,
+                    expiryDate = expiryValue
                 ))) {
                 error = "تعذر الحفظ. تحقق من الباركود والرصيد أو التخزين المحلي."
             }

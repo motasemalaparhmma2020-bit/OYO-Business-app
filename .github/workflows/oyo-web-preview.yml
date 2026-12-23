@@ -36,6 +36,7 @@ jobs:
         run: |
           node connect/test.mjs
           node connect/profile-test.mjs
+          node connect/webpush-test.mjs
           node connect/statement-test.mjs
           node connect/pilot-test.mjs
           node connect/fcm-test.mjs

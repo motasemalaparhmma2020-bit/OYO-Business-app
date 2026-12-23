@@ -164,8 +164,9 @@ class BusinessStorageTest {
 
     @Test fun versionSevenBackupStillOpensWithEmptyOrders() {
         val current = setup(MemoryStore()).exportBusinessBackup()
-        assertTrue(current.startsWith("14:OYO-BUSINESS-8"))
-        val versionSeven = current.replaceFirst("OYO-BUSINESS-8", "OYO-BUSINESS-7").dropLast(3)
+        assertTrue(current.startsWith("14:OYO-BUSINESS-9"))
+        val versionSeven = current.replaceFirst("OYO-BUSINESS-9", "OYO-BUSINESS-7")
+            .replaceFirst("3:0.01:01:01:2", "3:0.01:01:2").dropLast(3)
         val reopened = BusinessRepository(MemoryStore().apply { value = versionSeven })
         assertEquals(1, reopened.products.size)
         assertTrue(reopened.storeOrders.isEmpty())

@@ -37,6 +37,8 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlin.time.Clock
 import kotlin.coroutines.resume
 
 @JsFun("(clientId, nonce, done) => { const f = globalThis.oyoGoogleSignIn; if (typeof f !== 'function') { done(''); return; } f(clientId, nonce, done); }")
@@ -50,6 +52,12 @@ private external fun jsCall3(fn: String, a: String, b: String, c: String, done: 
 
 @JsFun("(fn, a, done) => { const f = globalThis[fn]; if (typeof f !== 'function') { done(''); return; } f(a, done); }")
 private external fun jsCall1(fn: String, a: String, done: (String) -> Unit)
+
+@JsFun("(key, installation, done) => { const f = globalThis.oyoWebPushSubscribe; if (typeof f !== 'function') { done(''); return; } f(key, done); }")
+private external fun jsWebPushSubscribe(key: String, done: (String) -> Unit)
+
+@JsFun("() => { try { let v = globalThis.localStorage.getItem('oyo.push.installation'); if (!v) { v = crypto.randomUUID(); globalThis.localStorage.setItem('oyo.push.installation', v); } return v; } catch (e) { return ''; } }")
+private external fun jsPushInstallation(): String
 
 @JsFun("(key) => { try { return globalThis.localStorage.getItem(key) || '' } catch (e) { return '' } }")
 private external fun webStoreGet(key: String): String
@@ -88,14 +96,19 @@ private class WebDriveConfig(val clientId: () -> String)
 fun WebGoogleProviders(content: @Composable () -> Unit) {
     var clientId by remember { mutableStateOf("") }
     val call = postingReader()
+    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) {
         runCatching {
             val me = api(call, req("me")) as JsonObject
             clientId = me["driveClient"]?.jsonPrimitive?.contentOrNull.orEmpty()
         }
+        runCatching { registerWebPush(call) }
     }
     val drive = remember { WebGoogleDriveBackup(WebDriveConfig { clientId }) }
     CompositionLocalProvider(
+        LocalWebPushEnabler provides {
+            scope.launch { runCatching { registerWebPush(call) } }
+        },
         LocalOyoGoogleIdentity provides { id, nonce ->
             suspendCancellableCoroutine { cont ->
                 var finished = false
@@ -115,7 +128,7 @@ private class WebGoogleDriveBackup(private val config: WebDriveConfig) : GoogleD
     private val linked = mutableStateMapOf<String, Boolean>()
     private val secured = mutableStateMapOf<String, Boolean>()
 
-    private data class Link(val owner: String, val password: String = "", val hash: String = "")
+    private data class Link(val owner: String, val password: String = "", val hash: String = "", val day: Long = 0L)
 
     private fun key(kind: String) = "oyo.drive.backup.v1.$kind"
 
@@ -128,6 +141,7 @@ private class WebGoogleDriveBackup(private val config: WebDriveConfig) : GoogleD
                 owner = obj["owner"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 password = obj["password"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 hash = obj["hash"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                day = obj["day"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
             )
         }.getOrNull()
     }
@@ -136,7 +150,8 @@ private class WebGoogleDriveBackup(private val config: WebDriveConfig) : GoogleD
         webStoreSet(key(kind), buildString {
             append("{\"owner\":\""); append(escape(link.owner))
             append("\",\"password\":\""); append(escape(link.password))
-            append("\",\"hash\":\""); append(escape(link.hash)); append("\"}")
+            append("\",\"hash\":\""); append(escape(link.hash))
+            append("\",\"day\":\""); append(link.day.toString()); append("\"}")
         })
     }.getOrDefault(false)
 
@@ -158,12 +173,16 @@ private class WebGoogleDriveBackup(private val config: WebDriveConfig) : GoogleD
         if (!book.canUpload()) { status[book.kind] = "مرتبط بجوجل. سيبدأ النسخ عند توفر بيانات."; return }
         val source = book.snapshot()
         val hash = sha(source)
-        if (hash.isNotEmpty() && hash == link.hash) { status[book.kind] = "النسخة الاحتياطية محدثة."; return }
+        val today = driveDayKey(Clock.System.now().toEpochMilliseconds())
+        if (hash.isNotEmpty() && hash == link.hash) {
+            if (link.day != today && read(book.kind) == link) write(book.kind, link.copy(day = today))
+            status[book.kind] = "النسخة الاحتياطية محدثة."; return
+        }
         val sealed = book.seal(source, link.password)
         if (sealed.isNullOrEmpty() || sealed == source) { status[book.kind] = "تعذر تشفير النسخة."; return }
         val ok = js3("oyoDriveUpload", clientId(), book.kind, sealed)
         if (ok != "1") { status[book.kind] = "تعذر رفع النسخة إلى Google Drive."; return }
-        if (read(book.kind) == link && hash.isNotEmpty()) write(book.kind, link.copy(hash = hash))
+        if (read(book.kind) == link && hash.isNotEmpty()) write(book.kind, link.copy(hash = hash, day = today))
         status[book.kind] = "تم حفظ نسخة مشفرة في Google Drive."
     }
 
@@ -343,14 +362,41 @@ private class WebGoogleDriveBackup(private val config: WebDriveConfig) : GoogleD
     @Composable override fun Auto(book: DriveBook) {
         LaunchedEffect(book) {
             while (isActive) {
-                delay(120_000)
-                val link = read(book.kind) ?: continue
-                if (link.password.length < 12 || !book.canUpload() || !book.canManage()) continue
-                try {
-                    work.withLock { upload(book, link) }
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { status[book.kind] = "تعذّر النسخ مؤقتًا. ستتم إعادة المحاولة." }
+                val link = read(book.kind)
+                if (link == null || link.password.length < 12 || !book.canUpload() || !book.canManage()) {
+                    delay(60_000); continue
+                }
+                // Daily schedule: upload once per day (or when the data changed), silently.
+                if (link.day != driveDayKey(Clock.System.now().toEpochMilliseconds())) {
+                    try {
+                        work.withLock { upload(book, link) }
+                    } catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { status[book.kind] = "تعذّر النسخ مؤقتًا. ستتم إعادة المحاولة." }
+                }
+                delay(60_000)
             }
         }
     }
+}
+
+/** Registers this browser for real Web Push (VAPID) using the server public key. */
+private suspend fun registerWebPush(call: suspend (String) -> String): Boolean {
+    val installation = jsPushInstallation()
+    if (installation.isBlank()) return false
+    val key = runCatching {
+        val res = api(call, req("pushKey")) as JsonObject
+        res["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
+    }.getOrNull().orEmpty()
+    if (key.isBlank()) return false
+    val registration = suspendCancellableCoroutine { cont ->
+        jsWebPushSubscribe(key) { value -> if (cont.isActive) cont.resume(value) }
+    }
+    if (registration.isBlank()) return false
+    runCatching {
+        api(call, req("pushRegister") {
+            put("registration", registration)
+            put("installation", installation)
+        })
+    }
+    return true
 }

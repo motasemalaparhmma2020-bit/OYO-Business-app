@@ -199,6 +199,21 @@ object BusinessNotices {
             )
         }
 
+        products.forEach { product ->
+            val expiry = product.expiryDate ?: return@forEach
+            val expired = expiry < stockNow
+            val daysLeft = ((expiry - stockNow) / 86_400_000L).toInt()
+            if (!expired && daysLeft > 30) return@forEach
+            out += BusinessNotice(
+                id = "expiry:${product.id}:$expiry",
+                kind = NoticeKind.EXPIRY,
+                title = if (expired) "انتهت صلاحية: ${product.name}" else "قرب انتهاء الصلاحية: ${product.name}",
+                body = if (expired) "انتهت الصلاحية بتاريخ ${personalDate(expiry)}."
+                    else "تنتهي الصلاحية بتاريخ ${personalDate(expiry)} (خلال ${daysLeft + 1} يوم).",
+                timestamp = stockNow, target = 2,
+            )
+        }
+
         out += events
         return out.sortedWith(compareByDescending<BusinessNotice> { it.timestamp }.thenBy { it.id }).take(TOTAL_LIMIT)
     }

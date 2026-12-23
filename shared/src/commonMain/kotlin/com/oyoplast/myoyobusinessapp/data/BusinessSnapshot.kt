@@ -23,7 +23,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-8")
+        put("OYO-BUSINESS-9")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -32,6 +32,7 @@ internal object BusinessSnapshotCodec {
             put(p.cartonUnit); put(p.unitsPerCarton.toLong())
             put(p.wholesalePrice); put(p.semiWholesalePrice)
             put(p.minimumStock); put(if (p.published) 1L else 0L)
+            nullable(p.expiryDate?.toString())
         }
         list(state.contacts) { c ->
             put(c.id); put(c.name); put(c.phone); put(c.type.name); put(c.balance)
@@ -70,10 +71,10 @@ internal object BusinessSnapshotCodec {
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
         val version = get()
-        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4", "OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8")) { "Unsupported business snapshot schema" }
+        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4", "OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9")) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
-            if (version in listOf("OYO-BUSINESS-7","OYO-BUSINESS-8")) base.copy(
+            if (version in listOf("OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9")) base.copy(
                 description = get(),
                 imageUrls = list { get() },
                 packageUnit = get(),
@@ -83,7 +84,8 @@ internal object BusinessSnapshotCodec {
                 wholesalePrice = long(),
                 semiWholesalePrice = long(),
                 minimumStock = double(),
-                published = long() == 1L
+                published = long() == 1L,
+                expiryDate = if (version == "OYO-BUSINESS-9") nullable()?.toLong() else null
             ) else base
         }
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }

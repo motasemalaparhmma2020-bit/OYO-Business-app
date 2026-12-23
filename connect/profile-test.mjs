@@ -46,6 +46,8 @@ try{
   await shop('saveProfile',{profile:{...profile,activityType:'other'}},400)
   assert.equal((await shop('me')).shop_name,'محل النور')
   await customer('saveProfile',{profile},403)
+  const pushKey=await customer('pushKey')
+  assert.equal(typeof pushKey.key,'string'); assert.equal(pushKey.key.length,87)
   console.log('PASS subscriber shop profile save, validation and phone lookup')
 } finally {
   server.close()

@@ -21,6 +21,7 @@ import com.google.android.gms.tasks.Task
 import com.oyoplast.myoyobusinessapp.ui.DriveBackupActions
 import com.oyoplast.myoyobusinessapp.ui.DriveBook
 import com.oyoplast.myoyobusinessapp.ui.GoogleDriveBackup
+import com.oyoplast.myoyobusinessapp.ui.driveDayKey
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,7 +46,7 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
     private val linked = mutableStateMapOf<String, Boolean>()
     private val secured = mutableStateMapOf<String, Boolean>()
     private val driveScope = "https://www.googleapis.com/auth/drive.file"
-    private data class Link(val owner: String, val password: String, val hash: String = "")
+    private data class Link(val owner: String, val password: String, val hash: String = "", val day: Long = 0L)
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         return store.getKey("oyo.drive.recovery.v1", null) as? SecretKey
@@ -64,14 +65,14 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
         cipher.updateAAD(kind.encodeToByteArray())
         val json = JSONObject(cipher.doFinal(bytes.copyOfRange(12, bytes.size)).decodeToString())
-        return Link(json.getString("owner"), json.getString("password"), json.optString("hash"))
+        return Link(json.getString("owner"), json.getString("password"), json.optString("hash"), json.optLong("day"))
     }
     private fun write(kind: String, link: Link) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         cipher.updateAAD(kind.encodeToByteArray())
         val bytes = cipher.iv + cipher.doFinal(JSONObject().put("owner", link.owner)
-            .put("password", link.password).put("hash", link.hash).toString().encodeToByteArray())
+            .put("password", link.password).put("hash", link.hash).put("day", link.day).toString().encodeToByteArray())
         check(prefs.edit().putString(kind, Base64.encodeToString(bytes, Base64.NO_WRAP)).commit())
     }
     private fun request() = AuthorizationRequest.builder().setRequestedScopes(listOf(Scope(driveScope))).build()
@@ -121,7 +122,11 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
         check(owner(token) == link.owner)
         val source = book.snapshot()
         val hash = Base64.encodeToString(MessageDigest.getInstance("SHA-256").digest(source.encodeToByteArray()), Base64.NO_WRAP)
-        if (hash == link.hash) { status[book.kind] = "النسخة الاحتياطية محدثة."; return }
+        val today = driveDayKey(System.currentTimeMillis())
+        if (hash == link.hash) {
+            if (link.day != today && read(book.kind) == link) write(book.kind, link.copy(day = today))
+            status[book.kind] = "النسخة الاحتياطية محدثة."; return
+        }
         val sealed = requireNotNull(book.seal(source, link.password))
         require(sealed.isNotEmpty() && sealed.length <= 17_000_000 && sealed != source)
         val boundary = "oyo-" + UUID.randomUUID()
@@ -133,7 +138,7 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
         val result = JSONObject(http(token, "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
             "POST", "multipart/related; boundary=$boundary", body))
         check(result.getString("id").isNotBlank())
-        if (read(book.kind) == link) write(book.kind, link.copy(hash = hash))
+        if (read(book.kind) == link) write(book.kind, link.copy(hash = hash, day = today))
         status[book.kind] = "تم حفظ نسخة مشفرة في Google Drive."
     }
     private suspend fun restore(book: DriveBook, token: String, password: String): Boolean {
@@ -334,12 +339,13 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
     @Composable override fun Auto(book: DriveBook) {
         LaunchedEffect(book) {
             while (isActive) {
-                delay(120_000)
-                if (!prefs.contains(book.kind) || !book.canUpload()) continue
+                if (!prefs.contains(book.kind) || !book.canUpload()) { delay(120_000); continue }
                 try {
                     work.withLock {
                         val current = read(book.kind) ?: return@withLock
                         if (current.password.length < 12 || !book.canManage()) return@withLock
+                        // One backup per day: skip when today's copy already matches the data.
+                        if (current.day == driveDayKey(System.currentTimeMillis())) return@withLock
                         val result = Identity.getAuthorizationClient(context).authorize(request()).awaitResult()
                         val token = result.accessToken
                         if (result.hasResolution() || token.isNullOrBlank()) {
@@ -350,6 +356,7 @@ class AndroidGoogleDriveBackup(private val context: Context) : GoogleDriveBackup
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { status[book.kind] = "تعذّر النسخ مؤقتًا. ستتم إعادة المحاولة." }
+                delay(120_000)
             }
         }
     }

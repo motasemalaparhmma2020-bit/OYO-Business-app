@@ -29,7 +29,9 @@ data class Product(
     val wholesalePrice: Money = sellPrice,
     val semiWholesalePrice: Money = sellPrice,
     val minimumStock: Double = 0.0,
-    val published: Boolean = false
+    val published: Boolean = false,
+    // Optional expiry timestamp (end of expiry day, Yemen time); null when not tracked.
+    val expiryDate: Long? = null
 )
 
 data class Contact(
