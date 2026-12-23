@@ -262,8 +262,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
                         val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي")
                         var directoryOrigin by remember { mutableStateOf(6) }
-                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(15,"الخدمات","grid"),
-                            OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
+                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(11,"المبيعات","cart"),
+                            OyoTab(2,"المخزون","boxes"),OyoTab(5,"التقارير","chart"),OyoTab(15,"المزيد","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         var assistantOpen by remember { mutableStateOf(false) }
                         fun open(next:Int){
