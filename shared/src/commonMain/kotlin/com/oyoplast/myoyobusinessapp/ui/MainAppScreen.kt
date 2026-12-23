@@ -327,7 +327,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             Box(Modifier.weight(1f)){DashboardScreen(repository,::open,homeServiceIds,
                                                 if (books == null) null else ({ open(17) }))}
                                         }
-                                        1 -> PosScreen(repository) { cartOpen=it }
+                                        1 -> PosScreen(repository, onBack = { open(0) }) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
                                         3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
                                         4 -> CustomersSuppliersScreen(repository)

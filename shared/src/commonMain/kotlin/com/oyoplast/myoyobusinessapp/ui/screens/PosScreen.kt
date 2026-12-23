@@ -25,22 +25,13 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable
-fun PosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
+fun PosScreen(repository: BusinessRepository, onBack: (() -> Unit)? = null, onCart: (Boolean) -> Unit = {}) {
     var multi by remember{mutableStateOf(false)}
     var quickCart by remember{mutableStateOf(false)}
     if(multi)MultiCurrencyInvoiceScreen(repository,true,{multi=false},onCart)
-    else Column(Modifier.fillMaxSize()){
-        if(!quickCart)Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-            TextButton({multi=true}) {
-                Glyph("coins", OyoPrimary, Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("فاتورة مبيعات متعددة العملات", fontSize = 12.sp)
-            }
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-            val cartState:(Boolean)->Unit={quickCart=it;onCart(it)}
-            if(maxWidth<600.dp)MobilePosScreen(repository,cartState)else WidePosScreen(repository,cartState)
-        }
+    else BoxWithConstraints(Modifier.fillMaxSize()){
+        val cartState:(Boolean)->Unit={quickCart=it;onCart(it)}
+        if(maxWidth<600.dp)MobilePosScreen(repository,cartState,onBack,{multi=true})else WidePosScreen(repository,cartState)
     }
 }
 

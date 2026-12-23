@@ -36,6 +36,8 @@ import com.oyoplast.myoyobusinessapp.ui.platformDocumentAction
 import com.oyoplast.myoyobusinessapp.ui.theme.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
+private fun Long.amount(): String = rials().substringBefore(" ")
+
 private enum class PosStep { CATALOG, CART, CUSTOMER, PAYMENT, RECEIPT }
 private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("آجل"), PARTIAL("جزئي وآجل") }
 
@@ -45,7 +47,7 @@ private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("
  * and printing are not implemented here.
  */
 @Composable
-internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
+internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}, onBack: (() -> Unit)? = null, onMulti: (() -> Unit)? = null) {
     val documentAction=platformDocumentAction()
     var step by remember { mutableStateOf(PosStep.CATALOG) }
     var query by remember { mutableStateOf("") }
@@ -130,8 +132,9 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                 PosStep.CART -> ({ message = null; step = PosStep.CATALOG })
                 PosStep.CUSTOMER -> ({ message = null; step = PosStep.CART })
                 PosStep.PAYMENT -> ({ message = null; step = PosStep.CUSTOMER })
-                else -> null
-            }
+                else -> onBack
+            },
+            onMulti = if (step == PosStep.CATALOG) onMulti else null
         )
         Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (step) {
@@ -169,20 +172,19 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth())
                                     Text(
-                                        if (product.cartonUnit.isNotBlank()) "المتاح $available · ${product.cartonUnit}"
-                                        else "المتاح $available",
-                                        fontSize = 12.sp, color = if (available >= 1.0) OyoCss.mutedForeground else OyoCss.destructive,
+                                        product.unit.ifBlank { product.cartonUnit },
+                                        fontSize = 12.sp, color = OyoCss.mutedForeground,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth())
                                     Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp))
+                                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(50))
                                             .background(if (available >= 1.0) OyoCss.primary else OyoCss.muted)
                                             .clickable(enabled = available >= 1.0, role = Role.Button) { changeQuantity(product, 1, product.sellPrice) },
                                             contentAlignment = Alignment.Center) {
                                             Glyph("plus", if (available >= 1.0) Color.White else OyoCss.mutedForeground, Modifier.size(15.dp))
                                         }
                                         Spacer(Modifier.weight(1f))
-                                        Text(product.sellPrice.rials(), color = OyoCss.foreground, fontWeight = FontWeight.Bold,
+                                        Text(product.sellPrice.amount() + " ريال", color = OyoCss.foreground, fontWeight = FontWeight.Bold,
                                             fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     if (product.unitsPerCarton > 1 && product.wholesalePrice > 0L &&
@@ -758,7 +760,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
 }
 
 @Composable
-private fun PosHeader(title: String, icon: String, back: (() -> Unit)?) {
+private fun PosHeader(title: String, icon: String, back: (() -> Unit)?, onMulti: (() -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().background(OyoGradientBrush)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text("OYO Business OS", Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
@@ -769,6 +771,11 @@ private fun PosHeader(title: String, icon: String, back: (() -> Unit)?) {
                 Glyph(icon, Color.White, Modifier.size(24.dp))
                 Text(title, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold,
                     color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (onMulti != null) Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.16f)).clickable(role = Role.Button, onClick = onMulti),
+                    contentAlignment = Alignment.Center) {
+                    Glyph("coins", Color.White, Modifier.size(20.dp))
+                }
                 if (back != null) Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
                     .background(Color.White.copy(alpha = 0.16f)).clickable(role = Role.Button, onClick = back),
                     contentAlignment = Alignment.Center) {
@@ -783,6 +790,9 @@ private fun PosHeader(title: String, icon: String, back: (() -> Unit)?) {
 @Composable
 private fun PosSearch(value: String, onChange: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).oyoCard(RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            Glyph("scan", OyoCss.primary, Modifier.size(22.dp))
+        }
         Row(Modifier.weight(1f).height(48.dp).oyoCard(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(4.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primary), contentAlignment = Alignment.Center) {
                 Glyph("search", Color.White, Modifier.size(20.dp))
@@ -792,7 +802,7 @@ private fun PosSearch(value: String, onChange: (String) -> Unit) {
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = OyoCss.foreground),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (value.isEmpty()) Text("ابحث عن صنف أو رقم الباركود", fontSize = 13.sp, color = OyoCss.mutedForeground,
+                        if (value.isEmpty()) Text("ابحث عن صنف أو امسح الباركود", fontSize = 13.sp, color = OyoCss.mutedForeground,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         inner()
                     }
@@ -809,7 +819,7 @@ private fun CartBar(count: Int, total: Long?) {
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("الإجمالي", fontWeight = FontWeight.Bold, color = OyoCss.foreground, fontSize = 18.sp)
         Spacer(Modifier.weight(1f))
-        Text(total?.rials() ?: "—", fontWeight = FontWeight.Bold, color = OyoCss.foreground, fontSize = 20.sp, maxLines = 1)
+        Text(total?.let { it.amount() + " ريال" } ?: "—", fontWeight = FontWeight.Bold, color = OyoCss.foreground, fontSize = 20.sp, maxLines = 1)
         Box(contentAlignment = Alignment.TopEnd) {
             Glyph("cart", OyoCss.foreground, Modifier.size(28.dp))
             if (count > 0) Box(Modifier.offset(x = 8.dp, y = (-8).dp).size(20.dp).clip(RoundedCornerShape(50))
