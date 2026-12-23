@@ -282,6 +282,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 if (tab != 1) OyoHeader(
                                     title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 || tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
                                     subtitle = if ((tab == 6 || tab == 15) && !showBackup) "اختر الوظيفة التي تحتاجها" else shopName,
+                                    subtitleChevron = tab == 0 && !showBackup,
                                     alerts = !staff && stockAlerts.isNotEmpty(),
                                     tag = "business-header-action",
                                     actionIcon = if (staff) "gear" else "bell",
@@ -307,23 +308,14 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         Row(Modifier.fillMaxWidth().padding(top = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OyoPill(
-                                                if (activeBusinessLink.syncEnabled.value) activeBusinessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة",
-                                                if (activeBusinessLink.syncMessage.value.contains("تعذر") || activeBusinessLink.syncMessage.value.contains("متوقفة")) OyoTone.Warning else OyoTone.Info,
-                                                "cloud", Modifier.weight(1f, fill = false))
+                                            OyoPill("حفظ محلي", OyoTone.Neutral, "cloud", Modifier.weight(1f, fill = false))
                                             Spacer(Modifier.weight(1f))
                                             // The status is supplied by BookLink above; do not hard-code sync state here.
-                                            Row(Modifier.clip(OyoRadius.pillShape)
-                                                .clickable(role = Role.Button) { open(6) }
-                                                .padding(horizontal = 4.dp, vertical = 4.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                Text(shopName,
-                                                    fontSize = 12.sp, color = OyoCss.mutedForeground,
-                                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.widthIn(max = 210.dp))
-                                                Glyph("chevronDown", OyoCss.mutedForeground, Modifier.size(12.dp))
-                                            }
+                                            Text(
+                                                if (activeBusinessLink.syncEnabled.value) activeBusinessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة بعد",
+                                                fontSize = 12.sp, color = OyoCss.mutedForeground,
+                                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.widthIn(max = 240.dp))
                                         }
                                     }) else null
                                 )
@@ -332,12 +324,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         EncryptedBusinessBackup(repository, cloudAvailable = !demoShowcase && additional == null && storage != null){showBackup=false}
                                     }else when(tab){
                                         0 -> Column(Modifier.fillMaxSize()) {
-                                            if (!staff && !demoShowcase && additional==null && binding=="none") {
-                                                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                                    Button(onClick={openExchange("send")},modifier=Modifier.weight(1f)){Text("إرسال سند أو فاتورة")}
-                                                    OutlinedButton(onClick={open(10)},modifier=Modifier.weight(1f)){Text("الإشعارات")}
-                                                }
-                                            }
                                             Box(Modifier.weight(1f)){DashboardScreen(repository,::open,homeServiceIds,
                                                 if (books == null) null else ({ open(17) }))}
                                         }
