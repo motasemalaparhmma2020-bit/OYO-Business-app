@@ -6,6 +6,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -29,19 +31,24 @@ private data class ChatLine(val fromUser: Boolean, val text: String)
 
 /** Chat surface for the five local OYO agents. Works offline; no data leaves the device. */
 @Composable
-internal fun OyoAssistantChat(business: BusinessRepository, personal: PersonalRepository?,
+internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalRepository?,
     individual: Boolean, close: () -> Unit) {
     val context = remember(business, personal, individual) {
-        AssistantContext(business = business, personal = personal, individual = individual)
+        AssistantContext(business = if(individual)null else business, personal = if(individual)personal else null, individual = individual)
     }
     var agent by remember { mutableStateOf(if (individual) AssistantAgent.ADVISOR else AssistantAgent.ACCOUNTANT) }
     val messages = remember { mutableStateListOf<ChatLine>() }
     var suggestions by remember { mutableStateOf(OyoAssistant.suggestions(agent, context)) }
     var input by remember { mutableStateOf("") }
+    var showReport by remember { mutableStateOf(false) }
+    var reportText by remember { mutableStateOf("") }
+    var reportStatus by remember { mutableStateOf("") }
+    val share = platformDocumentAction()
+    val listState=rememberLazyListState()
+    LaunchedEffect(messages.size){if(messages.isNotEmpty())listState.animateScrollToItem(messages.lastIndex)}
     fun reset(next: AssistantAgent) {
         agent = next
         val greet = OyoAssistant.greet(next, context)
-        messages.clear()
         messages.add(ChatLine(false, greet.text))
         suggestions = greet.suggestions
     }
@@ -49,6 +56,10 @@ internal fun OyoAssistantChat(business: BusinessRepository, personal: PersonalRe
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        if(trimmed.contains("الإبلاغ عن مشكلة")||trimmed.contains("إبلاغ عن مشكلة")){
+            showReport=true;input="";return
+        }
+        agent=OyoAssistant.route(agent,trimmed,context)
         messages.add(ChatLine(true, trimmed))
         val reply = OyoAssistant.ask(agent, trimmed, context)
         messages.add(ChatLine(false, reply.text))
@@ -78,13 +89,25 @@ internal fun OyoAssistantChat(business: BusinessRepository, personal: PersonalRe
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AssistantAgent.entries.forEach { item ->
-                    OyoChip(item.title, item == agent) { reset(item) }
+                val agents=if(individual)listOf(AssistantAgent.ACCOUNTANT,AssistantAgent.ADVISOR,AssistantAgent.SUPPORT) else AssistantAgent.entries
+                agents.forEach { item ->
+                    val title=when(item){
+                        AssistantAgent.ACCOUNTANT->"استفسارات محاسبية"
+                        AssistantAgent.SALES->"المبيعات"
+                        AssistantAgent.ADVISOR->if(individual)"تحليل المصروفات" else "تحليل الأرباح"
+                        AssistantAgent.SUPPORT->"الدعم والمساعدة"
+                        else->item.title
+                    }
+                    OyoChip(title, item == agent) { reset(item) }
                 }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
+                Text("ردود محلية • دون إنترنت",Modifier.weight(1f),fontSize=11.sp,color=OyoMutedInk)
+                TextButton(onClick={showReport=true}){Text("الإبلاغ عن مشكلة",fontSize=12.sp)}
             }
             HorizontalDivider(color = OyoBorder)
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                state=listState,verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(messages) { line ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.fromUser) Arrangement.End else Arrangement.Start) {
                         val shape = if (line.fromUser)
@@ -117,4 +140,20 @@ internal fun OyoAssistantChat(business: BusinessRepository, personal: PersonalRe
             }
         }
     }
+    if(showReport)AlertDialog(
+        onDismissRequest={showReport=false},
+        title={Text("الإبلاغ عن مشكلة")},
+        text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
+            Text("صف المشكلة والخطوات التي أدت إليها. لا تُدرج كلمات المرور أو بيانات العملاء.")
+            OutlinedTextField(reportText,{reportText=it.take(1500);reportStatus=""},modifier=Modifier.fillMaxWidth(),
+                label={Text("وصف المشكلة")},minLines=3,maxLines=5)
+            if(reportStatus.isNotBlank())Text(reportStatus,color=OyoMutedInk)
+            if(share==null && reportText.isNotBlank())SelectionContainer{Text(reportText)}
+            Text("لا يُرسل البلاغ تلقائيًا؛ اختر جهة الدعم في تطبيق المشاركة أو انسخ النص.",fontSize=12.sp,color=OyoMutedInk)
+        }},
+        confirmButton={TextButton(enabled=reportText.isNotBlank()&&share!=null,onClick={
+            reportStatus=runCatching{share?.invoke("share","بلاغ دعم أويو","نوع الدفتر: "+(if(individual)"شخصي" else "تجاري")+"\n"+reportText.trim())}
+                .fold({"تم طلب فتح المشاركة. لم يُرسل البلاغ تلقائيًا."},{"تعذر فتح المشاركة؛ انسخ وصف المشكلة."})
+        }){Text("مشاركة البلاغ")}},
+        dismissButton={TextButton(onClick={showReport=false}){Text("رجوع")}})
 }

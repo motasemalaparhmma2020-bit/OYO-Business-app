@@ -41,12 +41,25 @@ object OyoAssistant {
     private fun dayStart(now: Long) = now - (now + 10800000L) % 86400000L
     private fun counts(query: String, vararg words: String) = words.any { normalize(it) in query }
 
+    /** Route explicit questions and cross-agent suggestions without leaving the active book. */
+    fun route(current:AssistantAgent, raw:String, ctx:AssistantContext):AssistantAgent {
+        val q=normalize(raw)
+        return when {
+            counts(q,"كيف","مشكله","مساعده","دعم","مزامنه","نسخ احتياطي","ابلاغ","صلاحيات")->AssistantAgent.SUPPORT
+            counts(q,"حلل","تحليل","خطه","ميزانيه","ادخار","توفير")->AssistantAgent.ADVISOR
+            counts(q,"كشف حساب","سند","ارصده","رصيد","ربح","دين","ديون","مصروفاتي")->AssistantAgent.ACCOUNTANT
+            !ctx.individual&&counts(q,"مخزون","اصناف","صنف","باركود","راكد")->AssistantAgent.INVENTORY
+            !ctx.individual&&counts(q,"مبيعات","الاكثر بيعا","العملاء الاجلون")->AssistantAgent.SALES
+            else->current
+        }
+    }
+
     fun suggestions(agent: AssistantAgent, ctx: AssistantContext): List<String> = when (agent) {
-        AssistantAgent.ACCOUNTANT -> listOf("ربح اليوم", "كشف حساب أحمد", "أرصدة الصناديق", "السندات رقم 1001")
+        AssistantAgent.ACCOUNTANT -> if(ctx.individual)listOf("مصروفاتي","رصيدي","ديوني","الادخار") else listOf("ربح اليوم", "كشف حساب أحمد", "أرصدة الصناديق", "السندات رقم 1001")
         AssistantAgent.INVENTORY -> listOf("أصناف ناقصة", "أصناف راكدة", "قيمة المخزون", "صنف أكياس")
         AssistantAgent.SALES -> listOf("مبيعات اليوم", "العملاء الآجلون", "الأكثر بيعًا")
-        AssistantAgent.ADVISOR -> listOf("حلل الربح", "خطة شهرية", "نصائح لتوفير المصروف")
-        AssistantAgent.SUPPORT -> listOf("كيف أنسخ بياناتي", "كيف تعمل المزامنة", "قفل جهاز الكاشير", "مشكلة في المتجر")
+        AssistantAgent.ADVISOR -> if(ctx.individual)listOf("تحليل المصروفات","خطة شهرية","اقتراح ميزانية") else listOf("حلل الربح", "خطة شهرية", "نصائح لتوفير المصروف")
+        AssistantAgent.SUPPORT -> listOf("كيف أنسخ بياناتي", "كيف تعمل المزامنة", "كيف أرسل سندًا", "الإبلاغ عن مشكلة")
     }
 
     fun greet(agent: AssistantAgent, ctx: AssistantContext): AssistantReply {
@@ -335,16 +348,22 @@ object OyoAssistant {
             listOf("كيف تعمل المزامنة", "مشكلة في المتجر"),
         )
         if (counts(q, "مزامنه", "مزامنة", "انترنت", "اتصال")) return AssistantReply(
-            "المزامنة تعمل تلقائيًا عند توفر الإنترنت: من «حسابي» ← «مزامنة الدفتر» تربط الجهاز برمز، ثم تُزامن الكتابات تلقائيًا وتُحفظ محليًا عند الانقطاع وتُعاد عند العودة. لا تُغلق التطبيق أثناء أول ربط.",
+            "من حسابي ← حساب أويو: اربط هوية Google، ثم اختر «ربط هذا الدفتر وتفعيل المزامنة». البيانات تبقى محليًا عند انقطاع الإنترنت وتُعاد المحاولة عند الاتصال. إذا ظهر تعارض فلن تُستبدل البيانات.",
             listOf("كيف أنسخ بياناتي", "مشكلة في المتجر"),
         )
+        if(counts(q,"ابلاغ","بلاغ")||(counts(q,"مشكله","خلل")&&!counts(q,"متجر","طلب"))) return AssistantReply(
+            "صف المشكلة من زر «الإبلاغ عن مشكلة» أعلى المحادثة. يمكنك مشاركة البلاغ مع جهة الدعم التي تختارها. لا تُرسل كلمات المرور أو البيانات الحساسة.",
+            listOf("الإبلاغ عن مشكلة","كيف تعمل المزامنة"))
+        if(counts(q,"سند","ارسال","مستفيد")) return AssistantReply(
+            "من الخدمات أو زر الإضافة اختر إرسال سند قبض أو صرف أو فاتورة. ابحث برقم هاتف المستلم أو اختره من المفضلة، ثم راجع البيانات وأكد الإرسال. تظهر الموافقة والرفض في الإشعارات.",
+            listOf("كيف تعمل المزامنة","الإبلاغ عن مشكلة"))
         if (counts(q, "قفل", "كاشير", "دخول", "صلاحيات", "موظف")) return AssistantReply(
             "للتسليم لموظف: حسابي ← صلاحيات الجهاز ← «ربط جهاز المحل بالمالك». بعد الربط يمكنك القفل والفتح، والأدوار (كاشير/أمين مخزن/محاسب/مراجع) تحدّ ما يمكنه فعله. الأدوار ليست مصادقة قوية — احمِ الجهاز برمز قفل النظام.",
             listOf("كيف تعمل المزامنة", "كيف أنسخ بياناتي"),
         )
         if (counts(q, "متجر", "طلب", "طلب شراء")) return AssistantReply(
             "المتجر: العميل يدخل رقم هاتف المحل على صفحة المتجر، يتصفح المنتجات ويرسل طلبًا. في التطبيق: المخزون ← «متجر المحل» لنشر المنتجات، و«طلبات المتجر» لقبول الطلب أو رفضه، ثم اعتماد الفاتورة والتسليم من دورة البيع.",
-            listOf("كيف تعمل المزامنة", "كيف أنسخ بياناتي"),
+            listOf("كيف تعمل المزامنة", "الإبلاغ عن مشكلة"),
         )
         if (counts(q, "نقاط البيع", "بيع", "فاتوره")) return AssistantReply(
             "نقاط البيع: تبويب «البيع» ← أضف الصنف إلى السلة ← «متابعة البيع» ← «متابعة للدفع» ← اختر طريقة الدفع (مدفوع/آجل/جزئي) وحساب الاستلام ← «تأكيد البيع». الفاتورة تُحفظ في السجل وتُخصم من المخزون.",

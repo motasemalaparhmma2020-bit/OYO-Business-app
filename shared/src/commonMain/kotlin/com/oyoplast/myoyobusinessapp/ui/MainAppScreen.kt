@@ -264,9 +264,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(15,"الخدمات","grid"),
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
+                        var assistantOpen by remember { mutableStateOf(false) }
                         fun open(next:Int){
                             val destination=when(next){19->1;20->3;else->next}
                             if(destination !in allowed)return
+                            if(destination==18&&!staff){assistantOpen=true;return}
                             if(destination!=1 && cartOpen) { pendingTab=destination; return }
                             showBackup=false;selectedTab=destination
                         }
@@ -282,7 +284,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     actionIcon = if (staff) "gear" else "bell",
                                     actionName = if (staff) "صلاحيات الجهاز" else "التنبيهات",
                                     onAction = { if (staff) showRole = true else open(10) },
-                                    onSupport = if (staff) null else ({ open(15) }),
+                                    onSupport = if (staff) null else ({ open(18) }),
                                     extra = if (tab == 0 && !showBackup) ({
                                         Row(Modifier.fillMaxWidth().padding(top = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -418,7 +420,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 serviceSaveFailed = false
                                             },
                                         )
-                                        18 -> SupportScreen { open(6) }
+                                        18 -> LaunchedEffect(Unit){selectedTab=6;assistantOpen=true}
                                         19 -> LaunchedEffect(Unit) { open(1) }
                                         20 -> LaunchedEffect(Unit) { open(3) }
                                         21 -> ProductSearchScreen(repository, { open(6) }) { open(1) }
@@ -599,6 +601,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 },"business",{ open(it) }, onQuickAdd = if (staff) null else ({ quickAdd = true }))
                             }
                         }
+                        if(assistantOpen&&!staff) OyoAssistantChat(repository,null,false){assistantOpen=false}
                         pendingTab?.let { next ->
                             AlertDialog(onDismissRequest={pendingTab=null},title={Text("لديك سلة مفتوحة")},
                                 text={Text("أكمل البيع أو ألغِ السلة قبل المغادرة.")},

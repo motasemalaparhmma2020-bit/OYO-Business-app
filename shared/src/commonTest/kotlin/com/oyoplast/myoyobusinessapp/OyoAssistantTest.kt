@@ -74,6 +74,15 @@ class OyoAssistantTest {
         assertTrue(OyoAssistant.ask(AssistantAgent.ACCOUNTANT, "الادخار", ctx).text.contains("تعليم"))
     }
 
+    @Test fun conversationRoutesSuggestedQuestionsToCorrectAgent() {
+        val ctx=context(business())
+        assertEquals(AssistantAgent.SALES,OyoAssistant.route(AssistantAgent.ACCOUNTANT,"مبيعات اليوم",ctx))
+        assertEquals(AssistantAgent.ADVISOR,OyoAssistant.route(AssistantAgent.SALES,"حلل الربح",ctx))
+        assertEquals(AssistantAgent.SUPPORT,OyoAssistant.route(AssistantAgent.ADVISOR,"كيف أرسل سندًا",ctx))
+        assertTrue(OyoAssistant.ask(AssistantAgent.SUPPORT,"الإبلاغ عن مشكلة",ctx).text.contains("مشاركة البلاغ"))
+        assertTrue(OyoAssistant.ask(AssistantAgent.SUPPORT,"كيف تعمل المزامنة",ctx).text.contains("Google"))
+    }
+
     @Test fun unknownQueryReturnsGuidanceInsteadOfCrash() {
         val reply = OyoAssistant.ask(AssistantAgent.ACCOUNTANT, "سؤال غير معروف تمامًا", context(business()))
         assertTrue(reply.text.isNotBlank())

@@ -37,6 +37,7 @@ import com.oyoplast.myoyobusinessapp.ui.LocalGoogleDriveBackup
 import com.oyoplast.myoyobusinessapp.ui.LocalExchangeNavigation
 import com.oyoplast.myoyobusinessapp.ui.OyoFinancialAlerts
 import com.oyoplast.myoyobusinessapp.ui.OyoDocumentActions
+import com.oyoplast.myoyobusinessapp.ui.OyoAssistantChat
 import com.oyoplast.myoyobusinessapp.ui.personalDriveBook
 import kotlin.math.abs
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
@@ -119,6 +120,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     var transferSource by remember{mutableStateOf("MAIN")}
     var transferTarget by remember{mutableStateOf("")}
     var quickAdd by remember{mutableStateOf(false)}
+    var assistantOpen by remember{mutableStateOf(false)}
     fun go(t:Int){tab=t;pageStack.clear();form=null}
     fun debtPage(isOwed:Boolean){query="";owed=isOwed;go(2)}
     fun openForm(name:String){transferSource="MAIN";transferTarget="";form=name}
@@ -132,7 +134,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     Box(Modifier.fillMaxSize().background(OyoCss.background),contentAlignment=Alignment.TopCenter){
         Column(Modifier.widthIn(max=480.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
             OyoHeader("أويو للأفراد",page ?: listOf("ملخصي المالي","الميزانية الشهرية","الديون والأقساط","حسابي","الخدمات","التقارير")[tab],
-                alerts.isNotEmpty(),"personal-notifications",logoSubtitle="Personal"){showPage("الإشعارات")}
+                alerts.isNotEmpty(),"personal-notifications",onSupport={assistantOpen=true},logoSubtitle="Personal"){showPage("الإشعارات")}
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screenScroll).padding(horizontal=12.dp).testTag("personal-screen-"+tab),
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if (page==null && tab==0 && exchange!=null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -405,7 +407,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
                             items.forEachIndexed{i,(label,icon)->if(i>0)HorizontalDivider(color=OyoCss.border);MenuRow(label,icon,{showPage(label)})}
                         }
                         Panel(Modifier.fillMaxWidth()){
-                            MenuRow("المساعدة والدعم","info",{showPage("المساعدة والدعم")})
+                            MenuRow("مساعد أويو والدعم","info",{assistantOpen=true})
                             HorizontalDivider(color=OyoCss.border)
                             MenuRow("حول أويو","info",{showPage("حول أويو")})
                         }
@@ -430,6 +432,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
             }
         }
     }
+    if(assistantOpen) OyoAssistantChat(null,repository,true){assistantOpen=false}
     form?.let{f->
         val selected=debt
         if(f=="settle"&&selected!=null)PersonalVoucherEditor(repository,selected){form=null}
