@@ -36,11 +36,36 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 
 private data class ServiceGroup(val id: String, val label: String, val icon: String, val serviceIds: List<String>)
 
+// Directory routes are separate from home customization to preserve existing preferences.
+internal val OyoDirectoryServices = listOf(
+    OyoHomeService("pos", "نقطة البيع", "calculator", 1),
+    OyoHomeService("sales", "المبيعات", "chart", 11),
+    OyoHomeService("returns", "المرتجعات", "return", 8),
+    OyoHomeService("inventory", "المخزون", "boxes", 2),
+    OyoHomeService("items", "الأصناف", "box", 26),
+    OyoHomeService("count", "الجرد", "clipboard", 27),
+    OyoHomeService("barcode", "الباركود", "scan", 28),
+    OyoHomeService("suppliers", "الموردون", "truck", 29),
+    OyoHomeService("purchase", "المشتريات", "cart", 3),
+    OyoHomeService("debts", "الديون", "receipt", 30),
+    OyoHomeService("collection", "التحصيل", "hand", 13),
+    OyoHomeService("cash", "الصندوق", "safe", 7),
+    OyoHomeService("banks", "البنوك والمحافظ", "bank", 31),
+    OyoHomeService("expenses", "المصروفات", "wallet", 32),
+    OyoHomeService("journal", "القيود", "edit", 9),
+    OyoHomeService("customers", "العملاء", "people", 33),
+    OyoHomeService("employees", "الموظفون", "person", -1),
+    OyoHomeService("branches", "الفروع", "building", 25),
+    OyoHomeService("reports", "التقارير", "report", 5),
+    OyoHomeService("backup", "النسخ الاحتياطي", "backup", 34),
+    OyoHomeService("settings", "الإعدادات", "gear", 24),
+)
+
 private val serviceGroups = listOf(
-    ServiceGroup("selling", "البيع", "store", listOf("pos", "sales", "purchase", "receipt", "payment")),
-    ServiceGroup("stock", "المخزون", "boxes", listOf("inventory")),
-    ServiceGroup("finance", "المالية", "coins", listOf("funds", "currencies", "journal")),
-    ServiceGroup("admin", "الإدارة", "people", listOf("contacts", "reports")),
+    ServiceGroup("selling", "البيع", "store", listOf("pos", "sales", "returns")),
+    ServiceGroup("stock", "المخزون", "box", listOf("inventory", "items", "count", "barcode", "suppliers", "purchase")),
+    ServiceGroup("finance", "المالية", "coins", listOf("debts", "collection", "cash", "banks", "expenses", "journal")),
+    ServiceGroup("admin", "الإدارة", "people", listOf("customers", "employees", "branches", "reports", "backup", "settings")),
 )
 
 @Composable
@@ -49,10 +74,10 @@ internal fun OyoServicesDirectory(open: (Int) -> Unit) {
     var collapsed by remember { mutableStateOf(emptySet<String>()) }
     val normalizedQuery = query.trim()
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Reference search bar (services.tsx:79-87): h-12 rounded-2xl bg-card px-4 shadow-card.
         Row(
-            Modifier.fillMaxWidth().height(48.dp).oyoCard(OyoRadius.cardShape).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(56.dp).oyoCard(OyoRadius.cardShape).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -82,7 +107,7 @@ internal fun OyoServicesDirectory(open: (Int) -> Unit) {
 
         val groups = serviceGroups.mapNotNull { group ->
             val services = group.serviceIds.mapNotNull { id ->
-                OyoHomeServiceCatalog.firstOrNull { it.id == id }
+                OyoDirectoryServices.firstOrNull { it.id == id }
             }.filter { normalizedQuery.isEmpty() || it.label.contains(normalizedQuery, ignoreCase = true) }
             group.takeIf { services.isNotEmpty() }?.let { it to services }
         }
@@ -106,7 +131,7 @@ internal fun OyoServicesDirectory(open: (Int) -> Unit) {
                         .clickable(role = Role.Button) {
                             collapsed = if (group.id in collapsed) collapsed - group.id else collapsed + group.id
                         }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -129,13 +154,19 @@ internal fun OyoServicesDirectory(open: (Int) -> Unit) {
                         services.chunked(3).forEach { row ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { service ->
-                                    ServiceTile(
-                                        service.icon,
-                                        service.label,
-                                        { open(service.tab) },
-                                        compact = true,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                                    Column(
+                                        Modifier.weight(1f).oyoCard(RoundedCornerShape(22.dp))
+                                            .clickable(enabled = service.tab >= 0, role = Role.Button) { open(service.tab) }
+                                            .height(92.dp).padding(horizontal = 3.dp, vertical = 10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+                                    ) {
+                                        Glyph(service.icon, OyoCss.primaryDeep, Modifier.size(27.dp))
+                                        Text(service.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                            color = OyoCss.foreground, maxLines = 2,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                                        if (service.tab < 0) Text("قريبًا", fontSize = 10.sp, color = OyoCss.mutedForeground)
+                                    }
                                 }
                                 repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                             }

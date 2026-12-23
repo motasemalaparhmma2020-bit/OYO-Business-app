@@ -33,10 +33,10 @@ private fun CashKind.title(): String = when (this) {
 /** Reference 053 extended to three ledger accounts; visual extension pending approval. */
 @OptIn(kotlin.time.ExperimentalTime::class)
 @Composable
-fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
+fun CashStatementScreen(repository: BusinessRepository, initialAccount: FundsAccount = FundsAccount.CASH, startExpense: Boolean = false, onBack: () -> Unit) {
     var action by remember { mutableStateOf<CashKind?>(null) }
     var requestId by remember { mutableStateOf("") }
-    var account by remember { mutableStateOf(FundsAccount.CASH) }
+    var account by remember(initialAccount) { mutableStateOf(initialAccount) }
     var transferring by remember { mutableStateOf(false) }
     val entries = repository.fundsJournal(account)
     val cashLines = entries.flatMap { it.lines }.filter { it.accountId == account.accountId }
@@ -50,6 +50,8 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
         requestId = if (max == Long.MAX_VALUE) "" else (max.coerceAtLeast(9999L) + 1L).toString()
         action = kind
     }
+
+    LaunchedEffect(startExpense) { if (startExpense) begin(CashKind.EXPENSE) }
 
     Column(Modifier.fillMaxSize().background(OyoCss.background)) {
         Surface(color = OyoCss.background, contentColor = OyoCss.foreground) {

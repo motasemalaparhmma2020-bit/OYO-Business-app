@@ -29,7 +29,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 
 @Composable
-fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int = 0) {
+fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int = 0, collectionMode: Boolean = true) {
     var nativeParty by remember { mutableStateOf<Contact?>(null) }
     var nativeVoucher by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
@@ -67,7 +67,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp),
         ) {
-            if (initialFilter != 0) {
+            if (initialFilter != 0 && collectionMode) {
                 item {
                     Heading(if (initialFilter == 1) "اختر العميل للتحصيل" else "اختر المورد للسداد")
                 }

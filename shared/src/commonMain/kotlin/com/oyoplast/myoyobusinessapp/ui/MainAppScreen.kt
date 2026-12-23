@@ -257,10 +257,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             DemoRole.CASHIER -> listOf(1)
                             DemoRole.PURCHASER -> listOf(3)
                             DemoRole.OBSERVER -> listOf(5)
-                            else -> (0..23).toList()
+                            else -> (0..34).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي")
+                        var directoryOrigin by remember { mutableStateOf(6) }
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(15,"الخدمات","grid"),
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
@@ -268,8 +269,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         fun open(next:Int){
                             val destination=when(next){19->1;20->3;else->next}
                             if(destination !in allowed)return
+                            if(destination==6 || destination==15) directoryOrigin=destination
                             if(destination==18&&!staff){assistantOpen=true;return}
                             if(destination!=1 && cartOpen) { pendingTab=destination; return }
+                            if(destination==34){ if(repository.canPerform(BusinessAction.BACKUP)) showBackup=true; return }
                             showBackup=false;selectedTab=destination
                         }
                         val greeting = remember { oyoGreeting() }
@@ -277,15 +280,30 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                                 // The selling flow owns its blue header, exactly like the reference.
                                 if (tab != 1) OyoHeader(
-                                    title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; else -> titles[tab] },
-                                    subtitle = shopName,
+                                    title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 || tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
+                                    subtitle = if ((tab == 6 || tab == 15) && !showBackup) "اختر الوظيفة التي تحتاجها" else shopName,
                                     alerts = !staff && stockAlerts.isNotEmpty(),
                                     tag = "business-header-action",
                                     actionIcon = if (staff) "gear" else "bell",
                                     actionName = if (staff) "صلاحيات الجهاز" else "التنبيهات",
                                     onAction = { if (staff) showRole = true else open(10) },
                                     onSupport = if (staff) null else ({ open(18) }),
-                                    extra = if (tab == 0 && !showBackup) ({
+                                    extra = if ((tab == 6 || tab == 15) && !showBackup) ({
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                                            Row(Modifier.clip(OyoRadius.pillShape)
+                                                .background(OyoSuccessSoft)
+                                                .clickable(role = Role.Button) { open(25) }
+                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Glyph("store", OyoCss.success, Modifier.size(20.dp))
+                                                Text(shopName, fontSize = 14.sp, color = OyoCss.foreground,
+                                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.widthIn(max = 230.dp))
+                                                Glyph("chevronDown", OyoCss.foreground, Modifier.size(16.dp))
+                                            }
+                                        }
+                                    }) else if (tab == 0 && !showBackup) ({
                                         Row(Modifier.fillMaxWidth().padding(top = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -333,16 +351,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             }
                                             Box(Modifier.weight(1f)){CustomersSuppliersScreen(repository,if(tab==13)1 else 2)}
                                         }
-                                        15 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp)){
-                                            if(!staff && !demoShowcase && additional==null && binding=="none") OyoDocumentActions(openExchange)
+                                        6,15 -> Column(
+                                            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                                                .padding(horizontal=16.dp, vertical=8.dp)) {
                                             OyoServicesDirectory(::open)
-                                            if(books!=null && binding=="none" && !demoShowcase && repository.demoRole==DemoRole.OWNER) BranchSyncPanel(books,additional,shopName,activeBusinessLink,::refreshBranch)
-                                            Panel(Modifier.fillMaxWidth()){
-                                                MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
-                                                HorizontalDivider()
-                                                if(additional==null) MenuRow("صلاحيات الجهاز","gear",{showRole=true})
-                                            }
-                                            TextButton({open(0)}){ Text("العودة للرئيسية") }
+                                            Spacer(Modifier.height(24.dp))
                                         }
                                         5 -> Column(Modifier.fillMaxSize()){
                                             if(!staff && !demoShowcase && additional==null && binding=="none"){
@@ -350,44 +363,42 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             }
                                             Box(Modifier.weight(1f)){ReportsScreen(repository)}
                                         }
-                                        6 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=16.dp, vertical=6.dp),
-                                            verticalArrangement=Arrangement.spacedBy(12.dp)){
-                                            Panel(Modifier.fillMaxWidth()){
-                                                MenuRow(shopName,"store",{appMode=AppMode.NONE},"الحساب التجاري • تبديل الحساب")
+                                        24 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                                            verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                                            TextButton({open(directoryOrigin)}) { Text("رجوع إلى كافة الخدمات") }
+                                            Panel(Modifier.fillMaxWidth()) {
+                                                MenuRow(shopName,"store",{appMode=AppMode.NONE},"تبديل الحساب")
                                                 HorizontalDivider(color=OyoCss.border)
-                                                MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true},"Google Drive أو نسخة محلية")
-                                                if(additional==null) {
-                                                    HorizontalDivider(color=OyoCss.border)
-                                                    MenuRow("الأمان وصلاحيات الجهاز","gear",{showRole=true})
-                                                }
+                                                MenuRow("النسخ الاحتياطي والاستعادة","cloud",{showBackup=true})
+                                                if(additional==null) MenuRow("الأمان وصلاحيات الجهاز","gear",{showRole=true})
                                                 if(binding!="none") MenuRow("قفل الجهاز","gear",{lock()})
+                                                MenuRow("الفروع والمزامنة","building",{open(25)})
+                                                MenuRow("العملات","coins",{open(16)})
+                                                MenuRow("مساعد أويو","support",{open(18)})
+                                                MenuRow("العمليات السريعة","grid",{open(22)})
+                                                MenuRow("البحث عن الأصناف","search",{open(21)})
                                             }
                                             if(additional==null && !demoShowcase) OyoTools(repository,null,businessLink,false,books)
-                                            if(books!=null && binding=="none" && !demoShowcase && repository.demoRole==DemoRole.OWNER) BranchSyncPanel(books,additional,shopName,activeBusinessLink,::refreshBranch)
-                                            Heading("إدارة النشاط")
-                                            Panel(Modifier.fillMaxWidth()){
-                                                val routes=listOf(Triple("نقطة البيع","cart",1),Triple("المخزون","boxes",2),
-                                                    Triple("المشتريات","receipt",3),Triple("العملاء والموردون","people",4),
-                                                    Triple("الصناديق والمحافظ","wallet",7),Triple("الفواتير والمرتجعات","doc",8),
-                                                    Triple("سجل الحركات","chart",9),Triple("التقارير","report",5))
-                                                routes.forEachIndexed { index,(label,icon,target)->
-                                                    if(index>0)HorizontalDivider(color=OyoCss.border)
-                                                    MenuRow(label,icon,{open(target)})
-                                                }
-                                            }
-                                            Heading("أدوات إضافية")
-                                            Panel(Modifier.fillMaxWidth()){
-                                                val routes=listOf(Triple("العمليات السريعة","grid",22),Triple("العملات","coins",16),
-                                                    Triple("فاتورة بيع","receipt",19),Triple("فاتورة شراء","box",20),
-                                                    Triple("البحث عن الأصناف","search",21),Triple("مساعد أويو","support",18),
-                                                    Triple("دليل الخدمات","grid",15))
-                                                routes.forEachIndexed { index,(label,icon,target)->
-                                                    if(index>0)HorizontalDivider(color=OyoCss.border)
-                                                    MenuRow(label,icon,{open(target)})
-                                                }
-                                            }
-                                            Spacer(Modifier.height(8.dp))
+                                            if(!staff && !demoShowcase && additional==null && binding=="none") OyoDocumentActions(openExchange)
                                         }
+                                        25 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                                            verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                                            TextButton({open(directoryOrigin)}) { Text("رجوع إلى كافة الخدمات") }
+                                            Panel(Modifier.fillMaxWidth()) {
+                                                MenuRow(shopName,"store",{appMode=AppMode.NONE},"اختيار النشاط أو الفرع")
+                                            }
+                                            if(books!=null && binding=="none" && !demoShowcase && repository.demoRole==DemoRole.OWNER)
+                                                BranchSyncPanel(books,additional,shopName,activeBusinessLink,::refreshBranch)
+                                            else Text("إدارة مزامنة الفروع متاحة لمالك الدفتر المحفوظ.")
+                                        }
+                                        26,27,28 -> key(tab) {
+                                            MobileInventoryScreen(repository, when(tab){26 -> "items";27 -> "count";else -> "barcode"})
+                                        }
+                                        29 -> CustomersSuppliersScreen(repository,2,collectionMode=false)
+                                        30 -> CustomersSuppliersScreen(repository)
+                                        31 -> CashStatementScreen(repository,initialAccount=BusinessRepository.FundsAccount.BANK){open(directoryOrigin)}
+                                        32 -> CashStatementScreen(repository,startExpense=true){open(directoryOrigin)}
+                                        33 -> CustomersSuppliersScreen(repository,1,collectionMode=false)
                                         16 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=12.dp),
                                             verticalArrangement=Arrangement.spacedBy(10.dp)) {
                                             TextButton({open(6)}) { Text("رجوع") }
@@ -420,10 +431,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 serviceSaveFailed = false
                                             },
                                         )
-                                        18 -> LaunchedEffect(Unit){selectedTab=6;assistantOpen=true}
+                                        18 -> LaunchedEffect(Unit){selectedTab=directoryOrigin;assistantOpen=true}
                                         19 -> LaunchedEffect(Unit) { open(1) }
                                         20 -> LaunchedEffect(Unit) { open(3) }
-                                        21 -> ProductSearchScreen(repository, { open(6) }) { open(1) }
+                                        21 -> ProductSearchScreen(repository, { open(directoryOrigin) }) { open(1) }
                                         22 -> QuickOperationsScreen(repository, ::open)
                                         23 -> SectionsScreen(::open)
                                         7 -> CashStatementScreen(repository){open(0)}
@@ -590,8 +601,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 if(staff){
                                     TextButton({lock()},Modifier.fillMaxWidth()){Text("قفل الجهاز • "+repository.demoRole.title)}
                                 }else OyoNavigation(nav,when{
-                                    showBackup -> 6
-                                    tab==16 -> 6
+                                    showBackup -> directoryOrigin
+                                    tab==16 || tab in 24..34 -> directoryOrigin
                                     tab==17 -> 0
                                     tab in listOf(1,2,3,4,13,14,19,20,21,22,23) -> 15
                                     tab in listOf(7,8,11,12) -> 15

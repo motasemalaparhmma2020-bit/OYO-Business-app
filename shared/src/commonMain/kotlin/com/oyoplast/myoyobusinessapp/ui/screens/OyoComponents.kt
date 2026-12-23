@@ -115,6 +115,13 @@ internal fun Glyph(kind: String, color: Color = OyoCss.primary, modifier: Modifi
             if (filled && close) drawPath(path, color) else drawPath(path, color, style = Stroke(w, cap = StrokeCap.Round))
         }
         when (kind) {
+            "return" -> { poly(9f, 3f, 3f, 9f, 9f, 15f); line(3f, 9f, 14f, 9f); drawArc(color, -90f, 180f, false, p(8f, 9f), Size(13*u, 12*u), style=Stroke(w)); line(14f, 21f, 9f, 21f) }
+            "clipboard" -> { rect(5f, 4f, 14f, 18f); rect(9f, 2f, 6f, 4f); poly(8f, 13f, 11f, 16f, 17f, 10f) }
+            "truck" -> { rect(2f, 4f, 12f, 14f); poly(14f, 8f, 19f, 8f, 23f, 13f, 23f, 18f, 14f, 18f); circle(6f, 19f, 2f); circle(19f, 19f, 2f) }
+            "bank" -> { poly(2f, 8f, 12f, 2f, 22f, 8f, close=true); for(x in listOf(5f,10f,15f,20f)) line(x, 11f, x, 19f); line(2f,22f,22f,22f) }
+            "building" -> { rect(3f, 7f, 8f, 15f); rect(11f, 2f, 10f, 20f); for(y in listOf(6f,10f,14f)) line(14f,y,18f,y); rect(14f,18f,4f,4f) }
+            "safe" -> { rect(3f,3f,18f,18f); circle(12f,12f,4f); line(8f,8f,16f,16f); line(8f,16f,16f,8f) }
+            "backup" -> { drawOval(color,p(3f,2f),Size(18*u,6*u),style=Stroke(w)); line(3f,5f,3f,20f); line(21f,5f,21f,11f); drawArc(color,0f,180f,false,p(3f,16f),Size(12*u,6*u),style=Stroke(w)); drawArc(color,-90f,270f,false,p(12f,13f),Size(10*u,9*u),style=Stroke(w)); poly(13f,11f,12f,16f,17f,16f) }
             "spark" -> { poly(10f, 2f, 12.8f, 9f, 20f, 12f, 12.8f, 14.5f, 10f, 22f, 7.4f, 14.5f, 1f, 12f, 7.4f, 9f, close = true); line(19f, 1f, 19f, 7f); line(16f, 4f, 22f, 4f) }
             "scan" -> { for (x in listOf(3f, 5f, 9f, 12f, 16f, 18f, 21f)) line(x, 4f, x, 18f); line(4f, 21f, 20f, 21f) }
             "store" -> { poly(2f, 10f, 5f, 3f, 19f, 3f, 22f, 10f, close = true); poly(4f, 11f, 4f, 21f, 20f, 21f, 20f, 11f); rect(9f, 14f, 6f, 7f, 0f); line(10f, 3f, 9f, 10f); line(14f, 3f, 15f, 10f) }

@@ -37,8 +37,12 @@ private enum class InventoryPage(val title: String) {
 }
 
 @Composable
-internal fun MobileInventoryScreen(repository: BusinessRepository) {
-    var page by remember { mutableStateOf(InventoryPage.HOME) }
+internal fun MobileInventoryScreen(repository: BusinessRepository, entry: String = "home") {
+    var page by remember(entry) { mutableStateOf(when(entry) {
+        "items", "count" -> InventoryPage.LIST
+        "barcode" -> InventoryPage.BARCODE
+        else -> InventoryPage.HOME
+    }) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(0) }
@@ -215,7 +219,10 @@ internal fun MobileInventoryScreen(repository: BusinessRepository) {
                 Text("${visible.size} صنف", fontWeight = FontWeight.Bold)
                 LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (visible.isEmpty()) item { Text("لا توجد أصناف مطابقة.") }
-                    items(visible, key = { it.id }) { InventoryItemCard(it) { open(it) } }
+                    items(visible, key = { it.id }) { InventoryItemCard(it) {
+                        if (entry == "count") countProduct = it.copy(stockQuantity = repository.warehouseQuantity(it.id, "MAIN"))
+                        else open(it)
+                    } }
                 }
                 Button(onClick = { navigate(InventoryPage.ADD) }, Modifier.fillMaxWidth()) { Text("إضافة صنف جديد") }
             }
