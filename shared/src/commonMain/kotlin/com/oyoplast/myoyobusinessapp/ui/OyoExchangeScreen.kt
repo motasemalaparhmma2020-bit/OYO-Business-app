@@ -581,6 +581,8 @@ internal class OyoInboxState {
     var persist: (Set<String>) -> Boolean = { false }
     var consumeJaib: () -> Unit = {}
     val unreadCount:Int get() = rows.count { notificationKey(it) !in readKeys } + if(jaibPreview.isBlank()) 0 else 1
+    /** Document ids already shown by the OYO inbox section, so the bell never lists them twice. */
+    val documentIds:Set<String> get() = rows.map { it.str("id") }.filter { it.isNotBlank() }.toSet()
     fun markRead(row:JsonObject) {
         val next=readKeys+notificationKey(row)
         if(persist(next)){readKeys=next}else error="تعذر حفظ حالة القراءة على الجهاز."

@@ -16,9 +16,13 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.oyoplast.myoyobusinessapp.data.BusinessNotice
+import com.oyoplast.myoyobusinessapp.data.BusinessNotices
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessStore
 import com.oyoplast.myoyobusinessapp.data.DemoRole
+import com.oyoplast.myoyobusinessapp.data.NoticeKind
+import com.oyoplast.myoyobusinessapp.data.NoticeStore
 import com.oyoplast.myoyobusinessapp.data.BusinessAction
 import com.oyoplast.myoyobusinessapp.data.PersonalRepository
 import com.oyoplast.myoyobusinessapp.data.PersonalStoreSession
@@ -274,13 +278,67 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             else -> (0..35).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","الإشعارات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي")
                         var directoryOrigin by remember { mutableStateOf(6) }
                         // Compose mirrors Row order in RTL, so keep the reference's semantic order here.
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),
                             OyoTab(2,"المخزون","boxes"),OyoTab(5,"التقارير","chart"),OyoTab(15,"المزيد","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
-                        var readProductIds by remember(repository) { mutableStateOf(setOf<String>()) }
+                        // Notification bell: entries are derived from the live book and persisted
+                        // device events; read state is stored per book scope on this device.
+                        val noticeScope=active.orEmpty()
+                        val noticeEvents=remember(books,noticeScope){ mutableStateOf(NoticeStore.events(books,noticeScope)) }
+                        val noticeRead=remember(books,noticeScope){ mutableStateOf(NoticeStore.readIds(books,noticeScope)) }
+                        val noticeJournal=repository.accountingEngine.getJournalEntries()
+                        val noticeNow=Clock.System.now().toEpochMilliseconds()
+                        val inboxDocumentIds=inbox.documentIds
+                        val notices=remember(repository.invoices,repository.vouchers,repository.products,
+                            repository.storeOrders,repository.stockTransfers,noticeJournal,noticeEvents.value,inboxDocumentIds){
+                            BusinessNotices.derive(repository.invoices,repository.vouchers,repository.products,
+                                repository.stockTransfers,repository.storeOrders,noticeJournal,noticeEvents.value,noticeNow,
+                                exclude = inboxDocumentIds)
+                        }
+                        val unreadNotices=notices.count { it.id !in noticeRead.value }
+                        fun markNoticeRead(id:String){
+                            if(id in noticeRead.value)return
+                            val next=noticeRead.value+id
+                            NoticeStore.saveReadIds(books,noticeScope,next)
+                            noticeRead.value=next
+                        }
+                        fun markAllNoticesRead(){
+                            val next=noticeRead.value+notices.map { it.id }
+                            NoticeStore.saveReadIds(books,noticeScope,next)
+                            noticeRead.value=next
+                            if(inbox.unreadCount>0)inbox.markAllRead()
+                        }
+                        // Sync results reported by the running sync session become bell events.
+                        val syncStatusText=activeBusinessLink.syncMessage.value
+                        LaunchedEffect(books,noticeScope,syncStatusText){
+                            if(books==null||syncStatusText.isBlank()||syncStatusText=="المزامنة غير مفعّلة لهذا الدفتر")return@LaunchedEffect
+                            val failed=listOf("تعذر","فشل","لا يطابق","سجّل الدخول","بانتظار","لم تُنقل","غير مفعّلة").any { syncStatusText.contains(it) }
+                            val event=BusinessNotice(
+                                id="sync:$noticeScope:${syncStatusText.hashCode()}",
+                                kind=NoticeKind.SYNC,
+                                title=if(failed)"فشل في المزامنة" else "المزامنة محدّثة",
+                                body=syncStatusText,
+                                timestamp=Clock.System.now().toEpochMilliseconds(),
+                                target=25,
+                            )
+                            if(NoticeStore.record(books,noticeScope,event))noticeEvents.value=NoticeStore.events(books,noticeScope)
+                        }
+                        // Backup and restore results are written to the device store while the
+                        // backup screen is open; re-read them whenever the bell is shown again.
+                        LaunchedEffect(tab,showBackup){
+                            val stored=NoticeStore.events(books,noticeScope)
+                            if(stored!=noticeEvents.value)noticeEvents.value=stored
+                        }
+                        // A fully reset (empty) book starts again with a silent bell.
+                        LaunchedEffect(repository.products.size,repository.invoices.size,repository.vouchers.size,repository.emptyForSync){
+                            if(repository.emptyForSync && (noticeEvents.value.isNotEmpty() || noticeRead.value.isNotEmpty())){
+                                NoticeStore.reset(books,noticeScope)
+                                noticeEvents.value=emptyList();noticeRead.value=emptySet()
+                            }
+                        }
                         var assistantOpen by remember { mutableStateOf(false) }
                         fun open(next:Int){
                             val destination=when(next){19->1;20->3;else->next}
@@ -299,7 +357,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 || tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
                                     subtitle = if ((tab == 6 || tab == 15) && !showBackup) "اختر الوظيفة التي تحتاجها" else shopName,
                                     subtitleChevron = tab == 0 && !showBackup,
-                                    alerts = !staff && (stockAlerts.any { it.id !in readProductIds } || inbox.unreadCount>0),
+                                    alerts = !staff && (unreadNotices + inbox.unreadCount > 0),
                                     tag = "business-header-action",
                                     actionIcon = if (staff) "gear" else "bell",
                                     actionName = if (staff) "صلاحيات الجهاز" else "التنبيهات",
@@ -336,7 +394,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 )
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     if(showBackup && repository.canPerform(BusinessAction.BACKUP)){
-                                        EncryptedBusinessBackup(repository, cloudAvailable = !demoShowcase && additional == null && storage != null){showBackup=false}
+                                        EncryptedBusinessBackup(repository, cloudAvailable = !demoShowcase && additional == null && storage != null,
+                                            books = books, noticeScope = noticeScope){showBackup=false}
                                     }else when(tab){
                                         0 -> Column(Modifier.fillMaxSize()) {
                                             Box(Modifier.weight(1f)){DashboardScreen(repository,::open,homeServiceIds,
@@ -450,154 +509,20 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             }){open(0)}}
                                         }
                                         9 -> JournalList(repository)
-                                        10 -> {
-                                            var noticeFilter by remember { mutableStateOf("all") }
-                                            var noticeSheet by remember { mutableStateOf(false) }
-                                            val filterLabels = listOf("all" to "جميع الإشعارات", "unread" to "غير المقروءة", "financial" to "المعاملات الواردة", "out" to "نفد المخزون", "low" to "مخزون منخفض")
-                                            val stockUnread = stockAlerts.count { it.id !in readProductIds }
-                                            val unreadCount = stockUnread + inbox.unreadCount
-                                            val shownAlerts = stockAlerts.filter { p ->
-                                                when (noticeFilter) {
-                                                    "unread" -> p.id !in readProductIds
-                                                    "out" -> p.stockQuantity <= 0.0
-                                                    "low" -> p.stockQuantity > 0.0
-                                                    "financial" -> false
-                                                    else -> true
-                                                }
-                                            }
-                                            Column(
-                                                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
-                                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                                            ) {
-                                                // Reference toolbar (notifications.tsx:55-74): filter dropdown + mark-all-read button.
-                                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    Row(
-                                                        Modifier.weight(1f).height(44.dp)
-                                                            .clip(OyoRadius.cardShape)
-                                                            .background(OyoCss.card)
-                                                            .border(1.dp, OyoCss.border, OyoRadius.cardShape)
-                                                            .clickable(role = Role.Button) { noticeSheet = true }
-                                                            .padding(horizontal = 12.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    ) {
-                                                        Glyph("list", OyoCss.primary, Modifier.size(18.dp))
-                                                        Text(
-                                                            filterLabels.firstOrNull { it.first == noticeFilter }?.second ?: "جميع الإشعارات",
-                                                            Modifier.weight(1f),
-                                                            fontSize = 13.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = OyoCss.foreground,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                        Glyph("chevronDown", OyoCss.mutedForeground, Modifier.size(16.dp))
-                                                    }
-                                                    Row(
-                                                        Modifier.height(44.dp)
-                                                            .clip(OyoRadius.cardShape)
-                                                            .background(if (unreadCount > 0) OyoCss.primary else OyoCss.primary.copy(alpha = 0.5f))
-                                                            .clickable(enabled = unreadCount > 0, role = Role.Button) {
-                                                                readProductIds = stockAlerts.map { it.id }.toSet()
-                                                                inbox.markAllRead()
-                                                            }
-                                                            .padding(horizontal = 12.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                    ) {
-                                                        Glyph("check", OyoCss.primaryForeground, Modifier.size(16.dp))
-                                                        Text("تحديد الكل كمقروء", fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                                            color = OyoCss.primaryForeground, maxLines = 1)
-                                                    }
-                                                }
-                                                 val financialOnly = noticeFilter == "financial"
-                                                 if (shownAlerts.isEmpty() && !financialOnly) {
-                                                     EmptyState("لا توجد تنبيهات مخزون في هذا التصنيف", "تظهر رسائل المعاملات في القسم التالي", "check")
-                                                 } else if (!financialOnly) {
-                                                    // Reference notice cards (notifications.tsx:78-112): colored start accent bar,
-                                                    // 48dp tinted rounded-xl icon, pill badge, unread dot.
-                                                    shownAlerts.forEach { product ->
-                                                        val isOut = product.stockQuantity <= 0.0
-                                                        val isRead = product.id in readProductIds
-                                                        val accent = if (isOut) OyoCss.destructive else OyoCss.warning
-                                                        val soft = if (isOut) OyoDangerSoft else OyoCss.warningSoft
-                                                        val cardBg = if (isRead) OyoCss.card else soft.copy(alpha = 0.35f)
-                                                        Row(
-                                                            Modifier.fillMaxWidth()
-                                                                .oyoCard(OyoRadius.cardShape, color = cardBg)
-                                                                .clickable(role = Role.Button) {
-                                                                    readProductIds = readProductIds + product.id
-                                                                    open(2)
-                                                                }
-                                                                .height(IntrinsicSize.Min),
-                                                            verticalAlignment = Alignment.CenterVertically,
-                                                        ) {
-                                                            Box(Modifier.width(4.dp).fillMaxHeight().background(accent))
-                                                            Row(Modifier.weight(1f).padding(12.dp),
-                                                                verticalAlignment = Alignment.Top,
-                                                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp)).background(soft),
-                                                                    contentAlignment = Alignment.Center) {
-                                                                    Glyph("box", accent, Modifier.size(24.dp))
-                                                                }
-                                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.SpaceBetween) {
-                                                                        OyoPill(if (isOut) "نفد" else "مخزون", if (isOut) OyoTone.Danger else OyoTone.Warning)
-                                                                        if (isRead) {
-                                                                            Glyph("check", OyoCss.mutedForeground, Modifier.size(16.dp))
-                                                                        } else {
-                                                                            Box(Modifier.size(10.dp).clip(CircleShape).background(OyoCss.primary))
-                                                                        }
-                                                                    }
-                                                                    Text(
-                                                                        if (isOut) "نفد المخزون: ${product.name}" else "مخزون منخفض: ${product.name}",
-                                                                        fontSize = 15.sp,
-                                                                        fontWeight = if (isRead) FontWeight.SemiBold else FontWeight.Bold,
-                                                                        color = OyoCss.foreground,
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Ellipsis,
-                                                                    )
-                                                                    Text(
-                                                                        "الكمية الحالية: ${product.stockQuantity} · الحد الأدنى: ${product.minimumStock}",
-                                                                        fontSize = 13.sp,
-                                                                        color = OyoCss.mutedForeground,
-                                                                    )
-                                                                }
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                // Reference summary footer panel (notifications.tsx:115-128).
-                                                Panel(Modifier.fillMaxWidth()) {
-                                                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        OyoPill("غير مقروءة: $unreadCount", OyoTone.Info)
-                                                        OyoPill("مقروءة: ${stockAlerts.size - stockUnread + inbox.rows.size - inbox.rows.count { notificationKey(it) !in inbox.readKeys }}", OyoTone.Neutral, "check")
-                                                        Spacer(Modifier.weight(1f))
-                                                        Text("الإجمالي: ${stockAlerts.size + inbox.rows.size + if(inbox.jaibPreview.isBlank()) 0 else 1}", fontSize = 13.sp,
-                                                            fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
-                                                    }
-                                                }
-                                                 if (!staff && !demoShowcase && binding=="none" &&
-                                                     noticeFilter in listOf("all", "unread", "financial")) {
-                                                     OyoFinancialAlerts(unreadOnly=noticeFilter=="unread")
-                                                 }
-                                            }
-                                            if (noticeSheet) {
-                                                OyoSheet(onDismiss = { noticeSheet = false }, title = "تصفية الإشعارات") {
-                                                    SheetOptions(
-                                                        options = filterLabels,
-                                                        value = noticeFilter,
-                                                        onSelect = {
-                                                            noticeFilter = it
-                                                            noticeSheet = false
-                                                        },
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        10 -> BusinessNoticesScreen(
+                                            notices = notices,
+                                            readIds = noticeRead.value,
+                                            inboxUnread = inbox.unreadCount,
+                                            inboxTotal = inbox.rows.size + if (inbox.jaibPreview.isBlank()) 0 else 1,
+                                            now = noticeNow,
+                                            onRead = ::markNoticeRead,
+                                            onReadAll = ::markAllNoticesRead,
+                                            onOpen = ::open,
+                                            extra = if (!staff && !demoShowcase && binding == "none" &&
+                                                (inbox.accountId.isNotBlank() || inbox.rows.isNotEmpty() || inbox.jaibPreview.isNotBlank())) ({
+                                                OyoFinancialAlerts()
+                                            }) else null,
+                                        )
                                     }
                                 }
                                 if(staff){

@@ -74,7 +74,8 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
 }
 
 @Composable
-internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: Boolean = false, close: () -> Unit) {
+internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: Boolean = false,
+    books: DeviceBooks? = null, noticeScope: String = "", close: () -> Unit) {
     val files = rememberPersonalBackupFiles()
     val scope = rememberCoroutineScope()
     var password by remember { mutableStateOf("") }
@@ -83,6 +84,10 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: B
     var status by remember { mutableStateOf("") }
     fun finish(message: String) {
         password = ""; repeatPassword = ""; busy = false; status = message
+    }
+    fun recordNotice(id: String, title: String, body: String) {
+        val at = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        NoticeStore.record(books, noticeScope, BusinessNotice("backup:$id:$at", NoticeKind.BACKUP, title, body, at, 34))
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -110,6 +115,8 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: B
                 else runCatching {
                     files.save(sealedData) { ok ->
                         finish(if (ok) "طُلب حفظ النسخة. تحقق من وجود الملف قبل مغادرة الصفحة." else "لم يكتمل الحفظ")
+                        if (ok) recordNotice("export", "اكتملت النسخة الاحتياطية", "تم تشفير دفتر النشاط وطلب حفظ نسخة محلية. تحقق من وجود الملف.")
+                        else recordNotice("failed", "فشل النسخ الاحتياطي", "لم يكتمل حفظ النسخة المشفّرة؛ أعد المحاولة.")
                     }
                 }.onFailure { finish("تعذر فتح نافذة الحفظ") }
             }
@@ -125,6 +132,7 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: B
                             } == true
                         }.getOrDefault(false)
                         finish(if (restored) "تمت الاستعادة والمطابقة" else "لم تتم الاستعادة. تحقق من الملف وكلمة المرور وخلو الدفتر.")
+                        if (restored) recordNotice("restore", "اكتملت استعادة النسخة الاحتياطية", "تمت استعادة النسخة المشفّرة ومطابقة الدفتر.")
                     }
                 }
             }.onFailure { finish("تعذر فتح الملف") }
