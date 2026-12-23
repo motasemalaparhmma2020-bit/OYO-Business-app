@@ -20,6 +20,9 @@ internal class LedgerSync(
     private var blocked:String?=null
     private fun stop(reason:String):String { blocked=reason; return reason }
     val stopped get() = blocked!=null
+    var authenticationExpired=false
+        private set
+    private fun expired():String { authenticationExpired=true;return stop("انتهت جلسة حساب أويو. أعد تسجيل الدخول.") }
 
     private var cursor=0L
     private var storeCursor=0L
@@ -123,7 +126,8 @@ internal class LedgerSync(
         val reply=call("get")
         val conflict="تعارض بين الدفترين. توقفت المزامنة دون استبدال البيانات. احتفظ بنسخة من الجهازين للمراجعة."
         val failed="انقطع الاتصال، ستعاد المحاولة تلقائيًا"
-        if (reply.first()=="expired") return stop("انتهى الربط. أنشئ رمز جهاز جديدًا.")
+        if (reply.first()=="expired") return expired()
+        if(reply.first()=="forbidden")return "تعذر تفويض الدفتر؛ تحقق من هوية الحساب وتفعيل الدفتر"
         val version=reply.getOrNull(1)?.toLongOrNull() ?: return failed
         if(version<revision) return stop(conflict)
         if(reply.first()=="data" && version>revision && reply.size==3){
@@ -147,7 +151,7 @@ internal class LedgerSync(
                 if(initial && !empty) {
                     if(version<2L) return stop(conflict)
                     val prior = network("$key|$scope|previous|$version|").split('|',limit=3)
-                    if(prior.first()=="expired") return stop("انتهى الربط")
+                    if(prior.first()=="expired") return expired()
                     if(prior.size!=3 || prior.first()!="data") return failed
                     if(prior[1]!=(version-1).toString() ||
                         open(prior[2], password)!="OYO-SYNC-1|$scope|${version-1}|$before") return stop(conflict)
@@ -170,7 +174,7 @@ internal class LedgerSync(
         if(!individual && business!!.demoRole!=DemoRole.OWNER)return stop("تغيّرت الصلاحية")
         val saved=call("put",encrypted)
         if(saved.first()=="conflict")return if(base!=null) "وصل إصدار أحدث، ستعاد المقارنة" else stop(conflict)
-        if(saved.first()=="expired")return stop("انتهى الربط")
+        if(saved.first()=="expired")return expired()
         if(saved.first()!="saved" || saved.getOrNull(1)?.toLongOrNull()!=revision+1)return failed
         revision++
         base=before

@@ -26,6 +26,21 @@ class DeviceBooks(private val open: (String) -> BusinessStore) {
         return settings.compareAndSet(old, next)
     }
 
+    /** Atomically bind the same verified identity and opt in to independent snapshot sync. */
+    fun activateSync(scope: String, owner: String): Boolean {
+        require(scope==PERSONAL || scope==BUSINESS || Regex("shop_[a-f0-9]{1,16}_[a-f0-9]{1,16}").matches(scope))
+        require(Regex("[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}").matches(owner))
+        val old=settings.load()
+        val rows=old?.split('\n').orEmpty().filter { it.isNotEmpty() }
+        val boundKey="connect.book.$scope="
+        val syncKey="sync.enabled.$scope="
+        val previous=rows.firstOrNull { it.startsWith(boundKey) }?.substringAfter('=').orEmpty()
+        if(previous.isNotBlank() && previous!=owner)return false
+        val next=(rows.filterNot { it.startsWith(boundKey)||it.startsWith(syncKey) }+
+            listOf("$boundKey$owner","$syncKey"+"yes")).joinToString("\n")
+        return settings.compareAndSet(old,next)
+    }
+
     fun names(): List<String> = index.load()?.split('\n').orEmpty()
     fun last(): String? = recent.load()
     fun select(id: String) {

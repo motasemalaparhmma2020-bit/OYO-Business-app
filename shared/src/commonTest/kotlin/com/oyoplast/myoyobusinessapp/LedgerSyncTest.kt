@@ -36,6 +36,14 @@ class LedgerSyncTest {
         },{plain,pass->pass+plain},{sealed,pass->sealed.takeIf { it.startsWith(pass) }?.removePrefix(pass)})
     }
 
+    @Test fun expiredSessionIsDistinguishedFromConflict()=runTest {
+        val sync=LedgerSync("business","a".repeat(64),"test-password",{ "expired" },
+            {plain,_->plain},{sealed,_->sealed},automatic=false)
+        sync.tick(BusinessRepository(Store()),null)
+        assertTrue(sync.stopped)
+        assertTrue(sync.authenticationExpired)
+    }
+
     @Test fun publicCatalogAndRemoteOrderImportOnlyOnce()=runTest {
         val store=Store();val repo=BusinessRepository(store)
         assertTrue(repo.addProduct(Product("p","أكياس","",200,300,10.0,"تغليف","باكت",published=true)))

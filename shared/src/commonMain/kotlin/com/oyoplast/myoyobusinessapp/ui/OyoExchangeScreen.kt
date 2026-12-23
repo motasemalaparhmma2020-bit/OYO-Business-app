@@ -71,7 +71,7 @@ internal fun invoiceLines(text:String):List<Line>? {
 @OptIn(ExperimentalUuidApi::class)
 @Composable
 internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPhone:String,
-    defaultKind:String, close:()->Unit) {
+    defaultKind:String, close:()->Unit, enableLocalSync:((String,String)->Boolean)?=null, syncEnabled:Boolean=false) {
     val call=postingReader()
     val nativeReady=LocalOyoSessionReady.current
     val googleIdentity=LocalOyoGoogleIdentity.current
@@ -88,6 +88,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
      val scope=rememberCoroutineScope()
     var me by remember{mutableStateOf<JsonObject?>(null)}
     var loaded by remember{mutableStateOf(false)}
+    var confirmCloudSync by remember{mutableStateOf(false)}
     var onlineError by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     val requestedId=initialPage.takeIf{it.startsWith("record/")}?.substringAfter("/")
@@ -162,8 +163,10 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     suspend fun authenticateGoogle() {
         val provider=googleIdentity ?: return
         val challenge=api(call,req("googleChallenge")) as JsonObject
-        val idToken=provider(challenge.str("clientId"),challenge.str("nonce"))
-        if(idToken.isBlank()) return
+        val idToken=try{provider(challenge.str("clientId"),challenge.str("nonce"))}
+        catch(e:CancellationException){throw e}
+        catch(_:Exception){onlineError="تعذر فتح تسجيل Google. تحقق من خدمات Google وإعداد OAuth لهذا التطبيق.";return}
+        if(idToken.isBlank()) { onlineError="لم يكتمل اختيار حساب Google."; return }
         api(call,req("googleAuthenticate"){put("nonce",challenge.str("nonce"));put("idToken",idToken)})
         loadAccount()
         success="تم التحقق من هوية Google."
@@ -188,7 +191,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
             Text("OYO",color=OyoCss.primary,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
             Spacer(Modifier.weight(1f));TextButton(onClick=close){Text("رجوع")}
         }
-        Text(if(account==null) "حساب أويو" else when(page){"account"->"حساب أويو";"send"->label(type);"inbox"->"المستندات الواردة";"outbox"->"المستندات الصادرة";"record"->"تفاصيل المستند";else->"سجل المستندات"},style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+        Text(if(account==null) "حساب أويو" else when(page){"account"->"حساب أويو";"notifications"->"الإشعارات";"send"->label(type);"inbox"->"المستندات الواردة";"outbox"->"المستندات الصادرة";"record"->"تفاصيل المستند";else->"سجل المستندات"},style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
         if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
         if(onlineError.isNotBlank())Text(onlineError,color=MaterialTheme.colorScheme.error)
         if(success.isNotBlank())Text(success,color=OyoCss.success)
@@ -248,7 +251,14 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 if(pushTestStatus.isNotBlank())Text(pushTestStatus,style=MaterialTheme.typography.bodySmall)
             }
             }
-            if(currentBook !in account.books()){
+            if(page=="account" && enableLocalSync!=null && !syncEnabled){
+                Button(onClick={confirmCloudSync=true},enabled=!busy&&googleLinked,modifier=Modifier.fillMaxWidth()){Text("ربط هذا الدفتر وتفعيل المزامنة")}
+                if(!googleLinked)Text("اربط هوية Google أولًا. لن تُرفع بيانات الدفتر قبل موافقتك.",style=MaterialTheme.typography.bodySmall)
+            }
+            if(page=="account" && syncEnabled)Text("المزامنة مفعّلة في إعدادات هذا الدفتر.",color=OyoCss.primary)
+            if(page=="notifications"){
+                OyoFinancialAlerts()
+            }else if(currentBook !in account.books()){
                 Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         Text("تفعيل "+bookLabel(currentBook),style=MaterialTheme.typography.titleLarge)
@@ -427,6 +437,18 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
             }
         }
     }
+    if(confirmCloudSync)AlertDialog(onDismissRequest={if(!busy)confirmCloudSync=false},title={Text("تفعيل مزامنة الدفتر")},
+        text={Text("سيُربط "+bookLabel(currentBook)+" بهويتك الحالية وتُحفظ نسخة مشفرة على خادم أويو. لن تُستبدل بيانات متعارضة.")},
+        confirmButton={TextButton(onClick={confirmCloudSync=false;runAction{
+            val current=api(call,req("me")) as JsonObject
+            if(current["googleLinked"]?.jsonPrimitive?.booleanOrNull!=true){onlineError="اربط هوية Google أولًا";return@runAction}
+            if(current.str("id")!=account?.str("id")){onlineError="تغير الحساب. أعد فتح الصفحة.";return@runAction}
+            if(currentBook !in current.books()) api(call,req("enableBook",current.str("id")){put("scope",currentBook)})
+            if(enableLocalSync?.invoke(current.str("id"),current.str("phone"))!=true){
+                onlineError="تعذر ربط الدفتر: تحقق من رقم الملف الشخصي أو ارتباط الدفتر السابق.";return@runAction
+            }
+            loadAccount();success="تم تفعيل المزامنة؛ ستبدأ المطابقة عند الاتصال."
+        }},enabled=!busy){Text("تفعيل")}},dismissButton={TextButton(onClick={confirmCloudSync=false}){Text("إلغاء")}})
     statement?.let{entries->AlertDialog(onDismissRequest={statement=null},title={Text("كشف الحساب • "+bookLabel(currentBook))},
         text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(entries.isEmpty())Text("لا توجد حركات معتمدة.")

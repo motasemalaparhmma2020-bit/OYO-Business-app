@@ -37,6 +37,20 @@ class ConnectBookFeedTest {
         assertEquals(-1,feed.post(row("00000000-0000-4000-8000-000000000005"),restored,null))
         assertEquals(1,restored.invoices.size)
     }
+    @Test fun syncActivationKeepsSeparateBooksAndRejectsOtherOwner() {
+        val stores=mutableMapOf<String,Store>()
+        val books=DeviceBooks{key->stores.getOrPut(key){Store()}}
+        val other="00000000-0000-4000-8000-000000000005"
+        assertTrue(books.activateSync("personal",owner))
+        assertTrue(books.activateSync("business",owner))
+        assertFalse(books.activateSync("personal",other))
+        assertEquals(owner,books.setting("connect.book.personal"))
+        assertEquals(owner,books.setting("connect.book.business"))
+        assertEquals("yes",books.setting("sync.enabled.personal"))
+        assertTrue(books.saveSetting("sync.enabled.personal","no"))
+        assertEquals("yes",books.setting("sync.enabled.business"))
+        assertEquals("no",books.setting("sync.enabled.personal"))
+    }
     @Test fun identityAndMalformedPage() {
         assertNull(ConnectBookPage.parse("OYOBOOK1\t$owner\t123\tshop\t1\t0"))
         assertTrue(ConnectBookPage.matchesPhone("٧٠٠٠٠٠٠٠١",phone))

@@ -59,8 +59,7 @@ internal fun BranchSyncPanel(books:DeviceBooks, selected:String?, label:String, 
     fun bind(id:String,owner:String) {
         val previous=books.setting("connect.book.$id").orEmpty()
         check(previous.isBlank()||previous==owner) {"الفرع مربوط بحساب آخر؛ لن يُنقل"}
-        check(books.saveSetting("connect.book.$id",owner)) {"تعذر حفظ هوية الفرع"}
-        check(books.saveSetting("sync.enabled.$id","yes")) {"تعذر حفظ تفعيل المزامنة"}
+        check(books.activateSync(id,owner)) {"تعذر حفظ ربط ومزامنة الفرع"}
     }
     fun parse(data:JsonElement):List<RemoteBranch> = (data as? JsonArray)?.mapNotNull {
         val obj=it as? JsonObject ?:return@mapNotNull null
@@ -73,7 +72,7 @@ internal fun BranchSyncPanel(books:DeviceBooks, selected:String?, label:String, 
         Text("مزامنة الفروع والدفاتر",style=MaterialTheme.typography.titleMedium)
         if(selected!=null&&link!=null) {
             Text(link.syncMessage.value.ifBlank { "المزامنة غير مفعّلة لهذا الفرع" },color=OyoCss.mutedForeground)
-            Text("للفرع نسخة مستقلة. ترحيل مستندات Connect يبقى للدفتر التجاري الرئيسي.",style=MaterialTheme.typography.bodySmall)
+            Text("للفرع نسخة مستقلة. ترحيل المستندات المتبادلة يبقى للدفتر التجاري الرئيسي.",style=MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick={
                 if(link.syncEnabled.value){
                     if(books.saveSetting("sync.enabled.$selected","no"))link.syncEnabled.value=false

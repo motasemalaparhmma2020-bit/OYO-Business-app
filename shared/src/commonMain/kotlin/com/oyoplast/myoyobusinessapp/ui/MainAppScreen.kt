@@ -140,12 +140,12 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     }
     // Cloud backups are independent of Connect and run only on durable real books.
     val googleDrive = LocalGoogleDriveBackup.current
-    if (googleDrive != null && !demoShowcase && appMode == AppMode.PERSONAL && person != null &&
+    if (googleDrive != null && !demoShowcase && binding=="none" && person != null && person.durable && !person.needsSetup &&
         (personalStorage != null || personalSession != null)) {
         val driveBook = remember(person) { personalDriveBook(person) }
         googleDrive.Auto(driveBook)
     }
-    if (googleDrive != null && !demoShowcase && appMode == AppMode.BUSINESS && additional == null && primary != null && storage != null) {
+    if (googleDrive != null && !demoShowcase && binding=="none" && primary != null && primary.demoRole==DemoRole.OWNER && storage != null) {
         val driveBook = remember(primary) { businessDriveBook(primary) }
         googleDrive.Auto(driveBook)
     }
@@ -164,7 +164,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var cartOpen by remember { mutableStateOf(false) }
     var pendingTab by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(inboxRequest, binding) {
-        if (inboxRequest > 0 && binding == "none" && !cartOpen) exchangePage = "inbox"
+        if (inboxRequest > 0 && binding == "none" && !cartOpen) exchangePage = "notifications"
     }
     val openExchange: (String) -> Unit = { page ->
         if (!demoShowcase && binding == "none" && !cartOpen && additional == null) {
@@ -199,7 +199,18 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                     confirmButton={TextButton({preferenceFailed=false}) {Text("حسنًا")}})
                 if(exchangePage != null && binding=="none" && !demoShowcase) {
                     key(appMode,exchangePage){OyoExchangeScreen(exchangePage.orEmpty(), person?.profile?.name.orEmpty(), person?.profile?.phone.orEmpty(),
-                        if(appMode==AppMode.BUSINESS)"shop" else "personal", close={exchangePage=null})}
+                        if(appMode==AppMode.BUSINESS)"shop" else "personal", close={exchangePage=null},
+                        enableLocalSync={ uid,phone ->
+                            val personalMode=appMode==AppMode.PERSONAL
+                            val scope=if(personalMode)"personal" else "business"
+                            val link=if(personalMode)personalLink else businessLink
+                            val eligible=if(personalMode)person?.let{it.durable&&!it.needsSetup&&it.currency==com.oyoplast.myoyobusinessapp.data.PersonalCurrency.YER&&
+                                com.oyoplast.myoyobusinessapp.data.ConnectBookPage.matchesPhone(it.profile.phone,phone)}==true
+                            else additional==null&&primary?.let{it.hasDurableStore&&it.demoRole==DemoRole.OWNER}==true
+                            val saved=eligible&&books!=null&&runCatching{books.activateSync(scope,uid)}.getOrDefault(false)
+                            if(saved){link.bound.value=uid;link.syncEnabled.value=true;link.syncMessage.value="بانتظار مطابقة النسخة"}
+                            saved
+                        },syncEnabled=if(appMode==AppMode.PERSONAL)personalLink.syncEnabled.value else businessLink.syncEnabled.value)}
                 } else when (appMode) {
                     AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
                         books.takeIf { binding=="none" }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->

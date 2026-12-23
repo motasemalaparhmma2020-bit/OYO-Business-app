@@ -36,7 +36,6 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
     val open = LocalExchangeNavigation.current
     var dialog by remember { mutableStateOf(false) }
     var confirmBinding by remember { mutableStateOf(false) }
-    var confirmSync by remember { mutableStateOf(false) }
     val bookScope=if(individual)"personal" else "business"
 
     var unavailable by remember { mutableStateOf(false) }
@@ -59,24 +58,17 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             }
             Text("مزامنة الدفتر بين الأجهزة",style=MaterialTheme.typography.titleMedium)
             Text(link.syncMessage.value.ifBlank{"المزامنة غير مفعّلة لهذا الدفتر."},color=OyoCss.mutedForeground,fontSize=13.sp)
-            if(books!=null&&link.bound.value?.isNotBlank()==true&&link.canBind.value){
+            if(books!=null){
                 OutlinedButton(onClick={
                     if(link.syncEnabled.value){
                         if(runCatching{books.saveSetting("sync.enabled.$bookScope","no")}.getOrDefault(false))link.syncEnabled.value=false
-                    }else confirmSync=true
-                },modifier=Modifier.fillMaxWidth()){Text(if(link.syncEnabled.value)"إيقاف مزامنة الدفتر" else "تفعيل مزامنة الدفتر")}
+                        else link.syncMessage.value="تعذر حفظ إيقاف المزامنة"
+                    }else open?.invoke("account")
+                },enabled=link.syncEnabled.value||open!=null,modifier=Modifier.fillMaxWidth()){Text(if(link.syncEnabled.value)"إيقاف مزامنة الدفتر" else "ربط وتفعيل مزامنة الدفتر")}
             }
             Text("تُرحّل العمليات المعتمدة فقط عند تطابق الأطراف والأصناف والصناديق، دون تكرار. العمليات غير المطابقة تبقى للمراجعة.",
                 color=OyoCss.mutedForeground,fontSize=13.sp)
         }
-    }
-    if(confirmSync){
-        AlertDialog(onDismissRequest={confirmSync=false},title={Text("مزامنة الدفتر")},
-            text={Text("ستُحفظ نسخة مشفرة من هذا الدفتر على خادم أويو وتُحدّث عند الاتصال. هي مستقلة عن Google Drive. عند وجود تعارض لن تُستبدل البيانات غير المطابقة. يلزم ربط هوية Google بحساب أويو.")},
-            confirmButton={TextButton(onClick={
-                if(books!=null&&runCatching{books.saveSetting("sync.enabled.$bookScope","yes")}.getOrDefault(false))link.syncEnabled.value=true
-                confirmSync=false
-            }){Text("تفعيل")}},dismissButton={TextButton(onClick={confirmSync=false}){Text("إلغاء")}})
     }
     if(confirmBinding){
         val page=link.account.value
@@ -209,7 +201,7 @@ internal fun ConnectSnapshotRunner(business:BusinessRepository?, personal:Person
             try{
                 val (status,me)=request(buildJsonObject{put("op","me")})
                 if(status!=200){link.syncMessage.value="سجّل الدخول إلى حساب أويو للمزامنة";kotlinx.coroutines.delay(20000);continue}
-                if(me["id"]?.jsonPrimitive?.contentOrNull!=owner){link.syncMessage.value="هوية الحساب لا تطابق الدفتر؛ لم تُنقل البيانات";return@LaunchedEffect}
+                if(me["id"]?.jsonPrimitive?.contentOrNull!=owner){link.syncMessage.value="هوية الحساب لا تطابق الدفتر؛ لم تُنقل البيانات";kotlinx.coroutines.delay(20000);continue}
                 if(me["googleLinked"]?.jsonPrimitive?.booleanOrNull!=true){link.syncMessage.value="اربط هوية Google بحساب أويو أولًا";kotlinx.coroutines.delay(20000);continue}
                 val secret=me["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 if(secret.length !in 12..128){link.syncMessage.value="تعذر تهيئة تشفير المزامنة";return@LaunchedEffect}
@@ -222,7 +214,8 @@ internal fun ConnectSnapshotRunner(business:BusinessRepository?, personal:Person
                         put("mode",fields[2]);put("revision",fields[3].toLong())
                         if(fields[2]=="put")put("encrypted",fields[4])
                     })
-                    if(code==401||code==403)"expired"
+                    if(code==401)"expired"
+                    else if(code==403)"forbidden"
                     else if(code!=200)""
                     else {
                         val state=response["state"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -233,6 +226,11 @@ internal fun ConnectSnapshotRunner(business:BusinessRepository?, personal:Person
                 while(!sync.stopped){
                     link.syncMessage.value=sync.tick(business,personal)
                     kotlinx.coroutines.delay(20000)
+                }
+                if(sync.authenticationExpired){
+                    link.syncMessage.value="بانتظار استعادة جلسة حساب أويو"
+                    kotlinx.coroutines.delay(20000)
+                    continue
                 }
                 return@LaunchedEffect
             }catch(e:kotlinx.coroutines.CancellationException){throw e}
@@ -266,7 +264,7 @@ internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRe
                 link.canBind.value=page!=null && page.personal==(book=="personal") && page.eligible(business,personal)
                 val bound=link.bound.value
                 if(page==null){
-                    link.message.value=if(raw=="expired")"سجّل حساب أويو من المعاملات المالية" else "بانتظار اتصال خدمة المعاملات"
+                    link.message.value=if(raw=="expired")"سجّل الدخول من حساب أويو" else "بانتظار اتصال خدمة المعاملات"
                     cursor=0;pending=0;imported=0
                 }else if(!link.canBind.value){
                     link.message.value=if(book=="personal")"طابق رقم الملف الشخصي ونوع الحساب والريال اليمني" else "يلزم حساب تاجر أو مورد ودفتر المالك المحفوظ"
