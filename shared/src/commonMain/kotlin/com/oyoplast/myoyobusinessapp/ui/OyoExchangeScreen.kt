@@ -88,7 +88,6 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
      val scope=rememberCoroutineScope()
     var me by remember{mutableStateOf<JsonObject?>(null)}
     var loaded by remember{mutableStateOf(false)}
-    var confirmCloudSync by remember{mutableStateOf(false)}
     var onlineError by remember{mutableStateOf("")}
     var busy by remember{mutableStateOf(false)}
     val requestedId=initialPage.takeIf{it.startsWith("record/")}?.substringAfter("/")
@@ -106,6 +105,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     var rows by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var recipient by remember{mutableStateOf("")}
     var peer by remember{mutableStateOf<JsonObject?>(null)}
+    var lastLookup by remember{mutableStateOf("")}
     var peerBook by remember{mutableStateOf("")}
     var favourites by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var statement by remember{mutableStateOf<List<JsonObject>?>(null)}
@@ -251,11 +251,17 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 if(pushTestStatus.isNotBlank())Text(pushTestStatus,style=MaterialTheme.typography.bodySmall)
             }
             }
-            if(page=="account" && enableLocalSync!=null && !syncEnabled){
-                Button(onClick={confirmCloudSync=true},enabled=!busy&&googleLinked,modifier=Modifier.fillMaxWidth()){Text("ربط هذا الدفتر وتفعيل المزامنة")}
-                if(!googleLinked)Text("اربط هوية Google أولًا. لن تُرفع بيانات الدفتر قبل موافقتك.",style=MaterialTheme.typography.bodySmall)
+            LaunchedEffect(account.str("id"), googleLinked, syncEnabled, currentBook) {
+                if (googleLinked && !syncEnabled && currentBook in account.books() && enableLocalSync != null) {
+                    if (enableLocalSync(account.str("id"), account.str("phone")))
+                        success="تم ربط الدفتر؛ المزامنة التلقائية تعمل في الخلفية."
+                }
             }
-            if(page=="account" && syncEnabled)Text("المزامنة مفعّلة في إعدادات هذا الدفتر.",color=OyoCss.primary)
+            if(page=="account")Text(
+                if(syncEnabled) "المزامنة التلقائية مفعّلة لهذا الدفتر."
+                else if(googleLinked) "جاري تفعيل المزامنة التلقائية..."
+                else "اربط هوية Google مرة واحدة؛ بعدها تعمل المزامنة تلقائيًا.",
+                color=OyoCss.primary)
             if(page=="notifications"){
                 OyoFinancialAlerts()
             }else if(currentBook !in account.books()){
@@ -282,8 +288,14 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                         favourites.forEach{f-> TextButton(enabled=!busy,onClick={recipient=f.str("phone");peer=null;peerBook="";previous="";runAction{peer=api(call,req("lookup",account.str("id")){put("phone",oyoPhone(recipient))}) as JsonObject;peerBook=peer?.books()?.singleOrNull().orEmpty()}}){Text(f.str("name")+" • "+f.str("phone"))}}
                         OutlinedTextField(recipient,{recipient=it.take(18);peer=null;peerBook="";previous=""},label={Text("رقم الهاتف +967")},singleLine=true,
                             modifier=Modifier.fillMaxWidth(),enabled=!busy)
-                        OutlinedButton(onClick={runAction{peer=api(call,req("lookup",account.str("id")){put("phone",oyoPhone(recipient))}) as JsonObject;peerBook=peer?.books()?.singleOrNull().orEmpty()}},
-                            enabled=!busy&&oyoPhone(recipient).isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("بحث عن مشترك")}
+                        val normalizedRecipient=oyoPhone(recipient)
+                        LaunchedEffect(normalizedRecipient,account.str("id")){
+                            if(normalizedRecipient.isNotEmpty() && normalizedRecipient!=lastLookup){
+                                delay(450);lastLookup=normalizedRecipient
+                                runAction{peer=api(call,req("lookup",account.str("id")){put("phone",normalizedRecipient)}) as JsonObject;peerBook=peer?.books()?.singleOrNull().orEmpty()}
+                            }
+                        }
+                        if(normalizedRecipient.isNotEmpty() && peer==null)Text("يتم البحث تلقائيًا برقم الهاتف...",style=MaterialTheme.typography.bodySmall)
                         peer?.let{ target->
                             Text(target.str("name")+" • "+target.str("phone"),color=OyoCss.success,fontWeight=FontWeight.Bold)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -437,18 +449,6 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
             }
         }
     }
-    if(confirmCloudSync)AlertDialog(onDismissRequest={if(!busy)confirmCloudSync=false},title={Text("تفعيل مزامنة الدفتر")},
-        text={Text("سيُربط "+bookLabel(currentBook)+" بهويتك الحالية وتُحفظ نسخة مشفرة على خادم أويو. لن تُستبدل بيانات متعارضة.")},
-        confirmButton={TextButton(onClick={confirmCloudSync=false;runAction{
-            val current=api(call,req("me")) as JsonObject
-            if(current["googleLinked"]?.jsonPrimitive?.booleanOrNull!=true){onlineError="اربط هوية Google أولًا";return@runAction}
-            if(current.str("id")!=account?.str("id")){onlineError="تغير الحساب. أعد فتح الصفحة.";return@runAction}
-            if(currentBook !in current.books()) api(call,req("enableBook",current.str("id")){put("scope",currentBook)})
-            if(enableLocalSync?.invoke(current.str("id"),current.str("phone"))!=true){
-                onlineError="تعذر ربط الدفتر: تحقق من رقم الملف الشخصي أو ارتباط الدفتر السابق.";return@runAction
-            }
-            loadAccount();success="تم تفعيل المزامنة؛ ستبدأ المطابقة عند الاتصال."
-        }},enabled=!busy){Text("تفعيل")}},dismissButton={TextButton(onClick={confirmCloudSync=false}){Text("إلغاء")}})
     statement?.let{entries->AlertDialog(onDismissRequest={statement=null},title={Text("كشف الحساب • "+bookLabel(currentBook))},
         text={Column(Modifier.heightIn(max=400.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
             if(entries.isEmpty())Text("لا توجد حركات معتمدة.")
@@ -569,8 +569,21 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text("الإشعارات المالية",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-            if(connected && rows.isEmpty())Text("لا توجد تحديثات مالية للمراجعة.")
+            val jaib=LocalOyoJaibCapture.current
+            var jaibPreview by remember{mutableStateOf(jaib?.invoke("peek").orEmpty())}
+            var jaibEnabled by remember{mutableStateOf(jaib?.invoke("status")=="enabled")}
+            LaunchedEffect(Unit){while(true){delay(3000);jaibPreview=jaib?.invoke("peek").orEmpty()}}
+            if(jaib!=null && !jaibEnabled)OutlinedButton(onClick={jaibEnabled=jaib("enable")=="enabled"},modifier=Modifier.fillMaxWidth()){
+                Text("تفعيل استقبال إشعارات جيب داخل الجرس")
+            }
+            if(connected && rows.isEmpty() && jaibPreview.isBlank())Text("لا توجد تحديثات مالية للمراجعة.")
             if(unavailable)Text("افتح حساب أويو للتحقق من اتصال المعاملات.")
+            if(jaibPreview.isNotBlank()){
+                Text("رسالة واردة من جيب",fontWeight=FontWeight.Bold)
+                Text(jaibPreview,style=MaterialTheme.typography.bodySmall)
+                TextButton(onClick={jaib?.invoke("read");jaibPreview=""}){Text("تحديد كمقروء")}
+                HorizontalDivider()
+            }
             rows.forEach { row ->
                 val body=row.obj("body")
                 Text(label(body.str("kind"))+" • "+row.str("name"))
@@ -579,7 +592,8 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 TextButton(onClick={open("$book:record/"+row.str("id"))}){Text(if(row.str("peer")==accountId)"مراجعة المستند" else "عرض المستند")}
                 HorizontalDivider()
             }
-            OutlinedButton(onClick={open(if(connected)"inbox" else "account")},modifier=Modifier.fillMaxWidth()){Text(if(connected)"عرض الوارد" else "فتح حساب أويو")}
+            if(!connected) OutlinedButton(onClick={open("account")},modifier=Modifier.fillMaxWidth()){Text("ربط هوية أويو")}
+            else Text("تصل التحديثات تلقائيًا إلى هذا الجرس.",style=MaterialTheme.typography.bodySmall)
         }
     }
 }

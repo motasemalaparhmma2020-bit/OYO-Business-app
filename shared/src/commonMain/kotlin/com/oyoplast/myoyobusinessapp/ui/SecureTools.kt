@@ -35,7 +35,7 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
     // session can be explicitly associated with this local book once.
     val open = LocalExchangeNavigation.current
     var dialog by remember { mutableStateOf(false) }
-    var confirmBinding by remember { mutableStateOf(false) }
+    // Binding and data transport run automatically once a verified OYO identity is available.
     val bookScope=if(individual)"personal" else "business"
 
     var unavailable by remember { mutableStateOf(false) }
@@ -52,36 +52,23 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
             Text("الترحيل إلى الدفتر المحلي", style=MaterialTheme.typography.titleMedium)
             Text(link.message.value.ifBlank { "افتح حساب أويو لتسجيل هويتك مرة واحدة." },
                 color=OyoCss.mutedForeground,fontSize=13.sp)
-            if (page!=null && books!=null && link.bound.value=="" && link.canBind.value) {
-                Text("حساب أويو: "+page.phone, fontSize=13.sp)
-                Button(onClick={confirmBinding=true}) { Text("تفعيل الترحيل لهذا الدفتر") }
-            }
-            Text("مزامنة الدفتر بين الأجهزة",style=MaterialTheme.typography.titleMedium)
-            Text(link.syncMessage.value.ifBlank{"المزامنة غير مفعّلة لهذا الدفتر."},color=OyoCss.mutedForeground,fontSize=13.sp)
-            if(books!=null){
-                OutlinedButton(onClick={
-                    if(link.syncEnabled.value){
-                        if(runCatching{books.saveSetting("sync.enabled.$bookScope","no")}.getOrDefault(false))link.syncEnabled.value=false
-                        else link.syncMessage.value="تعذر حفظ إيقاف المزامنة"
-                    }else open?.invoke("account")
-                },enabled=link.syncEnabled.value||open!=null,modifier=Modifier.fillMaxWidth()){Text(if(link.syncEnabled.value)"إيقاف مزامنة الدفتر" else "ربط وتفعيل مزامنة الدفتر")}
-            }
-            Text("تُرحّل العمليات المعتمدة فقط عند تطابق الأطراف والأصناف والصناديق، دون تكرار. العمليات غير المطابقة تبقى للمراجعة.",
+            Text("المزامنة التلقائية",style=MaterialTheme.typography.titleMedium)
+            Text(when {
+                link.syncEnabled.value -> link.syncMessage.value.ifBlank { "متصلة وتعمل تلقائيًا في الخلفية." }
+                page!=null && link.canBind.value -> "جاهزة؛ سيُربط الدفتر تلقائيًا بهوية أويو الحالية."
+                else -> "سجّل هوية أويو مرة واحدة، وبعدها يتم الإرسال والاستقبال والترحيل تلقائيًا."
+            }, color=OyoCss.mutedForeground,fontSize=13.sp)
+            Text("لا توجد مزامنة يدوية للسندات أو الفواتير. تظهر المستندات الواردة وحالات الإرسال داخل جرس الإشعارات.",
                 color=OyoCss.mutedForeground,fontSize=13.sp)
         }
     }
-    if(confirmBinding){
+    LaunchedEffect(link.account.value?.account, link.canBind.value, link.bound.value, books) {
         val page=link.account.value
-        AlertDialog(onDismissRequest={confirmBinding=false},title={Text("تأكيد الدفتر")},
-            text={Text("ربط هذا الدفتر بحساب "+(page?.phone?:"")+" للترحيل التلقائي للعمليات المعتمدة. لا يلزم رمز أو كلمة مرور. لن يتم تبديل الحساب تلقائيًا.")},
-            confirmButton={TextButton(enabled=page!=null && link.canBind.value && link.bound.value=="",onClick={
-                if(page!=null && books!=null && runCatching { books.saveSetting("connect.book."+(if(individual)"personal" else "business"),page.account) }.getOrDefault(false)) {
-                    link.bound.value=page.account
-                    link.message.value="تم تأكيد الدفتر؛ بانتظار الترحيل"
-                }else link.message.value="تعذر حفظ الربط على الجهاز"
-                confirmBinding=false
-            }){Text("تأكيد")}},
-            dismissButton={TextButton(onClick={confirmBinding=false}){Text("إلغاء")}})
+        if(page!=null && books!=null && link.bound.value=="" && link.canBind.value &&
+            runCatching { books.saveSetting("connect.book.$bookScope",page.account) }.getOrDefault(false)) {
+            link.bound.value=page.account
+            link.message.value="تم ربط الدفتر؛ الترحيل يعمل تلقائيًا"
+        }
     }
     if (dialog) OyoAssistantChat(business, personal, individual) { dialog = false }
 }
@@ -270,10 +257,10 @@ internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRe
                     link.message.value=if(book=="personal")"طابق رقم الملف الشخصي ونوع الحساب والريال اليمني" else "يلزم حساب تاجر أو مورد ودفتر المالك المحفوظ"
                     cursor=0;pending=0;imported=0
                 }else if(bound.isNullOrBlank()){
-                    if(book=="personal" && page.eligible(business,personal) && runCatching { books.saveSetting("connect.book.$book",page.account) }.getOrDefault(false)) {
+                    if(page.eligible(business,personal) && runCatching { books.saveSetting("connect.book.$book",page.account) }.getOrDefault(false)) {
                         link.bound.value=page.account
-                        link.message.value="تم ربط الدفتر الشخصي بحساب أويو"
-                    } else link.message.value="أكد الدفتر التجاري مرة واحدة لتفعيل الترحيل"
+                        link.message.value="تم ربط الدفتر تلقائيًا بحساب أويو"
+                    } else link.message.value="بانتظار هوية أويو المطابقة"
                     cursor=0;pending=0;imported=0
                 }else if(bound!=page.account){
                     link.message.value="الحساب الحالي لا يطابق الدفتر المرتبط؛ لم تُنقل أي بيانات"

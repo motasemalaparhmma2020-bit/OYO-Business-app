@@ -60,6 +60,7 @@ internal val ProductImageKeys = listOf(
 )
 
 internal fun Product.imageKey(): String? = imageUrls.firstOrNull()?.takeIf { productDrawable(it) != null }
+internal fun Product.customImageRef(): String? = imageUrls.firstOrNull()?.takeIf { productDrawable(it) == null }
 
 /**
  * Renders the product artwork exactly like the reference: a bare, contained image.
@@ -75,7 +76,10 @@ internal fun ProductImage(product: Product, dim: Dp = 64.dp, rounded: Dp = 0.dp,
         Image(painterResource(drawable), contentDescription = product.name,
             modifier = Modifier.size(dim).clip(shape), contentScale = ContentScale.Fit)
     } else {
-        Box(Modifier.size(dim).clip(RoundedCornerShape(if (rounded > 0.dp) rounded else 10.dp))
+        val custom = product.customImageRef()
+        if (custom != null) {
+            ProductImagePreview(custom, Modifier.size(dim).clip(RoundedCornerShape(if (rounded > 0.dp) rounded else 10.dp)))
+        } else Box(Modifier.size(dim).clip(RoundedCornerShape(if (rounded > 0.dp) rounded else 10.dp))
             .background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
             Glyph("box", OyoCss.primary, Modifier.size(glyphSize))
         }

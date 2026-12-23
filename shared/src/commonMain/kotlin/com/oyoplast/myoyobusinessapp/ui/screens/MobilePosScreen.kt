@@ -139,7 +139,15 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
         Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (step) {
                 PosStep.CATALOG -> {
-                    PosSearch(query, { query = it })
+                    PosSearch(query, { query = it }) {
+                        ProductBarcodeScanner(compact = true) { scanned ->
+                            query = scanned
+                            category = ""
+                            val match = repository.products.singleOrNull { it.barcode == scanned.trim() }
+                            if (match != null) add(match)
+                            else message = "لم يُعثر على صنف بهذا الباركود."
+                        }
+                    }
                     val categories = repository.products.map { it.category }.filter { it.isNotBlank() }.distinct()
                     // Reference chip row: gap-2 (8px), "الكل" first and active (pos.tsx:78-85).
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -788,10 +796,10 @@ private fun PosHeader(title: String, icon: String, back: (() -> Unit)?, onMulti:
 }
 
 @Composable
-private fun PosSearch(value: String, onChange: (String) -> Unit) {
+private fun PosSearch(value: String, onChange: (String) -> Unit, scanner: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).oyoCard(RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-            Glyph("scan", OyoCss.primary, Modifier.size(22.dp))
+        Box(Modifier.widthIn(min = 48.dp).height(48.dp).oyoCard(RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            scanner()
         }
         Row(Modifier.weight(1f).height(48.dp).oyoCard(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(4.dp).size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primary), contentAlignment = Alignment.Center) {

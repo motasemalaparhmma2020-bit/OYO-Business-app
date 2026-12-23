@@ -219,7 +219,7 @@ private fun RecentEntries(entries: List<JournalEntry>, openAll: () -> Unit, open
 @Composable
 internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
     homeServiceIds:List<String> = DefaultHomeServiceIds, onCustomizeServices:(()->Unit)? = null,
-    demoMode:Boolean = false) {
+    onWeeklyPerformance:(()->Unit)? = null, demoMode:Boolean = false) {
     val invoices=repository.invoices
     fun net(original:Invoice.InvoiceType,reversal:Invoice.InvoiceType,from:Long?=null,to:Long?=null)=runCatching {
         invoices.filter { it.status==Invoice.InvoiceStatus.COMPLETED &&
@@ -259,7 +259,7 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
         verticalArrangement = Arrangement.spacedBy(12.dp)){
         HeroCard(salesToday,cash,receivables,change,series,
             onSales={open(11)},onCash={open(7)},onReceivables={open(4)})
-        WeeklyCard(currentWeek,previousWeek,demoMode){open(5)}
+        WeeklyCard(currentWeek,previousWeek,demoMode){onWeeklyPerformance?.invoke() ?: open(5)}
         Spacer(Modifier.height(8.dp))
         HomeServices(open, homeServiceIds, onCustomizeServices)
         Spacer(Modifier.height(8.dp))

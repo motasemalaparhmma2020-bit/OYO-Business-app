@@ -187,6 +187,29 @@ internal actual fun ProductMediaEditor(
 }
 
 @Composable
+internal actual fun ProductBarcodeScanner(compact: Boolean, onBarcodeScanned: (String) -> Unit) {
+    val callback by rememberUpdatedState(onBarcodeScanned)
+    var message by remember { mutableStateOf<String?>(null) }
+    val barcodeLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val value = result.contents?.trim().orEmpty()
+        if (value.isNotEmpty()) {
+            callback(value)
+            message = "تم إدخال الباركود."
+        }
+    }
+    Button(onClick = {
+        barcodeLauncher.launch(ScanOptions().apply {
+            setPrompt("وجّه الكاميرا نحو باركود المنتج")
+            setBeepEnabled(false)
+            setOrientationLocked(false)
+        })
+    }, if (compact) Modifier.size(48.dp) else Modifier.fillMaxWidth()) {
+        if (compact) Text("▥") else Text("مسح الباركود بالكاميرا")
+    }
+    if (!compact) message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+}
+
+@Composable
 internal actual fun ProductImagePreview(imageRef: String?, modifier: Modifier) {
     val bitmap = remember(imageRef) { imageRef?.let(::previewBitmap) }
     Surface(modifier = modifier, color = androidx.compose.ui.graphics.Color(0xFFEFF4FA)) {

@@ -12,3 +12,6 @@ internal expect fun ProductMediaEditor(
 
 @Composable
 internal expect fun ProductImagePreview(imageRef: String?, modifier: Modifier = Modifier)
+
+@Composable
+internal expect fun ProductBarcodeScanner(compact: Boolean = false, onBarcodeScanned: (String) -> Unit)

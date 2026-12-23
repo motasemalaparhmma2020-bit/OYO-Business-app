@@ -29,9 +29,12 @@ internal object JaibCapture {
         candidates=(refs+phones+amounts).joinToString("\n")
         at=android.os.SystemClock.elapsedRealtime()
     }
-    @Synchronized fun take():String {
+    @Synchronized fun peek():String {
         val fresh=at>0 && android.os.SystemClock.elapsedRealtime()-at<=15*60*1000
-        val result=if(fresh)candidates else ""
+        return if(fresh)candidates else ""
+    }
+    @Synchronized fun consume():String {
+        val result=peek()
         clear()
         return result
     }
@@ -43,6 +46,20 @@ class OyoJaibNotificationService:NotificationListenerService(){
         val data=listOf(Notification.EXTRA_TITLE,Notification.EXTRA_TEXT,Notification.EXTRA_BIG_TEXT)
             .mapNotNull{extras.getCharSequence(it)?.toString()}.distinct().joinToString("\n").take(4000)
         JaibCapture.update(data)
+        if(JaibCapture.peek().isNotBlank()){
+            val manager=getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if(android.os.Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(android.app.NotificationChannel(
+                "oyo_jaib_inbox","إشعارات جيب داخل أويو",android.app.NotificationManager.IMPORTANCE_HIGH))
+            val open=android.app.PendingIntent.getActivity(this,9410,
+                packageManager.getLaunchIntentForPackage(packageName)?.putExtra("oyo.inbox",true),
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+            val notification=androidx.core.app.NotificationCompat.Builder(this,"oyo_jaib_inbox")
+                .setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setContentTitle("أويو • رسالة من جيب")
+                .setContentText("وصلت بيانات معاملة؛ افتح جرس الإشعارات للمراجعة.")
+                .setAutoCancel(true).setContentIntent(open).build()
+            manager.notify(9410,notification)
+        }
     }
     override fun onListenerDisconnected(){JaibCapture.clear();super.onListenerDisconnected()}
 }
@@ -55,7 +72,8 @@ internal fun OyoJaibCaptureProvider(content:@Composable ()->Unit){
             "status" -> if(prefs.getBoolean("enabled",false)) "enabled" else "disabled"
             "enable" -> {prefs.edit().putBoolean("enabled",true).apply();context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));"enabled"}
             "disable" -> {prefs.edit().putBoolean("enabled",false).apply();JaibCapture.clear();"disabled"}
-            "read" -> if(prefs.getBoolean("enabled",false))JaibCapture.take() else ""
+            "peek" -> if(prefs.getBoolean("enabled",false))JaibCapture.peek() else ""
+            "read" -> if(prefs.getBoolean("enabled",false))JaibCapture.consume() else ""
             else -> ""
         }
     }){content()}

@@ -265,10 +265,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             DemoRole.CASHIER -> listOf(1)
                             DemoRole.PURCHASER -> listOf(3)
                             DemoRole.OBSERVER -> listOf(5)
-                            else -> (0..34).toList()
+                            else -> (0..35).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي")
                         var directoryOrigin by remember { mutableStateOf(6) }
                         // Compose mirrors Row order in RTL, so keep the reference's semantic order here.
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),
@@ -288,7 +288,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter) {
                             Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
                                 // The selling flow owns its blue header, exactly like the reference.
-                                if (tab != 1) OyoHeader(
+                                if (tab != 1 && tab != 35) OyoHeader(
                                     title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 || tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
                                     subtitle = if ((tab == 6 || tab == 15) && !showBackup) "اختر الوظيفة التي تحتاجها" else shopName,
                                     subtitleChevron = tab == 0 && !showBackup,
@@ -319,9 +319,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             OyoPill("حفظ محلي", OyoTone.Neutral, "cloud", Modifier.weight(1f, fill = false))
                                             Spacer(Modifier.weight(1f))
-                                            // The status is supplied by BookLink above; do not hard-code sync state here.
                                             Text(
-                                                if (activeBusinessLink.syncEnabled.value) activeBusinessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة بعد",
+                                                if (activeBusinessLink.syncEnabled.value) "المزامنة التلقائية تعمل" else "المزامنة تبدأ تلقائيًا بعد ربط الهوية",
                                                 fontSize = 12.sp, color = OyoCss.mutedForeground,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.widthIn(max = 240.dp))
@@ -335,6 +334,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         0 -> Column(Modifier.fillMaxSize()) {
                                             Box(Modifier.weight(1f)){DashboardScreen(repository,::open,homeServiceIds,
                                                 if (books == null) null else ({ open(17) }),
+                                                onWeeklyPerformance = { open(35) },
                                                 demoMode = books?.setting("design.seed.v1") == "1")}
                                         }
                                         1 -> PosScreen(repository, onBack = { open(0) }) { cartOpen=it }
@@ -353,12 +353,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             OyoServicesDirectory(::open)
                                             Spacer(Modifier.height(24.dp))
                                         }
-                                        5 -> Column(Modifier.fillMaxSize()){
-                                            if(!staff && !demoShowcase && additional==null && binding=="none"){
-                                                TextButton(onClick={openExchange("history")},modifier=Modifier.fillMaxWidth()){Text("سجل المستندات المتبادلة")}
-                                            }
-                                            Box(Modifier.weight(1f)){ReportsScreen(repository)}
-                                        }
+                                        5 -> Box(Modifier.fillMaxSize()){ReportsScreen(repository)}
                                         24 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                                             verticalArrangement=Arrangement.spacedBy(12.dp)) {
                                             TextButton({open(directoryOrigin)}) { Text("رجوع إلى كافة الخدمات") }
@@ -375,7 +370,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 MenuRow("البحث عن الأصناف","search",{open(21)})
                                             }
                                             if(additional==null && !demoShowcase) OyoTools(repository,null,businessLink,false,books)
-                                            if(!staff && !demoShowcase && additional==null && binding=="none") OyoDocumentActions(openExchange)
                                         }
                                         25 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                                             verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -433,6 +427,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         21 -> ProductSearchScreen(repository, { open(directoryOrigin) }) { open(1) }
                                         22 -> QuickOperationsScreen(repository, ::open)
                                         23 -> SectionsScreen(::open)
+                                        35 -> WeeklyPerformanceScreen(repository) { open(0) }
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> Column(Modifier.fillMaxSize()){
                                             if(!staff && !demoShowcase && additional==null && binding=="none"){
@@ -452,13 +447,14 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             var noticeFilter by remember { mutableStateOf("all") }
                                             var noticeSheet by remember { mutableStateOf(false) }
                                             var readProductIds by remember { mutableStateOf(setOf<String>()) }
-                                            val filterLabels = listOf("all" to "جميع الإشعارات", "unread" to "غير المقروءة", "out" to "نفد المخزون", "low" to "مخزون منخفض")
+                                            val filterLabels = listOf("all" to "جميع الإشعارات", "unread" to "غير المقروءة", "financial" to "المعاملات الواردة", "out" to "نفد المخزون", "low" to "مخزون منخفض")
                                             val unreadCount = stockAlerts.count { it.id !in readProductIds }
                                             val shownAlerts = stockAlerts.filter { p ->
                                                 when (noticeFilter) {
                                                     "unread" -> p.id !in readProductIds
                                                     "out" -> p.stockQuantity <= 0.0
                                                     "low" -> p.stockQuantity > 0.0
+                                                    "financial" -> false
                                                     else -> true
                                                 }
                                             }
@@ -507,9 +503,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                             color = OyoCss.primaryForeground, maxLines = 1)
                                                     }
                                                 }
-                                                if (shownAlerts.isEmpty()) {
-                                                    EmptyState("لا توجد تنبيهات مخزون في هذا التصنيف", "ستظهر الأصناف عند بلوغ حد التنبيه", "check")
-                                                } else {
+                                                 val financialOnly = noticeFilter == "financial"
+                                                 if (shownAlerts.isEmpty() && !financialOnly) {
+                                                     EmptyState("لا توجد إشعارات في هذا التصنيف", "ستظهر تنبيهات المخزون والمعاملات الواردة هنا", "check")
+                                                 } else if (!financialOnly) {
                                                     // Reference notice cards (notifications.tsx:78-112): colored start accent bar,
                                                     // 48dp tinted rounded-xl icon, pill badge, unread dot.
                                                     shownAlerts.forEach { product ->
@@ -575,9 +572,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                             fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
                                                     }
                                                 }
-                                                if (!staff && !demoShowcase && additional==null && binding=="none") {
-                                                    OyoFinancialAlerts()
-                                                }
+                                                 if (!staff && !demoShowcase && additional==null && binding=="none" &&
+                                                     noticeFilter in listOf("all", "unread", "financial")) {
+                                                     OyoFinancialAlerts()
+                                                 }
                                             }
                                             if (noticeSheet) {
                                                 OyoSheet(onDismiss = { noticeSheet = false }, title = "تصفية الإشعارات") {
@@ -603,7 +601,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     tab in listOf(3,4,13,14,19,20,21,22,23) -> 15
                                     tab in listOf(7,8,11,12) -> 15
                                     tab==9 -> 5
-                                    tab==10 -> 0
+                                    tab==10 || tab==35 -> 0
                                     else -> tab
                                 },"business",{ open(it) }, onQuickAdd = if (staff) null else ({ quickAdd = true }))
                             }
@@ -660,11 +658,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Glyph("cloud", OyoCss.primaryForeground, Modifier.size(20.dp))
                                         Text("المزامنة", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
-                                        Text(if (activeBusinessLink.syncEnabled.value) activeBusinessLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة غير مفعّلة", fontSize = 12.sp,
+                                        Text(if (activeBusinessLink.syncEnabled.value) "تلقائية" else "بانتظار الربط", fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                                     }
                                 }
-                                if(!staff && !demoShowcase && additional==null && binding=="none") OyoDocumentActions { route -> quickAdd=false;openExchange(route) }
                                 // Reference 2-column ActionTile grid (quick.tsx:72-76).
                                 listOf(
                                     Triple("بيع سريع", "calculator", 1),
