@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -290,16 +291,41 @@ internal fun MobileInventoryScreen(repository: BusinessRepository, entry: String
             InventoryPage.WAREHOUSES -> WarehouseScreen(repository)
             InventoryPage.STORE -> ProductStorefront(repository, cart)
             InventoryPage.ORDERS -> StoreOrdersScreen(repository)
-            InventoryPage.BARCODE -> Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("أدخل الباركود للبحث في المخزون المحلي.")
-                OutlinedTextField(barcode, { barcode = it; message = null }, Modifier.fillMaxWidth(),
-                    singleLine = true, label = { Text("الباركود (اختياري)") })
-                Button(onClick = {
-                    val product = products.find { it.barcode.isNotBlank() && it.barcode == barcode.trim() }
-                    if (product != null) open(product) else message = "لم يتم العثور على الصنف."
-                }, enabled = barcode.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("بحث") }
-                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Text("البحث اليدوي متاح؛ مسح الكاميرا غير مدمج بعد.", style = MaterialTheme.typography.bodySmall)
+            InventoryPage.BARCODE -> {
+                val autoScan = platformAutoScanBarcode()
+                var scanMessage by remember { mutableStateOf<String?>(null) }
+                var scanned by remember { mutableStateOf(false) }
+                fun handleBarcode(code: String) {
+                    val product = products.find { it.barcode.isNotBlank() && it.barcode == code.trim() }
+                    if (product != null) { scanMessage = null; open(product) }
+                    else scanMessage = "لا يوجد صنف بهذا الباركود: $code"
+                }
+                // The camera opens by itself when the tab is shown and keeps reading until a code is found.
+                LaunchedEffect(Unit) {
+                    if (!scanned) {
+                        scanned = true
+                        delay(350)
+                        autoScan?.invoke { code -> handleBarcode(code) }
+                    }
+                }
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Panel(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
+                                Glyph("scan", OyoCss.primary, Modifier.size(24.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("مسح الباركود بالكاميرا", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = OyoCss.foreground)
+                                Text("وجّه الكاميرا نحو الباركود فيُقرأ تلقائيًا ويُفتح الصنف فورًا.", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                            }
+                        }
+                    }
+                    ProductBarcodeScanner { code -> handleBarcode(code) }
+                    OutlinedTextField(barcode, { barcode = it; scanMessage = null }, Modifier.fillMaxWidth(),
+                        singleLine = true, label = { Text("أو أدخل الباركود يدويًا") })
+                    Button(onClick = { handleBarcode(barcode) }, enabled = barcode.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("بحث") }
+                    scanMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
     }

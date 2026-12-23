@@ -331,6 +331,9 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 exclude = inboxDocumentIds)
                         }
                         val unreadNotices=notices.count { it.id !in noticeRead.value }
+                        // Second press on the bell returns to the tab the user came from.
+                        var noticeReturnTab by remember { mutableStateOf(0) }
+                        LaunchedEffect(tab){ if(tab!=10) noticeReturnTab=tab }
                         fun markNoticeRead(id:String){
                             if(id in noticeRead.value)return
                             val next=noticeRead.value+id
@@ -393,7 +396,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     tag = "business-header-action",
                                     actionIcon = if (staff) "gear" else "bell",
                                     actionName = if (staff) "صلاحيات الجهاز" else "التنبيهات",
-                                    onAction = { if (staff) showRole = true else open(10) },
+                                    onAction = { if (staff) showRole = true else open(if (tab == 10) noticeReturnTab else 10) },
                                     onSupport = if (staff) null else ({ open(18) }),
                                     extra = if ((tab == 6 || tab == 15) && !showBackup) ({
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
@@ -525,7 +528,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         21 -> ProductSearchScreen(repository, { open(directoryOrigin) }) { open(1) }
                                         22 -> QuickOperationsScreen(repository, ::open)
                                         23 -> SectionsScreen(::open)
-                                        35 -> WeeklyPerformanceScreen(repository) { open(0) }
+                                        35 -> ControlDashboardScreen(repository, ::open, onBack = { open(0) }, demoMode = demoShowcase)
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> Column(Modifier.fillMaxSize()){
                                             if(!staff && !demoShowcase && additional==null && binding=="none"){
