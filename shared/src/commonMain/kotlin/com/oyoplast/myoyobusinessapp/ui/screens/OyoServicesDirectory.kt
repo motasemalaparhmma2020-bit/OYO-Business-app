@@ -121,7 +121,7 @@ internal fun OyoServicesDirectory(open: (Int) -> Unit) {
             Column(
                 Modifier.fillMaxWidth()
                     .shadow(OyoElevation.card, groupShape, clip = false)
-                    .background(OyoCss.card.copy(alpha = 0.72f), groupShape)
+                    .background(OyoCss.card, groupShape)
                     .clip(groupShape)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
