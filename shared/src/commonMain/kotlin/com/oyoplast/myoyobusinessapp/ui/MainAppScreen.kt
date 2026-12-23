@@ -122,6 +122,13 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     }
     val person = personalResult.getOrNull()
     val repository = if (demoShowcase) (demoRepository ?: primary) else if(additional==null) primary else extraRepo
+    // One-time design-parity seed for the business book; removed by code when the user asks to reset.
+    LaunchedEffect(repository, active, demoShowcase) {
+        if (!demoShowcase && additional == null && active == "business" && repository != null &&
+            repository.products.isEmpty() && books?.setting("design.seed.v1") == null) {
+            if (com.oyoplast.myoyobusinessapp.data.DesignSeed.seed(repository)) books?.saveSetting("design.seed.v1", "1")
+        }
+    }
     val shopName = if(additional==null) "أويو للأعمال" else remember(additional,books) {
         runCatching { books?.names()?.firstOrNull { it.startsWith("$additional:") }?.substringAfter(':') }
             .getOrNull() ?: "المحل"
