@@ -144,7 +144,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             query = scanned
                             category = ""
                             val match = repository.products.singleOrNull { it.barcode == scanned.trim() }
-                            if (match != null) add(match)
+                            if (match != null) changeQuantity(match, 1, match.sellPrice)
                             else message = "لم يُعثر على صنف بهذا الباركود."
                         }
                     }

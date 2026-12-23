@@ -15,7 +15,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.model.Invoice
-import com.oyoplast.myoyobusinessapp.model.rials
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import kotlin.time.Clock
 

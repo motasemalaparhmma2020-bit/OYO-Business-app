@@ -23,7 +23,7 @@ internal actual fun ProductMediaEditor(
         }, modifier = Modifier.fillMaxWidth()) {
             Text(if (imageRefs.isEmpty()) "اختيار صورة من الجهاز" else "استبدال صورة المنتج")
         }
-        ProductBarcodeScanner(onBarcodeScanned)
+        ProductBarcodeScanner(onBarcodeScanned = onBarcodeScanned)
     }
 }
 
