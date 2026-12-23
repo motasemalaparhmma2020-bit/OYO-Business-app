@@ -30,9 +30,19 @@ object DesignSeed {
         return InvoiceItem(p.id, p.name, quantity, p.sellPrice, (p.sellPrice * quantity).toLong())
     }
 
-    fun seed(repository: BusinessRepository): Boolean {
+    fun seed(repository: BusinessRepository, nowMillis: Long): Boolean {
         if (repository.products.isNotEmpty()) return false
         for (product in products) if (!repository.addProduct(product)) return false
+
+        // Yesterday's sales 16,473 (backdated) then withdrawn, so today's comparison reads +12%.
+        val yesterdayItems = listOfNotNull(line("sg-02", 7.0), line("sg-01", 2.0), line("sg-06", 2.0),
+            line("sg-04", 2.0), line("sg-08", 1.0), line("sg-09", 1.0)) // 16,450
+        val yesterdayTotal = yesterdayItems.sumOf { it.total }
+        if (yesterdayTotal <= 0L) return false
+        if (!repository.processSale(null, "عميل نقدي", yesterdayItems, yesterdayTotal, 0,
+                BusinessRepository.FundsAccount.CASH, atMillis = nowMillis - 86_400_000L)) return false
+        if (!repository.postFunds("seed-withdraw", BusinessRepository.FundsAccount.CASH,
+                BusinessRepository.CashKind.OWNER_WITHDRAWAL, yesterdayTotal, "مسحوبات المالك")) return false
 
         val customer = Contact(id = "sg-c1", name = "أحمد الحداد", phone = "777123456",
             type = Contact.ContactType.CUSTOMER, balance = 0L)

@@ -668,9 +668,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return total
     }
 
-    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds) }
+    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH, atMillis: Long? = null): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds, atMillis = atMillis) }
 
-    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null): Boolean {
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, atMillis: Long? = null): Boolean {
         val totalWithoutDiscount = fxPlan?.let{checkedAdd(it.total,it.discount)} ?: validTotal(items,externalId!=null) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val total = totalWithoutDiscount - discount
@@ -679,7 +679,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if ((contactId != null && customer == null) || (paidAmount < total && customer == null)) return false
         val newBalance = try { customer?.let { checkedAdd(it.balance, total - paidAmount) } } catch (_: ArithmeticException) { return false }
         val invoiceId = externalId ?: "INV-${1000 + invoices.size + 1}"
-        val timestamp = nowMillis()
+        val timestamp = atMillis ?: nowMillis()
 
         for (item in items) {
             val p = products.find { it.id == item.productId }

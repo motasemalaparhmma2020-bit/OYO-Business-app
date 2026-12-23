@@ -126,7 +126,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     LaunchedEffect(repository, active, demoShowcase) {
         if (!demoShowcase && additional == null && active == "business" && repository != null &&
             repository.products.isEmpty() && books?.setting("design.seed.v1") == null) {
-            if (com.oyoplast.myoyobusinessapp.data.DesignSeed.seed(repository)) books?.saveSetting("design.seed.v1", "1")
+            if (com.oyoplast.myoyobusinessapp.data.DesignSeed.seed(repository, kotlin.time.Clock.System.now().toEpochMilliseconds())) books?.saveSetting("design.seed.v1", "1")
         }
     }
     val shopName = if(additional==null) "أويو للأعمال" else remember(additional,books) {
@@ -269,7 +269,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
                         val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي")
                         var directoryOrigin by remember { mutableStateOf(6) }
-                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(11,"المبيعات","cart"),
+                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),
                             OyoTab(2,"المخزون","boxes"),OyoTab(5,"التقارير","chart"),OyoTab(15,"المزيد","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         var assistantOpen by remember { mutableStateOf(false) }
