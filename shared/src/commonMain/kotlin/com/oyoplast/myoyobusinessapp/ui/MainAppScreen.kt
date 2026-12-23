@@ -26,6 +26,7 @@ import com.oyoplast.myoyobusinessapp.data.NoticeStore
 import com.oyoplast.myoyobusinessapp.data.BusinessAction
 import com.oyoplast.myoyobusinessapp.data.PersonalRepository
 import com.oyoplast.myoyobusinessapp.data.PersonalStoreSession
+import com.oyoplast.myoyobusinessapp.data.ShopProfileStore
 import com.oyoplast.myoyobusinessapp.ui.screens.*
 import com.oyoplast.myoyobusinessapp.ui.theme.*
 import kotlin.time.Clock
@@ -67,6 +68,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var demoShowcase by remember { mutableStateOf(false) }
     // Reference startup screen (splash.tsx): brand, modules, progress, then the normal flow.
     var splashDone by remember { mutableStateOf(false) }
+    // First-run wizard: only on a device that has no books, no selection and never finished onboarding.
+    val freshInstall = remember(books) { books != null && runCatching {
+        books.names().isEmpty() && books.last() == null && books.setting("onboarded.v1") == null
+    }.getOrDefault(false) }
+    var onboarding by remember { mutableStateOf(freshInstall) }
     val demoRepository = remember { com.oyoplast.myoyobusinessapp.data.DemoShowcase.build() }
     val primary = remember(storage, retryShop) { runCatching { BusinessRepository(storage) }.getOrNull() }
     val personalResult = remember(personalStorage, personalSession, personalStorageFailed, retryPerson) { runCatching {
@@ -130,11 +136,12 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     // One-time design-parity seed for the business book; removed by code when the user asks to reset.
     LaunchedEffect(repository, active, demoShowcase) {
         if (!demoShowcase && additional == null && active == "business" && repository != null &&
-            repository.products.isEmpty() && books?.setting("design.seed.v1") == null) {
+            repository.products.isEmpty() && books?.setting("design.seed.v1") == null &&
+            ShopProfileStore.load(books, "business").isBlank()) {
             if (com.oyoplast.myoyobusinessapp.data.DesignSeed.seed(repository, kotlin.time.Clock.System.now().toEpochMilliseconds())) books?.saveSetting("design.seed.v1", "1")
         }
     }
-    val shopName = if(additional==null) "بقالة الهدى التجارية" else remember(additional,books) {
+    val shopName = if(additional==null) ShopProfileStore.load(books,"business").shopName.ifBlank { "بقالة الهدى التجارية" } else remember(additional,books) {
         runCatching { books?.names()?.firstOrNull { it.startsWith("$additional:") }?.substringAfter(':') }
             .getOrNull() ?: "المحل"
     }
@@ -233,7 +240,29 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         },canEnableBook={ scope,phone -> bookEligible(scope,phone) },
                         syncEnabled=if(appMode==AppMode.PERSONAL)personalLink.syncEnabled.value else businessLink.syncEnabled.value)}
                 } else when (appMode) {
-                    AppMode.NONE -> ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
+                    AppMode.NONE -> if (onboarding && books != null && binding == "none" && !demoShowcase) {
+                        OnboardingScreen(
+                            initialName = person?.profile?.name.orEmpty(),
+                            initialPhone = person?.profile?.phone.orEmpty(),
+                            onPersonal = { _, _ ->
+                                books.saveSetting("onboarded.v1", "1")
+                                onboarding = false
+                                previousBook = active?.takeUnless { it == "personal" }
+                                active = "personal"; selectedTab = 0; showBackup = false
+                                appMode = AppMode.PERSONAL
+                            },
+                            onBusiness = { profile, _, _ ->
+                                ShopProfileStore.save(books, "business", profile)
+                                books.saveSetting("onboarded.v1", "1")
+                                books.saveSetting("design.seed.v1", "1")
+                                onboarding = false
+                                previousBook = active?.takeUnless { it == "business" }
+                                active = "business"; selectedTab = 0; showBackup = false
+                                appMode = AppMode.BUSINESS
+                            },
+                            onExisting = { onboarding = false },
+                        )
+                    } else ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
                         books.takeIf { binding=="none" }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
                         demoShowcase=false; previousBook=active?.takeUnless { it=="personal" }
                         active=id

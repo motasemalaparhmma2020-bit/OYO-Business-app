@@ -34,7 +34,7 @@ internal fun oyoPhone(raw: String): String {
     val national = normalized.removePrefix("+967").removePrefix("00967")
     return if (Regex("7[0-9]{8}").matches(national)) "+967$national" else ""
 }
-private fun JsonObject.str(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+internal fun JsonObject.str(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
 private fun JsonObject.num(key: String) = (get(key) as? JsonPrimitive)?.longOrNull ?: 0L
 private fun JsonObject.books():List<String> = (get("books") as? JsonArray)?.mapNotNull{(it as? JsonPrimitive)?.contentOrNull}?.filter{it=="personal"||it=="business"}?.takeIf{it.isNotEmpty()} ?: listOf(if(str("kind")=="personal")"personal" else "business")
 private fun bookLabel(book:String)=if(book=="personal")"الدفتر الشخصي" else "الدفتر التجاري"
@@ -46,8 +46,8 @@ private fun statusName(state:String) = when(state) {
     "pending" -> "بانتظار المراجعة"; "accepted" -> "معتمد"; "rejected" -> "مرفوض"
     "waiting" -> "معلق"; "edit" -> "طلب تعديل"; "cancelled" -> "ملغى"; else -> "قيد المراجعة"
 }
-private class ExchangeException(val status:Int, message:String): Exception(message)
-private suspend fun api(call:suspend (String)->String, request:JsonObject):JsonElement {
+internal class ExchangeException(val status:Int, message:String): Exception(message)
+internal suspend fun api(call:suspend (String)->String, request:JsonObject):JsonElement {
     val raw=call("api|"+request.toString())
     val status=raw.substringBefore('\n').toIntOrNull() ?: 0
     val body=runCatching { Json.parseToJsonElement(raw.substringAfter('\n',"{}")) }.getOrNull()
@@ -55,7 +55,7 @@ private suspend fun api(call:suspend (String)->String, request:JsonObject):JsonE
         (body as? JsonObject)?.str("error")?.takeIf{it.isNotBlank()} ?: "تعذر الاتصال. تحقق من الإنترنت وحاول مجددًا.")
     return body
 }
-private fun req(op:String, uid:String?=null, fields:JsonObjectBuilder.()->Unit={}):JsonObject=buildJsonObject {
+internal fun req(op:String, uid:String?=null, fields:JsonObjectBuilder.()->Unit={}):JsonObject=buildJsonObject {
     put("op",op); if(uid!=null)put("uid",uid); fields()
 }
 internal data class Line(val name:String,val qty:Long,val price:Long,val free:Long=0,val discount:Long=0)

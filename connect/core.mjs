@@ -93,9 +93,34 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
   const defaultScope=u=>u.kind==='personal'?'personal':'business'
+  // OYO-ONBOARD-01: subscriber shop profile (public directory data), idempotent migration.
+  {const have=new Set(q('PRAGMA table_info(users)').all().map(c=>c.name))
+   for(const c of ['activity','activity_type','shop_name','owner_name','shop_phone','country','governorate','district','azla','area','market'])
+     if(!have.has(c))q('ALTER TABLE users ADD COLUMN '+c+' TEXT').run()}
   const scopes=uid=>q('SELECT scope FROM account_books WHERE uid=? ORDER BY scope').all(uid).map(r=>r.scope)
   const hasBook=(uid,scope)=>['personal','business'].includes(scope)&&!!q('SELECT 1 FROM account_books WHERE uid=? AND scope=?').get(uid,scope)
   const ownScope=(u,scope)=>{const selected=scope||defaultScope(u);check(hasBook(u.id,selected),'الدفتر غير مفعّل لهذا الحساب',403);return selected}
+  // Subscriber shop profile: the public data every other subscriber sees when searching this phone.
+  function saveProfile(uid,raw){
+    const p=raw&&typeof raw==='object'?raw:{}
+    const text=(k,msg,max)=>{const v=p[k];check(clean(v,max),msg);return v.trim()}
+    const activity=text('activity','أدخل اسم النشاط التجاري',80)
+    const activityType=['wholesale','retail','both'].includes(p.activityType)?p.activityType:''
+    check(activityType,'اختر نوع النشاط (جملة أو تجزئة أو كلاهما)')
+    const shopName=text('shopName','أدخل اسم المحل',80)
+    const ownerName=text('ownerName','أدخل اسم المالك',70)
+    const shopPhone=typeof p.shopPhone==='string'?p.shopPhone.trim():''
+    check(phone(shopPhone),'أدخل رقم المحل بصيغة +9677XXXXXXXX')
+    const governorate=text('governorate','اختر المحافظة',40)
+    const district=text('district','اختر المديرية',60)
+    const azla=text('azla','اختر العزلة',60)
+    const area=text('area','أدخل المنطقة',80)
+    const market=text('market','أدخل السوق',80)
+    q('UPDATE users SET activity=?,activity_type=?,shop_name=?,owner_name=?,shop_phone=?,country=?,governorate=?,district=?,azla=?,area=?,market=? WHERE id=?')
+      .run(activity,activityType,shopName,ownerName,shopPhone,'YE',governorate,district,azla,area,market,uid)
+    return {activity,activityType,shopName,ownerName,shopPhone,country:'YE',governorate,district,azla,area,market}
+  }
+
   // Legacy documents keep their original account type. New documents pin both sides.
   const docScopeSQL="CASE WHEN d.author=j.uid THEN COALESCE(json_extract(d.body,'$.authorScope'),CASE WHEN o.kind='personal' THEN 'personal' ELSE 'business' END) ELSE COALESCE(json_extract(d.body,'$.peerScope'),CASE WHEN o.kind='personal' THEN 'personal' ELSE 'business' END) END"
   const listScopeSQL="CASE WHEN d.author=? THEN COALESCE(json_extract(d.body,'$.authorScope'),?) ELSE COALESCE(json_extract(d.body,'$.peerScope'),?) END"
@@ -569,7 +594,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
           }else{
             check(clean(b.name,70)&&['personal','shop','supplier'].includes(b.kind))
             user={id:randomUUID()}
-            q('INSERT INTO users VALUES(?,?,?,?)').run(user.id,n,b.name.trim(),b.kind)
+            q('INSERT INTO users(id,phone,name,kind) VALUES(?,?,?,?)').run(user.id,n,b.name.trim(),b.kind)
             q('INSERT INTO account_books VALUES(?,?)').run(user.id,defaultScope(b))
           }
           if(device?.uid!==user.id){
@@ -597,6 +622,10 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       if(b.op==='me'){
         q('INSERT OR IGNORE INTO secrets VALUES(?,?)').run(u.id,randomBytes(32).toString('base64'))
         return ok({...u,edge,driveClient,books:scopes(u.id),googleLinked:!!q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),key:q('SELECT k FROM secrets WHERE uid=?').get(u.id).k})
+      }
+      if(b.op==='saveProfile'){
+        check(u.kind!=='personal','حساب الأفراد لا يملك ملف محل تجاري',403)
+        return ok({profile:saveProfile(u.id,b.profile)})
       }
       if(b.op==='enableBook'){
         check(['personal','business'].includes(b.scope))
@@ -712,7 +741,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         // accounts. Only identity fields are returned; balances, vouchers and catalog
         // pricing never leave this endpoint.
         limit('find'+u.id,20,60000);check(phone(b.phone),'أدخل رقمًا يمنيًا من ٩ أرقام مع +967')
-        const peer=q('SELECT id,name,kind FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
+        const peer=q('SELECT id,name,kind,activity,activity_type,shop_name,owner_name,shop_phone,governorate,district,azla,area,market FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
         check(peer,'لا يوجد حساب مطابق',404)
         const store=q('SELECT revision FROM store_catalogs WHERE owner=?').get(peer.id)
         const favourite=!!q('SELECT 1 FROM favourites WHERE uid=? AND phone=?').get(u.id,b.phone)
