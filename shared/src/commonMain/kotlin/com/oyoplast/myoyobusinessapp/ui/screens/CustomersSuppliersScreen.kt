@@ -12,6 +12,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,6 +29,13 @@ import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Voucher
+import com.oyoplast.myoyobusinessapp.ui.ExchangeException
+import com.oyoplast.myoyobusinessapp.ui.api
+import com.oyoplast.myoyobusinessapp.ui.oyoPhone
+import com.oyoplast.myoyobusinessapp.ui.platformPhoneContactPicker
+import com.oyoplast.myoyobusinessapp.ui.postingReader
+import com.oyoplast.myoyobusinessapp.ui.req
+import com.oyoplast.myoyobusinessapp.ui.str
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 
@@ -34,7 +45,10 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
     var nativeVoucher by remember { mutableStateOf<String?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showVoucherDialog by remember { mutableStateOf<Contact?>(null) }
-    var selectedContact by remember { mutableStateOf<Contact?>(null) }
+    var accountContact by remember { mutableStateOf<Contact?>(null) }
+    val lookupCall = postingReader()
+    val contactPicker = platformPhoneContactPicker()
+    var lookupState by remember { mutableStateOf("") }
 
     var error by remember { mutableStateOf<String?>(null) }
     var name by remember { mutableStateOf("") }
@@ -56,7 +70,15 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
     }.getOrNull()
     val owingCount = allForFilter.count { it.balance > 0L }
 
-    Column(
+    val account = accountContact?.let { picked -> repository.contacts.firstOrNull { it.id == picked.id } ?: picked }
+    if (account != null) {
+        ContactAccountScreen(
+            repository = repository, contact = account,
+            onBack = { accountContact = null },
+            onVoucher = { error = null; showVoucherDialog = account },
+            onNativeDebts = { nativeParty = account },
+        )
+    } else Column(
         modifier = Modifier
             .fillMaxSize()
             .background(OyoCss.background)
@@ -119,29 +141,20 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
                     )
                 }
             }
-            // Reference rounded-2xl white search bar (customers.tsx:75-78).
             item {
-                Row(
-                    Modifier.fillMaxWidth().height(48.dp).oyoCard(OyoRadius.cardShape).padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Glyph("search", OyoCss.mutedForeground, Modifier.size(20.dp))
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it.take(100) },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        textStyle = TextStyle(fontSize = 14.sp, color = OyoCss.foreground),
-                        decorationBox = { inner ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (query.isEmpty()) {
-                                    Text("ابحث بالاسم أو رقم الهاتف...", fontSize = 14.sp, color = OyoCss.mutedForeground)
-                                }
-                                inner()
-                            }
-                        },
-                    )
+                OyoSearchField(query, { query = it.take(100) }, "ابحث بالاسم أو رقم الهاتف...") {
+                    contactPicker?.let { pick ->
+                        Box(
+                            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(OyoCss.primarySoft)
+                                .clickable(role = Role.Button) {
+                                    pick { _, phonePicked ->
+                                        val digits = phonePicked.filter { it.isDigit() }
+                                        query = digits.takeLast(9)
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) { Glyph("people", OyoCss.primary, Modifier.size(18.dp)) }
+                    }
                 }
             }
             if (initialFilter == 0) {
@@ -172,7 +185,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
                     Row(
                         Modifier.fillMaxWidth()
                             .oyoCard(OyoRadius.cardShape)
-                            .clickable(role = Role.Button) { selectedContact = contact }
+                            .clickable(role = Role.Button) { accountContact = contact }
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -204,61 +217,6 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
         }
     }
 
-    // Reference detail bottom sheet (customers.tsx:100-111) wired to real voucher & debt engines.
-    selectedContact?.let { contact ->
-        val typeStr = if (contact.type == Contact.ContactType.CUSTOMER) "عميل" else "مورد"
-        OyoSheet(onDismiss = { selectedContact = null }, title = contact.name) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("النوع", fontSize = 14.sp, color = OyoCss.mutedForeground)
-                    Text(typeStr, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("رقم الهاتف", fontSize = 14.sp, color = OyoCss.mutedForeground)
-                    Text(contact.phone.ifBlank { "غير مسجل" }, fontSize = 14.sp, color = OyoCss.foreground)
-                }
-                HorizontalDivider(color = OyoCss.border)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("رصيد مستحق", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
-                    Text(
-                        contact.balance.rials(),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (contact.balance > 0L) OyoCss.destructive else OyoCss.success,
-                    )
-                }
-                BigButton(
-                    onClick = { error = null; showVoucherDialog = contact; selectedContact = null },
-                    enabled = repository.baseContactBalance(contact.id) > 0,
-                ) {
-                    Text(
-                        if (contact.type == Contact.ContactType.CUSTOMER) "سند قبض (تحصيل)" else "سند صرف (سداد)",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigButton(
-                        onClick = { historyParty = contact; selectedContact = null },
-                        variant = OyoButtonVariant.Outline,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("السندات", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    }
-                    if (repository.nativeDebts(contact.id).isNotEmpty()) {
-                        BigButton(
-                            onClick = { nativeParty = contact; selectedContact = null },
-                            variant = OyoButtonVariant.Outline,
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text("ديون العملات", fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     if (showAddDialog) {
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
@@ -267,6 +225,43 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم") }, modifier = Modifier.fillMaxWidth(), shape = OyoRadius.buttonShape)
                     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("رقم الهاتف") }, modifier = Modifier.fillMaxWidth(), shape = OyoRadius.buttonShape)
+                    contactPicker?.let { pick ->
+                        TextButton(onClick = {
+                            pick { pickedName, pickedPhone ->
+                                val digits = pickedPhone.filter { it.isDigit() }
+                                if (digits.isNotEmpty()) phone = if (digits.startsWith("967")) digits.drop(3).take(9) else digits.takeLast(9)
+                                if (pickedName.isNotBlank() && name.isBlank()) name = pickedName.take(60)
+                            }
+                        }) { Text("اختيار الرقم من دليل الهاتف") }
+                    }
+                    LaunchedEffect(phone) {
+                        lookupState = ""
+                        val normalized = oyoPhone(phone)
+                        if (normalized.isEmpty()) return@LaunchedEffect
+                        delay(350)
+                        runCatching {
+                            val res = api(lookupCall, req("lookup") { put("phone", normalized) }) as JsonObject
+                            val oyoName = res.str("name")
+                            if (oyoName.isNotBlank() && name.isBlank()) name = oyoName.take(60)
+                            lookupState = buildList {
+                                add("مشترك في أويو: $oyoName")
+                                res.str("shop_name").takeIf { it.isNotBlank() }?.let { add("المحل: $it") }
+                                res.str("activity").takeIf { it.isNotBlank() }?.let { add("النشاط: $it") }
+                                val place = listOf("governorate", "district", "azla", "area", "market")
+                                    .map { res.str(it) }.filter { it.isNotBlank() }.joinToString(" · ")
+                                if (place.isNotBlank()) add(place)
+                            }.joinToString("\n")
+                        }.onFailure { lookupState = "" }
+                    }
+                    if (lookupState.isNotBlank()) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft).padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Glyph("check", OyoCss.primaryStrong, Modifier.size(16.dp))
+                            Text(lookupState, fontSize = 12.sp, color = OyoCss.primaryDeep, modifier = Modifier.weight(1f))
+                        }
+                    }
                     OutlinedTextField(value = initialBalanceRials, onValueChange = { initialBalanceRials = it }, label = { Text("الرصيد الافتتاحي (ريال)") }, modifier = Modifier.fillMaxWidth(), shape = OyoRadius.buttonShape)
                     error?.let { Text(it, color = OyoCss.destructive) }
                     Row(verticalAlignment = Alignment.CenterVertically) {

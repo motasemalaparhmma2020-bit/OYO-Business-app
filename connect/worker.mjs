@@ -100,7 +100,7 @@ export default {
       const r=new Response(asset.body,asset)
       r.headers.set('Cache-Control','no-store')
       r.headers.set('X-Content-Type-Options','nosniff')
-      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: https://www.googleapis.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com; worker-src 'self' blob:; connect-src 'self' blob: https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com https://content.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       return r
     }
     if(!url.pathname.startsWith('/connect/')&&url.pathname!=='/store/api')return env.ASSETS.fetch(request)

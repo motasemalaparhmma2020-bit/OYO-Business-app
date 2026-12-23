@@ -140,15 +140,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository, entry: String
                         }
                     }
                     item {
-                        Row(Modifier.fillMaxWidth().height(48.dp).oyoCard(RoundedCornerShape(16.dp)).padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Glyph("search", OyoCss.mutedForeground, Modifier.size(20.dp))
-                            Box(Modifier.weight(1f)) {
-                                if (query.isEmpty()) Text("ابحث باسم الصنف أو رمزه...", fontSize = 14.sp, color = OyoCss.mutedForeground)
-                                BasicTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
-                                    textStyle = TextStyle(fontSize = 14.sp, color = OyoCss.foreground))
-                            }
-                        }
+                        OyoSearchField(query, { query = it }, "ابحث باسم الصنف أو رمزه...")
                     }
                     item {
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

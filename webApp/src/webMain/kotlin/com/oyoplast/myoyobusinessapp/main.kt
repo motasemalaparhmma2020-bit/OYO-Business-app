@@ -35,7 +35,9 @@ fun main() {
             result = runCatching { openPersonalBrowserStore() }
         }
         val current = result
-        if (current != null) App(store, null, current.getOrNull(), current.isFailure, books) { attempt++ }
+        if (current != null) com.oyoplast.myoyobusinessapp.ui.WebGoogleProviders {
+            App(store, null, current.getOrNull(), current.isFailure, books) { attempt++ }
+        }
         else Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             BasicText("جاري فتح بيانات أويو المحلية…")
         }

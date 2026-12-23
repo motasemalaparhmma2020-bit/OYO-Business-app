@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -586,5 +588,30 @@ internal fun MiniSparkline(values: List<Long>, modifier: Modifier = Modifier, co
             drawPath(area, color.copy(alpha = 0.22f))
         }
         drawPath(line, color, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/** Single rounded search bar used by every list screen (matches the approved customers design). */
+@Composable
+internal fun OyoSearchField(
+    value: String, onChange: (String) -> Unit, placeholder: String,
+    modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().height(48.dp).oyoCard(OyoRadius.cardShape).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Glyph("search", OyoCss.mutedForeground, Modifier.size(20.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(placeholder, fontSize = 14.sp, color = OyoCss.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BasicTextField(
+                value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                textStyle = TextStyle(fontSize = 14.sp, color = OyoCss.foreground),
+            )
+        }
+        trailing?.invoke()
     }
 }
