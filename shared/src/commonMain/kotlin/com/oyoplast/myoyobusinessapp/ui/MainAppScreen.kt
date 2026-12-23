@@ -270,10 +270,9 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
                         val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","التنبيهات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي")
                         var directoryOrigin by remember { mutableStateOf(6) }
-                        // Keep logical order independent from RTL row mirroring. The navigation component
-                        // renders the same visual sequence as the Lovable footer.
-                        val nav=listOf(OyoTab(15,"المزيد","more"),OyoTab(5,"التقارير","chart"),
-                            OyoTab(2,"المخزون","boxes"),OyoTab(1,"المبيعات","cart"),OyoTab(0,"الرئيسية","home"))
+                        // Compose mirrors Row order in RTL, so keep the reference's semantic order here.
+                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),
+                            OyoTab(2,"المخزون","boxes"),OyoTab(5,"التقارير","chart"),OyoTab(15,"المزيد","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         var assistantOpen by remember { mutableStateOf(false) }
                         fun open(next:Int){

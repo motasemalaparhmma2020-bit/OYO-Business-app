@@ -123,7 +123,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository, entry: String
                     item {
                         Panel(Modifier.fillMaxWidth()) {
                             Text("قيمة المخزون بأسعار البيع", fontSize = 14.sp, color = OyoCss.mutedForeground)
-                            Text(saleValue?.let { it.rials() + " ريال" } ?: "تعذّر الحساب", fontSize = 30.sp,
+                            Text(saleValue?.let { it.rials().substringBefore(" ") + " ريال" } ?: "تعذّر الحساب", fontSize = 30.sp,
                                 fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
                             Text("ليست تكلفة شراء أو قيمة محاسبية", fontSize = 12.sp, color = OyoCss.mutedForeground)
                             HorizontalDivider(Modifier.padding(top = 12.dp), color = OyoCss.border)
@@ -181,7 +181,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository, entry: String
                                 Text(p.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(p.unit, fontSize = 12.sp, color = OyoCss.mutedForeground)
-                                Text(p.sellPrice.rials() + " ريال", fontSize = 14.sp, color = OyoCss.foreground)
+                                Text(p.sellPrice.rials().substringBefore(" ") + " ريال", fontSize = 14.sp, color = OyoCss.foreground)
                             }
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Column(horizontalAlignment = Alignment.End) {

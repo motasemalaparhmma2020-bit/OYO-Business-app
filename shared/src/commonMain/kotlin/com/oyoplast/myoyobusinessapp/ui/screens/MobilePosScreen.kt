@@ -228,7 +228,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                         Text(product?.cartonUnit?.takeIf { it.isNotBlank() } ?: "حبة",
                                             fontSize = 12.sp, color = OyoCss.mutedForeground,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${item.quantity} × ${item.unitPrice.rials()} ريال",
+                                        Text("${item.quantity} × ${item.unitPrice.rials().substringBefore(" ")} ريال",
                                             fontSize = 12.sp, color = OyoCss.foreground,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
@@ -387,7 +387,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Column {
                                         Text("قيمة الخصم", fontSize = 12.sp, color = OyoCss.mutedForeground)
-                                        Text((discount ?: 0L).rials() + " ريال", fontSize = 14.sp, fontWeight = FontWeight.Bold,
+                                        Text((discount ?: 0L).rials().substringBefore(" ") + " ريال", fontSize = 14.sp, fontWeight = FontWeight.Bold,
                                             color = if (discount == null) OyoCss.destructive else OyoCss.primary)
                                     }
                                     Row(Modifier.weight(1f).height(46.dp).oyoCard(OyoRadius.cardShape, borderColor = OyoCss.border)
