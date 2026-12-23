@@ -36,6 +36,7 @@ import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.ui.LocalGoogleDriveBackup
 import com.oyoplast.myoyobusinessapp.ui.LocalExchangeNavigation
 import com.oyoplast.myoyobusinessapp.ui.OyoFinancialAlerts
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoInbox
 import com.oyoplast.myoyobusinessapp.ui.OyoDocumentActions
 import com.oyoplast.myoyobusinessapp.ui.OyoAssistantChat
 import com.oyoplast.myoyobusinessapp.ui.personalDriveBook
@@ -134,7 +135,7 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
     Box(Modifier.fillMaxSize().background(OyoCss.background),contentAlignment=Alignment.TopCenter){
         Column(Modifier.widthIn(max=480.dp).fillMaxWidth().fillMaxHeight().windowInsetsPadding(WindowInsets.safeDrawing)){
             OyoHeader("أويو للأفراد",page ?: listOf("ملخصي المالي","الميزانية الشهرية","الديون والأقساط","حسابي","الخدمات","التقارير")[tab],
-                alerts.isNotEmpty(),"personal-notifications",onSupport={assistantOpen=true},logoSubtitle="Personal"){showPage("الإشعارات")}
+                (alerts.isNotEmpty() || (LocalOyoInbox.current?.unreadCount ?: 0)>0),"personal-notifications",onSupport={assistantOpen=true},logoSubtitle="Personal"){showPage("الإشعارات")}
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(screenScroll).padding(horizontal=12.dp).testTag("personal-screen-"+tab),
                 verticalArrangement=Arrangement.spacedBy(10.dp)){
                 if (page==null && tab==0 && exchange!=null) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){

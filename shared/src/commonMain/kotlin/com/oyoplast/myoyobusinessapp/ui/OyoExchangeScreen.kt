@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.*
@@ -105,7 +106,9 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     var rows by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var recipient by remember{mutableStateOf("")}
     var peer by remember{mutableStateOf<JsonObject?>(null)}
-    var lastLookup by remember{mutableStateOf("")}
+    var lookupBusy by remember{mutableStateOf(false)}
+    var lookupError by remember{mutableStateOf("")}
+    var lookupAttempt by remember{mutableStateOf(0)}
     var peerBook by remember{mutableStateOf("")}
     var favourites by remember{mutableStateOf<List<JsonObject>>(emptyList())}
     var statement by remember{mutableStateOf<List<JsonObject>?>(null)}
@@ -285,17 +288,34 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                             favourites=(api(call,req("favoriteList",account.str("id"))) as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty()
                             if(favourites.isEmpty())success="لا توجد جهات مفضلة."
                         }},enabled=!busy){Text("الجهات المفضلة")}
-                        favourites.forEach{f-> TextButton(enabled=!busy,onClick={recipient=f.str("phone");peer=null;peerBook="";previous="";runAction{peer=api(call,req("lookup",account.str("id")){put("phone",oyoPhone(recipient))}) as JsonObject;peerBook=peer?.books()?.singleOrNull().orEmpty()}}){Text(f.str("name")+" • "+f.str("phone"))}}
-                        OutlinedTextField(recipient,{recipient=it.take(18);peer=null;peerBook="";previous=""},label={Text("رقم الهاتف +967")},singleLine=true,
+                        favourites.forEach{f-> TextButton(enabled=!busy,onClick={
+                            recipient=f.str("phone");peer=null;peerBook="";previous="";lookupAttempt++
+                        }){Text(f.str("name")+" • "+f.str("phone"))}}
+                        OutlinedTextField(recipient,{recipient=it.take(18);peer=null;peerBook="";previous="";lookupError="";lookupAttempt++},label={Text("رقم الهاتف +967")},singleLine=true,
                             modifier=Modifier.fillMaxWidth(),enabled=!busy)
                         val normalizedRecipient=oyoPhone(recipient)
-                        LaunchedEffect(normalizedRecipient,account.str("id")){
-                            if(normalizedRecipient.isNotEmpty() && normalizedRecipient!=lastLookup){
-                                delay(450);lastLookup=normalizedRecipient
-                                runAction{peer=api(call,req("lookup",account.str("id")){put("phone",normalizedRecipient)}) as JsonObject;peerBook=peer?.books()?.singleOrNull().orEmpty()}
+                        LaunchedEffect(normalizedRecipient,account.str("id"),lookupAttempt){
+                            peer=null;peerBook="";lookupError="";lookupBusy=false
+                            if(normalizedRecipient.isNotEmpty()){
+                                lookupBusy=true
+                                try {
+                                    delay(450)
+                                    val result=api(call,req("lookup",account.str("id")){put("phone",normalizedRecipient)}) as JsonObject
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                    if(oyoPhone(recipient)==normalizedRecipient){
+                                        peer=result;peerBook=result.books().singleOrNull().orEmpty()
+                                    }
+                                }catch(e:CancellationException){throw e}
+                                catch(e:ExchangeException){lookupError=if(e.status==404) "لا يوجد حساب مسجل بهذا الرقم." else e.message.orEmpty()}
+                                catch(_:Exception){lookupError="تعذر البحث. تحقق من الاتصال وأعد المحاولة."}
+                                finally{lookupBusy=false}
                             }
                         }
-                        if(normalizedRecipient.isNotEmpty() && peer==null)Text("يتم البحث تلقائيًا برقم الهاتف...",style=MaterialTheme.typography.bodySmall)
+                        if(lookupBusy)Text("جارٍ البحث عن صاحب الرقم...",style=MaterialTheme.typography.bodySmall)
+                        if(lookupError.isNotBlank()){
+                            Text(lookupError,color=OyoCss.destructive)
+                            TextButton(onClick={lookupAttempt++},enabled=!lookupBusy&&!busy){Text("إعادة البحث")}
+                        }
                         peer?.let{ target->
                             Text(target.str("name")+" • "+target.str("phone"),color=OyoCss.success,fontWeight=FontWeight.Bold)
                             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -542,62 +562,124 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     }
 }
 
-/** Financial alerts share the existing inventory/personal alert screens. No data from another account is cached. */
-@Composable internal fun OyoFinancialAlerts() {
-    val open = LocalExchangeNavigation.current ?: return
+/** Receipt states are account-scoped; opening a message never approves its accounting entry. */
+internal fun notificationKey(row:JsonObject):String =
+    listOf(row.str("id"),row.str("status"),row.str("digest")).joinToString(":")
+internal fun notificationRows(rows:List<JsonObject>,uid:String):List<JsonObject> =
+    rows.filter { it.str("peer")==uid || it.str("author")==uid }
+        .distinctBy { it.str("id") }
+
+internal class OyoInboxState {
+    var rows by mutableStateOf<List<JsonObject>>(emptyList())
+    var accountId by mutableStateOf("")
+    var defaultBook by mutableStateOf("personal")
+    var connected by mutableStateOf(false)
+    var error by mutableStateOf("")
+    var readKeys by mutableStateOf<Set<String>>(emptySet())
+    var jaibPreview by mutableStateOf("")
+    var refresh by mutableStateOf(0)
+    var persist: (Set<String>) -> Boolean = { false }
+    var consumeJaib: () -> Unit = {}
+    val unreadCount:Int get() = rows.count { notificationKey(it) !in readKeys } + if(jaibPreview.isBlank()) 0 else 1
+    fun markRead(row:JsonObject) {
+        val next=readKeys+notificationKey(row)
+        if(persist(next)){readKeys=next}else error="تعذر حفظ حالة القراءة على الجهاز."
+    }
+    fun markAllRead() {
+        val next=readKeys+rows.map(::notificationKey)
+        if(persist(next)){readKeys=next;consumeJaib();jaibPreview=""}
+        else error="تعذر حفظ حالة القراءة على الجهاز."
+    }
+}
+internal val LocalOyoInbox = staticCompositionLocalOf<OyoInboxState?> { null }
+
+@Composable internal fun rememberOyoInbox(
+    enabled:Boolean, books:com.oyoplast.myoyobusinessapp.data.DeviceBooks?
+):OyoInboxState {
+    val state=remember(enabled,books){OyoInboxState()}
     val call=postingReader()
-    var rows by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
-    var connected by remember { mutableStateOf(false) }
-    var accountId by remember{mutableStateOf("")}
-    var defaultBook by remember{mutableStateOf("personal")}
-    var unavailable by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while(true) {
-            try {
+    val jaib=LocalOyoJaibCapture.current
+    val request=LocalOyoInboxRequest.current
+    LaunchedEffect(state,request,state.refresh){
+        if(!enabled)return@LaunchedEffect
+        while(true){
+            try{
                 val account=api(call,req("me")) as JsonObject
                 val uid=account.str("id")
-                accountId=uid;defaultBook=if(account.str("kind")=="personal")"personal" else "business"
-                rows=(api(call,req("list",uid){put("scope","all")}) as? JsonArray)?.mapNotNull{it as? JsonObject}
-                    ?.filter{it.str("peer")==uid && it.str("status")=="pending" ||
-                        it.str("author")==uid && it.str("status")!="pending"}.orEmpty()
-                connected=true;unavailable=false
-            } catch(e:CancellationException){throw e}
-            catch(_:Exception){rows=emptyList();connected=false;unavailable=true}
+                if(uid!=state.accountId){
+                    state.rows=emptyList();state.accountId=uid;state.readKeys=emptySet()
+                    state.persist={false}
+                    val key="notifications.read."+uid
+                    val saved=books?.setting(key)
+                    state.readKeys=runCatching {
+                        (Json.parseToJsonElement(saved ?: "[]") as JsonArray).map{it.jsonPrimitive.content}.toSet()
+                    }.getOrDefault(emptySet())
+                    state.persist={keys->
+                        books==null || runCatching{
+                            books.saveSetting(key,JsonArray(keys.map{JsonPrimitive(it)}).toString())
+                        }.getOrDefault(false)
+                    }
+                }
+                state.defaultBook=if(account.str("kind")=="personal")"personal" else "business"
+                state.rows=notificationRows(
+                    (api(call,req("list",uid){put("scope","all")}) as? JsonArray)?.mapNotNull{it as? JsonObject}.orEmpty(),uid)
+                state.connected=true;state.error=""
+            }catch(e:CancellationException){throw e}
+            catch(e:ExchangeException){
+                state.connected=false
+                if(e.status==401){
+                    state.rows=emptyList();state.readKeys=emptySet();state.accountId="";state.persist={false}
+                    state.error="اربط هوية أويو لاستقبال المستندات."
+                }else state.error="تعذر تحديث الإشعارات؛ ستُعاد المحاولة تلقائيًا."
+            }catch(_:Exception){
+                state.connected=false;state.error="تعذر تحديث الإشعارات؛ ستُعاد المحاولة تلقائيًا."
+            }
             delay(15000)
         }
     }
+    LaunchedEffect(state,jaib){
+        if(!enabled)return@LaunchedEffect
+        state.consumeJaib={jaib?.invoke("read");Unit}
+        while(true){state.jaibPreview=jaib?.invoke("peek").orEmpty();delay(3000)}
+    }
+    return state
+}
+
+@Composable internal fun OyoFinancialAlerts(unreadOnly:Boolean=false) {
+    val open=LocalExchangeNavigation.current ?: return
+    val state=LocalOyoInbox.current ?: return
+    val jaib=LocalOyoJaibCapture.current
+    var jaibEnabled by remember{mutableStateOf(jaib?.invoke("status")=="enabled")}
+    val shown=state.rows.filter{!unreadOnly || notificationKey(it) !in state.readKeys}
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
             Text("الإشعارات المالية",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
-            val jaib=LocalOyoJaibCapture.current
-            var jaibPreview by remember{mutableStateOf(jaib?.invoke("peek").orEmpty())}
-            var jaibEnabled by remember{mutableStateOf(jaib?.invoke("status")=="enabled")}
-            LaunchedEffect(Unit){while(true){delay(3000);jaibPreview=jaib?.invoke("peek").orEmpty()}}
+            if(state.error.isNotBlank())Text(state.error,color=OyoCss.mutedForeground)
             if(jaib!=null && !jaibEnabled)OutlinedButton(onClick={jaibEnabled=jaib("enable")=="enabled"},modifier=Modifier.fillMaxWidth()){
                 Text("تفعيل استقبال إشعارات جيب داخل الجرس")
             }
-            if(connected && rows.isEmpty() && jaibPreview.isBlank())Text("لا توجد تحديثات مالية للمراجعة.")
-            if(unavailable)Text("افتح حساب أويو للتحقق من اتصال المعاملات.")
-            if(jaibPreview.isNotBlank()){
+            if(state.connected && shown.isEmpty() && state.jaibPreview.isBlank())Text("لا توجد إشعارات في هذا التصنيف.")
+            if(state.jaibPreview.isNotBlank()){
                 Text("رسالة واردة من جيب",fontWeight=FontWeight.Bold)
-                Text(jaibPreview,style=MaterialTheme.typography.bodySmall)
-                TextButton(onClick={jaib?.invoke("read");jaibPreview=""}){Text("تحديد كمقروء")}
+                Text(state.jaibPreview,style=MaterialTheme.typography.bodySmall)
+                TextButton(onClick={state.consumeJaib();state.jaibPreview=""}){Text("تحديد كمقروء")}
                 HorizontalDivider()
             }
-            rows.forEach { row ->
+            shown.forEach { row ->
                 val body=row.obj("body")
                 Text(label(body.str("kind"))+" • "+row.str("name"))
                 Text(statusName(row.str("status"))+" • "+body.num("amount")+" ر.ي",color=OyoCss.primary)
-                val book=body.str(if(row.str("author")==accountId)"authorScope" else "peerScope").ifBlank{defaultBook}
-                TextButton(onClick={open("$book:record/"+row.str("id"))}){Text(if(row.str("peer")==accountId)"مراجعة المستند" else "عرض المستند")}
+                val book=body.str(if(row.str("author")==state.accountId)"authorScope" else "peerScope").ifBlank{state.defaultBook}
+                TextButton(onClick={state.markRead(row);open("$book:record/"+row.str("id"))}){
+                    Text(if(row.str("peer")==state.accountId)"مراجعة المستند" else "عرض المستند")
+                }
                 HorizontalDivider()
             }
-            if(!connected) OutlinedButton(onClick={open("account")},modifier=Modifier.fillMaxWidth()){Text("ربط هوية أويو")}
-            else Text("تصل التحديثات تلقائيًا إلى هذا الجرس.",style=MaterialTheme.typography.bodySmall)
+            if(state.accountId.isBlank())OutlinedButton(onClick={open("account")},modifier=Modifier.fillMaxWidth()){Text("ربط هوية أويو")}
+            Text("تصل التحديثات تلقائيًا إلى هذا الجرس.",style=MaterialTheme.typography.bodySmall)
         }
     }
 }
-
 
 /** Entry points for the native document workflow, not a separate service center. */
 @Composable internal fun OyoDocumentActions(open:(String)->Unit) {

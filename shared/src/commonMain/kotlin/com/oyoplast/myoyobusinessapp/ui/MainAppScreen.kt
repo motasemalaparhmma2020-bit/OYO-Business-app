@@ -172,10 +172,14 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var cartOpen by remember { mutableStateOf(false) }
     var pendingTab by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(inboxRequest, binding) {
-        if (inboxRequest > 0 && binding == "none" && !cartOpen) exchangePage = "notifications"
+        if (inboxRequest > 0 && binding == "none" && !cartOpen) {
+            if(appMode==AppMode.BUSINESS){exchangePage=null;showBackup=false;selectedTab=10}
+            else exchangePage="notifications"
+        }
     }
     val openExchange: (String) -> Unit = { page ->
-        if (!demoShowcase && binding == "none" && !cartOpen && additional == null) {
+        val notificationRoute=page=="account" || page=="notifications" || page.substringAfter(':').startsWith("record/")
+        if (!demoShowcase && binding == "none" && !cartOpen && (additional == null || notificationRoute)) {
             val book=page.substringBefore(':')
             if(page.contains(':') && book in listOf("personal","business")){
                 val targetMode=if(book=="personal")AppMode.PERSONAL else AppMode.BUSINESS
@@ -193,8 +197,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         homeServiceIds = parseHomeServiceIds(runCatching { books?.setting("home.services.$active") }.getOrNull())
     }
     OyoTheme {
+        val inbox=rememberOyoInbox(!demoShowcase && binding=="none" && appMode!=AppMode.NONE,books)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalExchangeNavigation provides openExchange.takeIf { !demoShowcase && binding == "none" && additional == null }) {
+            LocalOyoInbox provides inbox,
+            LocalExchangeNavigation provides openExchange.takeIf { !demoShowcase && binding == "none" }) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = OyoBackdrop
@@ -274,6 +280,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),
                             OyoTab(2,"المخزون","boxes"),OyoTab(5,"التقارير","chart"),OyoTab(15,"المزيد","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
+                        var readProductIds by remember(repository) { mutableStateOf(setOf<String>()) }
                         var assistantOpen by remember { mutableStateOf(false) }
                         fun open(next:Int){
                             val destination=when(next){19->1;20->3;else->next}
@@ -292,7 +299,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 || tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
                                     subtitle = if ((tab == 6 || tab == 15) && !showBackup) "اختر الوظيفة التي تحتاجها" else shopName,
                                     subtitleChevron = tab == 0 && !showBackup,
-                                    alerts = !staff && stockAlerts.isNotEmpty(),
+                                    alerts = !staff && (stockAlerts.any { it.id !in readProductIds } || inbox.unreadCount>0),
                                     tag = "business-header-action",
                                     actionIcon = if (staff) "gear" else "bell",
                                     actionName = if (staff) "صلاحيات الجهاز" else "التنبيهات",
@@ -446,9 +453,9 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         10 -> {
                                             var noticeFilter by remember { mutableStateOf("all") }
                                             var noticeSheet by remember { mutableStateOf(false) }
-                                            var readProductIds by remember { mutableStateOf(setOf<String>()) }
                                             val filterLabels = listOf("all" to "جميع الإشعارات", "unread" to "غير المقروءة", "financial" to "المعاملات الواردة", "out" to "نفد المخزون", "low" to "مخزون منخفض")
-                                            val unreadCount = stockAlerts.count { it.id !in readProductIds }
+                                            val stockUnread = stockAlerts.count { it.id !in readProductIds }
+                                            val unreadCount = stockUnread + inbox.unreadCount
                                             val shownAlerts = stockAlerts.filter { p ->
                                                 when (noticeFilter) {
                                                     "unread" -> p.id !in readProductIds
@@ -493,6 +500,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                             .background(if (unreadCount > 0) OyoCss.primary else OyoCss.primary.copy(alpha = 0.5f))
                                                             .clickable(enabled = unreadCount > 0, role = Role.Button) {
                                                                 readProductIds = stockAlerts.map { it.id }.toSet()
+                                                                inbox.markAllRead()
                                                             }
                                                             .padding(horizontal = 12.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
@@ -505,7 +513,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 }
                                                  val financialOnly = noticeFilter == "financial"
                                                  if (shownAlerts.isEmpty() && !financialOnly) {
-                                                     EmptyState("لا توجد إشعارات في هذا التصنيف", "ستظهر تنبيهات المخزون والمعاملات الواردة هنا", "check")
+                                                     EmptyState("لا توجد تنبيهات مخزون في هذا التصنيف", "تظهر رسائل المعاملات في القسم التالي", "check")
                                                  } else if (!financialOnly) {
                                                     // Reference notice cards (notifications.tsx:78-112): colored start accent bar,
                                                     // 48dp tinted rounded-xl icon, pill badge, unread dot.
@@ -566,15 +574,15 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         OyoPill("غير مقروءة: $unreadCount", OyoTone.Info)
-                                                        OyoPill("مقروءة: ${stockAlerts.size - unreadCount}", OyoTone.Neutral, "check")
+                                                        OyoPill("مقروءة: ${stockAlerts.size - stockUnread + inbox.rows.size - inbox.rows.count { notificationKey(it) !in inbox.readKeys }}", OyoTone.Neutral, "check")
                                                         Spacer(Modifier.weight(1f))
-                                                        Text("الإجمالي: ${stockAlerts.size}", fontSize = 13.sp,
+                                                        Text("الإجمالي: ${stockAlerts.size + inbox.rows.size + if(inbox.jaibPreview.isBlank()) 0 else 1}", fontSize = 13.sp,
                                                             fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
                                                     }
                                                 }
-                                                 if (!staff && !demoShowcase && additional==null && binding=="none" &&
+                                                 if (!staff && !demoShowcase && binding=="none" &&
                                                      noticeFilter in listOf("all", "unread", "financial")) {
-                                                     OyoFinancialAlerts()
+                                                     OyoFinancialAlerts(unreadOnly=noticeFilter=="unread")
                                                  }
                                             }
                                             if (noticeSheet) {
