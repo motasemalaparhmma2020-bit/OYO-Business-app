@@ -54,7 +54,7 @@ object ContactLedger {
             val label = if (voucher.type == Voucher.VoucherType.RECEIPT) "سند قبض" else "سند صرف"
             raw += Raw(voucher.timestamp, 0, label, voucher.id, voucher.notes.trim(), 0L, voucher.amount)
         }
-        raw.sortWith(compareBy<Raw> { it.timestamp }.thenBy { it.order })
+        raw.sortBy { it.timestamp }
         var balance = 0L
         val rows = ArrayList<ContactLedgerRow>(raw.size)
         raw.forEach { row ->
