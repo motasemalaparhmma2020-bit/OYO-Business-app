@@ -25,6 +25,14 @@ object DesignSeed {
         Product("sg-11", "منظف أرضيات", "6291011", 70_000, 90_000, 30.0, "منظفات", "1 لتر", imageUrls = listOf("flour")),
     )
 
+    /** Yesterday 01:00 in Yemen time, inside the "same elapsed slice" window the home hero compares. */
+    private fun yesterdayAt(nowMillis: Long): Long {
+        val day = 86_400_000L
+        val offset = 10_800_000L
+        val todayStart = ((nowMillis + offset) / day) * day - offset
+        return todayStart - day + 3_600_000L
+    }
+
     private fun line(id: String, quantity: Double): InvoiceItem? {
         val p = products.firstOrNull { it.id == id } ?: return null
         return InvoiceItem(p.id, p.name, quantity, p.sellPrice, (p.sellPrice * quantity).toLong())
@@ -40,7 +48,7 @@ object DesignSeed {
         val yesterdayTotal = yesterdayItems.sumOf { it.total }
         if (yesterdayTotal <= 0L) return false
         if (!repository.processSale(null, "عميل نقدي", yesterdayItems, yesterdayTotal, 0,
-                BusinessRepository.FundsAccount.CASH, atMillis = nowMillis - 86_400_000L)) return false
+                BusinessRepository.FundsAccount.CASH, atMillis = yesterdayAt(nowMillis))) return false
         if (!repository.postFunds("seed-withdraw", BusinessRepository.FundsAccount.CASH,
                 BusinessRepository.CashKind.OWNER_WITHDRAWAL, yesterdayTotal, "مسحوبات المالك")) return false
 
