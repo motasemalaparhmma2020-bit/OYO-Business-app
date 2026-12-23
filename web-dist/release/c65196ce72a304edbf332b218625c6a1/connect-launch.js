@@ -310,3 +310,49 @@ globalThis.oyoGoogleSignIn = (clientId, nonce, done) => {
     try { done(out) } catch {}
   }
 })('https://www.googleapis.com/auth/drive.file')
+
+// --- OYO-WEB-SCAN: camera barcode/QR reader overlay (BarcodeDetector) ---
+globalThis.oyoScanBarcode = (done) => {
+  if (globalThis.__oyoScanOpen) return
+  globalThis.__oyoScanOpen = true
+  let closed = false, stream = null, timer = null, root
+  const finish = v => {
+    if (closed) return
+    closed = true; globalThis.__oyoScanOpen = false
+    try { clearInterval(timer) } catch {}
+    try { if (stream) stream.getTracks().forEach(t => t.stop()) } catch {}
+    try { root && root.remove() } catch {}
+    try { done(String(v || '')) } catch {}
+  }
+  if (!('BarcodeDetector' in globalThis) || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    globalThis.__oyoScanOpen = false
+    try { done('!unsupported') } catch {}
+    return
+  }
+  root = document.createElement('div')
+  root.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;direction:rtl;font-family:system-ui,sans-serif'
+  root.innerHTML = '<div style="color:#fff;padding:14px;font-size:15px">وجّه الكاميرا نحو الباركود</div>' +
+    '<video playsinline muted style="width:100%;max-height:66vh;object-fit:cover;background:#000"></video>' +
+    '<div style="padding:16px"><button style="background:#1677FF;color:#fff;border:0;border-radius:22px;padding:12px 28px;font-size:16px;font-weight:700">إغلاق</button></div>'
+  document.body.append(root)
+  const video = root.querySelector('video')
+  root.querySelector('button').onclick = () => finish('')
+  navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false }).then(s => {
+    stream = s; video.srcObject = s; return video.play()
+  }).then(async () => {
+    let supported = []
+    try { supported = await BarcodeDetector.getSupportedFormats() } catch {}
+    const wanted = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code', 'data_matrix']
+      .filter(f => !supported.length || supported.includes(f))
+    let detector
+    try { detector = wanted.length ? new BarcodeDetector({ formats: wanted }) : new BarcodeDetector() }
+    catch { try { detector = new BarcodeDetector() } catch { finish('!unsupported'); return } }
+    timer = setInterval(async () => {
+      if (closed || video.readyState < 2) return
+      try {
+        const codes = await detector.detect(video)
+        if (codes && codes.length) { finish(codes[0].rawValue || '') }
+      } catch {}
+    }, 250)
+  }).catch(() => finish(''))
+}
