@@ -203,13 +203,25 @@ internal fun ContactAccountScreen(
                             Text("مشاركة PDF", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                    val wa = oyoWhatsAppPhone(contact.phone)
+                }
+            }
+
+            item {
+                val wa = oyoWhatsAppPhone(contact.phone)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton(onClick = {
                         if (wa.isNotEmpty()) uriHandler.openUri("https://wa.me/$wa?text=" + oyoUrlEncode(whatsappText()))
                     }, variant = OyoButtonVariant.Outline, enabled = wa.isNotEmpty(), modifier = Modifier.weight(1f)) {
                         Glyph("share", OyoCss.success, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("واتساب", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    BigButton(onClick = {
+                        if (wa.isNotEmpty()) uriHandler.openUri("sms:$wa?body=" + oyoUrlEncode(whatsappText()))
+                    }, variant = OyoButtonVariant.Outline, enabled = wa.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                        Glyph("doc", OyoCss.primary, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("رسالة SMS", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

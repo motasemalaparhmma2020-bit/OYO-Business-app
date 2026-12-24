@@ -53,6 +53,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     INSERT OR IGNORE INTO account_books SELECT id,CASE WHEN kind='personal' THEN 'personal' ELSE 'business' END FROM users;
     CREATE TABLE IF NOT EXISTS members(owner TEXT REFERENCES users,staff TEXT REFERENCES users,role TEXT,PRIMARY KEY(owner,staff));
     CREATE TABLE IF NOT EXISTS staff_logins(username TEXT PRIMARY KEY,staff TEXT NOT NULL,owner TEXT NOT NULL,phone TEXT NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,created INTEGER,changed INTEGER);
+    CREATE TABLE IF NOT EXISTS staff_sales(id TEXT PRIMARY KEY,owner TEXT,staff TEXT,amount INTEGER,items TEXT,at INTEGER);
     CREATE TABLE IF NOT EXISTS teamlog(seq INTEGER PRIMARY KEY,owner TEXT,actor TEXT,target TEXT,operation TEXT,at INTEGER);
     CREATE TABLE IF NOT EXISTS used_passes(session TEXT PRIMARY KEY,expires INTEGER);
     CREATE TABLE IF NOT EXISTS passes(k TEXT PRIMARY KEY,owner TEXT,actor TEXT,session TEXT,expires INTEGER,active INTEGER);
@@ -635,6 +636,25 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
           shop:owner.shop_name||owner.name,activity:owner.activity||'',governorate:owner.governorate||'',market:owner.market||''}})
       }
       check(u&&who(token),'سجّل الدخول',401)
+      if(b.op==='staffDesk'){
+        const rows=q("SELECT m.owner AS ownerId,m.role AS role,u.name AS name,u.shop_name AS shop,u.activity AS activity,u.governorate AS governorate,u.market AS market,u.phone AS phone FROM members m JOIN users u ON u.id=m.owner WHERE m.staff=? AND m.role<>'remove'").all(u.id)
+        return ok({desks:rows})
+      }
+      if(b.op==='staffSale'){
+        limit('staffsale'+u.id,60,60000)
+        const member=q("SELECT owner,role FROM members WHERE staff=? AND owner=? AND role<>'remove'").get(u.id,b.owner)
+        check(member&&['cashier','purchaser','observer'].includes(member.role),'لست مفوّضًا لدى هذا المحل',403)
+        check(member.role!=='observer','صلاحية المراجع للقراءة فقط',403)
+        const amount=Math.round(Number(b.amount)||0)
+        check(amount>0&&amount<1e12,'مبلغ البيع غير صحيح')
+        const at=Date.now()
+        tx(()=>{
+          q('INSERT INTO staff_sales(id,owner,staff,amount,items,at) VALUES(?,?,?,?,?,?)').run(b.id||crypto.randomUUID(),b.owner,u.id,amount,String(b.items||'').slice(0,2000),at)
+          q('INSERT INTO teamlog(owner,actor,target,operation,at) VALUES(?,?,?,?,?)').run(b.owner,u.id,u.id,'sale:'+amount,at)
+        })
+        pushEvent('staffsale:'+b.owner+':'+at,b.owner)
+        return ok({saved:true,amount})
+      }
       if(b.op==='logout'){
         q('DELETE FROM push_devices WHERE session=?').run(token)
         q('DELETE FROM sessions WHERE token=?').run(token)

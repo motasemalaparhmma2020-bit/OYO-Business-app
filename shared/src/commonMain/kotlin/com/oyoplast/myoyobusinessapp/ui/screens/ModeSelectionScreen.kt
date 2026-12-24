@@ -21,6 +21,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.DeviceBooks
+import com.oyoplast.myoyobusinessapp.ui.api
+import com.oyoplast.myoyobusinessapp.ui.postingReader
+import com.oyoplast.myoyobusinessapp.ui.req
+import com.oyoplast.myoyobusinessapp.ui.str
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 @Composable
 internal fun AccountFrame(content: @Composable ColumnScope.() -> Unit) {
@@ -36,7 +42,17 @@ internal fun AccountFrame(content: @Composable ColumnScope.() -> Unit) {
 internal fun ModeSelectionScreen(current: String?, personalName: String, books: DeviceBooks?,
     onDemo: (() -> Unit)? = null,
     onOnboarding: (() -> Unit)? = null,
+    onOpenDesk: ((JsonObject) -> Unit)? = null,
     onOpen: (String) -> Unit) {
+    // Work accounts (POS desks) offered to a delegated employee next to his personal account.
+    val deskCall = postingReader()
+    var desks by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        desks = runCatching {
+            val res = api(deskCall, req("staffDesk")) as JsonObject
+            (res["desks"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        }.getOrDefault(emptyList())
+    }
     var adding by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
@@ -76,6 +92,28 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
             }
         } else if(!adding) {
             Spacer(Modifier.height(14.dp))
+            if(desks.isNotEmpty() && onOpenDesk!=null){
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("حسابات العمل (نقطة البيع)", color=OyoCss.foreground, fontSize=15.sp, fontWeight=FontWeight.Bold, modifier=Modifier.fillMaxWidth())
+                    desks.forEach { desk ->
+                        val shop=desk.str("shop").ifBlank{desk.str("name")}
+                        val ownerName=desk.str("name")
+                        Row(Modifier.fillMaxWidth().shadow(OyoElevation.card, OyoRadius.cardShape, clip=false)
+                            .clip(OyoRadius.cardShape).background(OyoCss.card)
+                            .clickable{onOpenDesk(desk)}.padding(horizontal=14.dp, vertical=12.dp),
+                            verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(OyoCss.primarySoft), contentAlignment=Alignment.Center) {
+                                Glyph("store", OyoCss.primary, Modifier.size(22.dp))
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text("نقطة البيع — $shop", color=OyoCss.foreground, fontSize=15.sp, fontWeight=FontWeight.Bold, maxLines=1)
+                                Text("المالك: $ownerName", color=OyoCss.mutedForeground, fontSize=12.sp, maxLines=1)
+                            }
+                            Glyph("chevronLeft", OyoCss.mutedForeground, Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 Glyph("transfer",OyoCss.primary,Modifier.size(19.dp))
                 Text("يمكنك التبديل لاحقًا من «حسابي»",color=OyoCss.mutedForeground,fontSize=14.sp)
