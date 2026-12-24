@@ -12,7 +12,7 @@ class StaffSalePostingTest {
     private fun repository() = BusinessRepository().apply {
         addProduct(Product("p", "Product", "1", 400L, 600L, 0.0, "General", "piece"))
         addContact(Contact("s", "Supplier", "", Contact.ContactType.SUPPLIER, 0L))
-        assertTrue(processPurchase("s", "Supplier", listOf(item(10.0)), 0))
+        assertTrue(processPurchase("s", "Supplier", listOf(item(10.0, 400L)), 0))
     }
 
     private fun item(quantity: Double, price: Long = 600L) =
