@@ -59,6 +59,13 @@ internal val OyoDirectoryServices = listOf(
     OyoHomeService("reports", "التقارير", "report", 5),
     OyoHomeService("backup", "النسخ الاحتياطي", "backup", 34),
     OyoHomeService("settings", "الإعدادات", "gear", 24),
+    // Advanced accounting modules — each tile is enabled when its screen and posting rules land.
+    OyoHomeService("accounts", "دليل الحسابات", "clipboard", -1),
+    OyoHomeService("vat", "الضريبة", "receipt", -1),
+    OyoHomeService("aging", "أعمار الديون", "clock", -1),
+    OyoHomeService("payroll", "الرواتب", "people", -1),
+    OyoHomeService("assets", "الأصول الثابتة", "building", -1),
+    OyoHomeService("reconcile", "التسوية البنكية", "bank", -1),
 )
 
 private val serviceGroups = listOf(
@@ -66,12 +73,14 @@ private val serviceGroups = listOf(
     ServiceGroup("stock", "المخزون", "box", listOf("inventory", "items", "count", "barcode", "suppliers", "purchase")),
     ServiceGroup("finance", "المالية", "coins", listOf("debts", "collection", "cash", "banks", "expenses", "journal")),
     ServiceGroup("admin", "الإدارة", "people", listOf("customers", "employees", "branches", "reports", "backup", "settings")),
+    ServiceGroup("accounting", "المحاسبة والرقابة", "safe", listOf("accounts", "vat", "aging", "payroll", "assets", "reconcile")),
 )
 
 @Composable
 internal fun OyoServicesDirectory(open: (Int) -> Unit) {
     var query by remember { mutableStateOf("") }
-    var collapsed by remember { mutableStateOf(emptySet<String>()) }
+    // Every tab starts collapsed; tapping a tab reveals only its related tiles.
+    var collapsed by remember { mutableStateOf(serviceGroups.map { it.id }.toSet()) }
     val normalizedQuery = query.trim()
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

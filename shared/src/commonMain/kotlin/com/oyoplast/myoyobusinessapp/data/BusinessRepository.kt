@@ -28,6 +28,19 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
     }
 
+    /** OYO-STAFF-02: the owner approves a cashier sale. The remote sale id becomes the invoice
+     *  id, so the same sale can never post twice even when approval is retried. */
+    fun postStaffSale(staffSaleId: String, contactId: String?, contactName: String?,
+                      items: List<InvoiceItem>, paidAmount: Money, discount: Money,
+                      funds: FundsAccount = FundsAccount.CASH): Boolean {
+        val key = staffSaleId.trim()
+        if (key.isEmpty() || key.length > 60 || key.any { it.isWhitespace() }) return false
+        if (invoices.any { it.id == "INV-STAFF-" + key }) return true
+        return transact(BusinessAction.SALE) {
+            processSaleInternal(contactId, contactName, items, paidAmount, discount, funds, "INV-STAFF-" + key)
+        }
+    }
+
     private val ledgerState = androidx.compose.runtime.mutableStateOf(AccountingEngine())
     private var ledger: AccountingEngine
         get() = ledgerState.value

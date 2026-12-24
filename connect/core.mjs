@@ -53,7 +53,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     INSERT OR IGNORE INTO account_books SELECT id,CASE WHEN kind='personal' THEN 'personal' ELSE 'business' END FROM users;
     CREATE TABLE IF NOT EXISTS members(owner TEXT REFERENCES users,staff TEXT REFERENCES users,role TEXT,PRIMARY KEY(owner,staff));
     CREATE TABLE IF NOT EXISTS staff_logins(username TEXT PRIMARY KEY,staff TEXT NOT NULL,owner TEXT NOT NULL,phone TEXT NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,created INTEGER,changed INTEGER);
-    CREATE TABLE IF NOT EXISTS staff_sales(id TEXT PRIMARY KEY,owner TEXT,staff TEXT,amount INTEGER,items TEXT,at INTEGER);
+    CREATE TABLE IF NOT EXISTS staff_sales(id TEXT PRIMARY KEY,owner TEXT,staff TEXT,amount INTEGER,items TEXT,at INTEGER,
+      status TEXT DEFAULT 'pending',invoice TEXT,decided INTEGER);
     CREATE TABLE IF NOT EXISTS teamlog(seq INTEGER PRIMARY KEY,owner TEXT,actor TEXT,target TEXT,operation TEXT,at INTEGER);
     CREATE TABLE IF NOT EXISTS used_passes(session TEXT PRIMARY KEY,expires INTEGER);
     CREATE TABLE IF NOT EXISTS passes(k TEXT PRIMARY KEY,owner TEXT,actor TEXT,session TEXT,expires INTEGER,active INTEGER);
@@ -101,6 +102,11 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   {const have=new Set(q('PRAGMA table_info(users)').all().map(c=>c.name))
    for(const c of ['activity','activity_type','shop_name','owner_name','shop_phone','country','governorate','district','azla','area','market'])
      if(!have.has(c))q('ALTER TABLE users ADD COLUMN '+c+' TEXT').run()}
+  // OYO-STAFF-02: owner approval state for cashier sales (additive, idempotent).
+  {const have=new Set(q('PRAGMA table_info(staff_sales)').all().map(r=>r.name))
+   if(!have.has('status'))q("ALTER TABLE staff_sales ADD COLUMN status TEXT DEFAULT 'pending'").run()
+   if(!have.has('invoice'))q('ALTER TABLE staff_sales ADD COLUMN invoice TEXT').run()
+   if(!have.has('decided'))q('ALTER TABLE staff_sales ADD COLUMN decided INTEGER').run()}
   const scopes=uid=>q('SELECT scope FROM account_books WHERE uid=? ORDER BY scope').all(uid).map(r=>r.scope)
   const hasBook=(uid,scope)=>['personal','business'].includes(scope)&&!!q('SELECT 1 FROM account_books WHERE uid=? AND scope=?').get(uid,scope)
   const ownScope=(u,scope)=>{const selected=scope||defaultScope(u);check(hasBook(u.id,selected),'الدفتر غير مفعّل لهذا الحساب',403);return selected}
@@ -647,16 +653,39 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         check(member.role!=='observer','صلاحية المراجع للقراءة فقط',403)
         const amount=Math.round(Number(b.amount)||0)
         check(amount>0&&amount<1e12,'مبلغ البيع غير صحيح')
+        const sid=String(b.id||crypto.randomUUID()).slice(0,80)
+        const seen=q('SELECT amount,status FROM staff_sales WHERE id=? AND owner=?').get(sid,b.owner)
+        if(seen)return ok({saved:true,amount:seen.amount,status:seen.status,repeat:true})
         const at=Date.now()
         tx(()=>{
-          q('INSERT INTO staff_sales(id,owner,staff,amount,items,at) VALUES(?,?,?,?,?,?)').run(b.id||crypto.randomUUID(),b.owner,u.id,amount,String(b.items||'').slice(0,2000),at)
+          q('INSERT INTO staff_sales(id,owner,staff,amount,items,at) VALUES(?,?,?,?,?,?)').run(sid,b.owner,u.id,amount,String(b.items||'').slice(0,2000),at)
           q('INSERT INTO teamlog(owner,actor,target,operation,at) VALUES(?,?,?,?,?)').run(b.owner,u.id,u.id,'sale:'+amount,at)
         })
         pushEvent('staffsale:'+b.owner+':'+at,b.owner)
         return ok({saved:true,amount})
       }
       if(b.op==='staffSales'){
-        const rows=q("SELECT s.id AS id,s.amount AS amount,s.items AS items,s.at AS at,u.name AS name,u.phone AS phone FROM staff_sales s JOIN users u ON u.id=s.staff WHERE s.owner=? ORDER BY s.at DESC LIMIT 30").all(u.id)
+        const rows=q("SELECT s.id AS id,s.amount AS amount,s.items AS items,s.at AS at,s.status AS status,s.invoice AS invoice,s.decided AS decided,u.name AS name,u.phone AS phone FROM staff_sales s JOIN users u ON u.id=s.staff WHERE s.owner=? ORDER BY s.at DESC LIMIT 40").all(u.id)
+        return ok({sales:rows})
+      }
+      if(b.op==='staffDecide'){
+        const id=String(b.id||'').slice(0,80)
+        const row=q('SELECT id,owner,staff,status FROM staff_sales WHERE id=?').get(id)
+        check(row&&row.owner===u.id,'عملية البيع غير موجودة',404)
+        check(row.status!=='approved','تم اعتماد العملية مسبقًا',409)
+        const approve=b.approve===true
+        const invoice=approve?String(b.invoice||'').slice(0,80):''
+        if(approve)check(/^INV-/.test(invoice),'رقم الفاتورة غير صحيح',400)
+        const at=Date.now()
+        tx(()=>{
+          q('UPDATE staff_sales SET status=?,invoice=?,decided=? WHERE id=?').run(approve?'approved':'rejected',approve?invoice:null,at,id)
+          q('INSERT INTO teamlog(owner,actor,target,operation,at) VALUES(?,?,?,?,?)').run(u.id,u.id,row.staff,(approve?'approvesale:':'rejectsale:')+id,at)
+        })
+        pushEvent('staffdecide:'+row.staff+':'+at,row.staff)
+        return ok({status:approve?'approved':'rejected',invoice:approve?invoice:''})
+      }
+      if(b.op==='myStaffSales'){
+        const rows=q("SELECT id,amount,items,at,status,invoice,decided,owner FROM staff_sales WHERE staff=? ORDER BY at DESC LIMIT 30").all(u.id)
         return ok({sales:rows})
       }
       if(b.op==='search'){

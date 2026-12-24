@@ -67,8 +67,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var retryPerson by remember { mutableStateOf(0) }
     // Showcase mode: seeded in-memory ledger used for design review and visual comparison.
     var demoShowcase by remember { mutableStateOf(false) }
-    // Reference startup screen (splash.tsx): brand, modules, progress, then the normal flow.
-    var splashDone by remember { mutableStateOf(false) }
     // First-run wizard: only on a device that has no books, no selection and never finished onboarding.
     val freshInstall = remember(books) { books != null && runCatching {
         books.names().isEmpty() && books.last() == null && books.setting("onboarded.v1") == null
@@ -229,7 +227,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                 modifier = Modifier.fillMaxSize(),
                 color = OyoBackdrop
             ) {
-                if (!splashDone) OyoSplashScreen { splashDone = true } else
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 480.dp).fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 if(preferenceFailed) AlertDialog(onDismissRequest={preferenceFailed=false},
