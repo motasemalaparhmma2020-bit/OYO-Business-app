@@ -112,6 +112,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var resetNote by remember { mutableStateOf("") }
     var showJournal by remember { mutableStateOf(false) }
     var showStaff by remember { mutableStateOf(false) }
+    var showShops by remember { mutableStateOf(false) }
     val additional = active?.takeIf { it.startsWith("shop_") && binding=="none" }
     // A single repository instance per branch, shared by navigation and sync.
     var branchRevision by remember { mutableStateOf(0) }
@@ -267,7 +268,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             onExisting = { onboarding = false },
                         )
                     } else ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
-                        books.takeIf { binding=="none" }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
+                        books.takeIf { binding=="none" }, onOnboarding = { onboarding = true }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
                         demoShowcase=false; previousBook=active?.takeUnless { it=="personal" }
                         active=id
                         selectedTab=0
@@ -391,11 +392,34 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val greeting = remember { oyoGreeting() }
                         Box(Modifier.fillMaxSize(),contentAlignment=androidx.compose.ui.Alignment.TopCenter) {
                             Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                                if (showShops && books != null && !staff) {
+                                    val shops = runCatching { books.names() }.getOrDefault(emptyList())
+                                    OyoSheet(onDismiss = { showShops = false }, title = "الحساب والمحلات") {
+                                        Column(Modifier.height(420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            SwitchRow("الحساب الشخصي", "person", active == "personal") {
+                                                showShops=false; previousBook=active?.takeUnless{it=="personal"}
+                                                active="personal"; selectedTab=0; showBackup=false; appMode=AppMode.PERSONAL
+                                            }
+                                            SwitchRow(ShopProfileStore.load(books,"business").shopName.ifBlank{"المحل الرئيسي"}, "store", active == "business") {
+                                                showShops=false; previousBook=active?.takeUnless{it=="business"}
+                                                active="business"; selectedTab=0; showBackup=false; appMode=AppMode.BUSINESS
+                                            }
+                                            shops.forEach { row ->
+                                                val id=row.substringBefore(':'); val label=row.substringAfter(':')
+                                                SwitchRow(label, "store", active == id) {
+                                                    showShops=false; previousBook=active?.takeUnless{it==id}
+                                                    active=id; selectedTab=0; showBackup=false; appMode=AppMode.BUSINESS
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                                 // The selling flow owns its blue header, exactly like the reference.
                                 if (tab != 1 && tab != 35) OyoHeader(
                                     title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 || tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
                                     subtitle = if ((tab == 6 || tab == 15) && !showBackup) "اختر الوظيفة التي تحتاجها" else shopName,
                                     subtitleChevron = tab == 0 && !showBackup,
+                                    onSubtitleClick = if (tab == 0 && !showBackup && !staff) ({ showShops = true }) else null,
                                     alerts = !staff && (unreadNotices + inbox.unreadCount > 0),
                                     tag = "business-header-action",
                                     actionIcon = if (staff) "gear" else "bell",
@@ -701,5 +725,21 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, icon: String, current: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(OyoRadius.cardShape).background(if (current) OyoCss.primarySoft else OyoCss.card)
+            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.card), contentAlignment = Alignment.Center) {
+            Glyph(icon, OyoCss.primary, Modifier.size(20.dp))
+        }
+        Text(label, fontSize = 14.5.sp, fontWeight = if (current) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (current) OyoCss.primaryDeep else OyoCss.foreground, modifier = Modifier.weight(1f), maxLines = 1)
+        if (current) Glyph("check", OyoCss.primary, Modifier.size(18.dp))
     }
 }

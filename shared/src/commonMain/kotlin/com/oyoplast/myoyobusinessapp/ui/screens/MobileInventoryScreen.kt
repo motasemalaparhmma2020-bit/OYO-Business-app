@@ -681,6 +681,7 @@ private fun InventoryProductForm(existing: Product?, onSave: (Product) -> Boolea
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("اسم الصنف") }, singleLine = true)
                     OutlinedTextField(category, { category = it }, Modifier.fillMaxWidth(), label = { Text("مجموعة الصنف (اختياري)") }, singleLine = true)
                     OutlinedTextField(code, { code = it }, Modifier.fillMaxWidth(), label = { Text("الباركود (اختياري)") }, singleLine = true)
+                    ProductBarcodeScanner { scanned -> code = scanned.trim(); error = null }
                     OutlinedTextField(expiry, { expiry = it.take(10) }, Modifier.fillMaxWidth(),
                         label = { Text("تاريخ الصلاحية (اختياري) مثال 2027-01-31") }, singleLine = true)
                     val currentImages = imageUrls.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()

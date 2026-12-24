@@ -35,6 +35,7 @@ internal fun AccountFrame(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 internal fun ModeSelectionScreen(current: String?, personalName: String, books: DeviceBooks?,
     onDemo: (() -> Unit)? = null,
+    onOnboarding: (() -> Unit)? = null,
     onOpen: (String) -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
@@ -79,6 +80,7 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
                 Glyph("transfer",OyoCss.primary,Modifier.size(19.dp))
                 Text("يمكنك التبديل لاحقًا من «حسابي»",color=OyoCss.mutedForeground,fontSize=14.sp)
             }
+            if(onOnboarding!=null)TextButton({onOnboarding()}){Text("إنشاء حساب جديد / شاشات التسجيل",fontWeight=FontWeight.Bold)}
         }
     }
     if(naming && books!=null) AlertDialog(onDismissRequest={naming=false},title={Text("إضافة محل محلي")},

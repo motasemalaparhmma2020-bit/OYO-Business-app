@@ -363,6 +363,7 @@ internal fun OyoHeader(
     onSupport: (() -> Unit)? = null,
     logoSubtitle: String = "Business OS",
     subtitleChevron: Boolean = false,
+    onSubtitleClick: (() -> Unit)? = null,
     extra: (@Composable ColumnScope.() -> Unit)? = null,
     onAction: () -> Unit,
 ) {
@@ -372,7 +373,9 @@ internal fun OyoHeader(
                 Text(title, fontSize = OyoType.screenTitle, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (subtitle.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.clip(OyoRadius.pillShape).then(
+                            if (onSubtitleClick != null) Modifier.clickable(role = Role.Button) { onSubtitleClick() } else Modifier)) {
                         Text(subtitle, fontSize = 13.sp, lineHeight = 19.sp, color = OyoCss.mutedForeground,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (subtitleChevron) Glyph("chevronDown", OyoCss.mutedForeground, Modifier.size(13.dp))
