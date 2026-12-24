@@ -64,7 +64,9 @@ data class Invoice(
     val paidAmount: Money,
     val discount: Money,
     val timestamp: Long,
-    val status: InvoiceStatus
+    val status: InvoiceStatus,
+    /** OYO-TAX-01: VAT part already included in totalAmount. */
+    val taxAmount: Money = 0L
 ) {
     enum class InvoiceType { SALE, PURCHASE, SALE_RETURN, PURCHASE_RETURN }
     enum class InvoiceStatus { COMPLETED, CANCELLED }

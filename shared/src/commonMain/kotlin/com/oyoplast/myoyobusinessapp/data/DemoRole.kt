@@ -2,7 +2,7 @@ package com.oyoplast.myoyobusinessapp.data
 
 /** Local action policy. Connected workstations obtain their role from the server. */
 enum class BusinessAction { PRODUCT, CONTACT, SALE, PURCHASE, RETURN, COUNT, WAREHOUSE, STOCK_TRANSFER,
-    FUNDS, FUNDS_TRANSFER, RECEIPT, PAYMENT, CLOSE, BACKUP, CHART }
+    FUNDS, FUNDS_TRANSFER, RECEIPT, PAYMENT, CLOSE, BACKUP, CHART, TAX }
 
 enum class DemoRole(val title: String, private val allowed: Set<BusinessAction>) {
     OWNER("المالك", BusinessAction.entries.toSet()),
@@ -11,7 +11,7 @@ enum class DemoRole(val title: String, private val allowed: Set<BusinessAction>)
     STOCKKEEPER("أمين المخزن", setOf(BusinessAction.PRODUCT, BusinessAction.COUNT, BusinessAction.STOCK_TRANSFER)),
     ACCOUNTANT("المحاسب", setOf(BusinessAction.CONTACT, BusinessAction.PURCHASE, BusinessAction.RETURN,
         BusinessAction.FUNDS, BusinessAction.FUNDS_TRANSFER, BusinessAction.RECEIPT, BusinessAction.PAYMENT,
-        BusinessAction.CHART)),
+        BusinessAction.CHART, BusinessAction.TAX)),
     OBSERVER("مراجع — قراءة فقط", emptySet());
 
     fun allows(action: BusinessAction): Boolean = action in allowed

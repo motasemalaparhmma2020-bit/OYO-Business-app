@@ -46,6 +46,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val ledgerState = androidx.compose.runtime.mutableStateOf(AccountingEngine())
     private val customAccountRows = androidx.compose.runtime.mutableStateListOf<ChartAccount>()
     val customAccounts: List<ChartAccount> get() = customAccountRows.toList()
+    private val taxRateState = androidx.compose.runtime.mutableStateOf(0L)
+    private val taxInclusiveState = androidx.compose.runtime.mutableStateOf(false)
+    val taxRateBp: Long get() = taxRateState.value
+    val taxInclusive: Boolean get() = taxInclusiveState.value
     private var ledger: AccountingEngine
         get() = ledgerState.value
         set(value) { ledgerState.value = value }
@@ -172,7 +176,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
-        fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList())
+        fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value)
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -219,6 +223,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             warehouseRows.clear(); warehouseRows.addAll(state.warehouses)
             transferRows.clear(); transferRows.addAll(state.stockTransfers)
             customAccountRows.clear(); customAccountRows.addAll(state.accounts)
+            taxRateState.value = state.taxRateBp
+            taxInclusiveState.value = state.taxInclusive
             fx = state.fx
             cashFx = state.currencyCash
             invoiceFxRows=state.fxInvoices
@@ -675,6 +681,17 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }?.code
     }
 
+    /** OYO-TAX-01: one VAT rate per shop (basis points, 0..5000); prices may already include it. */
+    fun setTax(rateBp: Long, inclusive: Boolean): Boolean =
+        transact(BusinessAction.TAX) {
+            if (rateBp < 0L || rateBp > 5000L) false
+            else {
+                taxRateState.value = rateBp
+                taxInclusiveState.value = inclusive
+                true
+            }
+        }
+
     /** OYO-CHART-02: accountant-defined sub-account under an existing group. */
     fun addAccount(code: String, name: String, type: Account.AccountType, parent: String): Boolean =
         transact(BusinessAction.CHART) {
@@ -766,7 +783,13 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, atMillis: Long? = null): Boolean {
         val totalWithoutDiscount = fxPlan?.let{checkedAdd(it.total,it.discount)} ?: validTotal(items,externalId!=null) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
-        val total = totalWithoutDiscount - discount
+        val afterDiscount = totalWithoutDiscount - discount
+        val rate = if (fxPlan == null) taxRateBp else 0L
+        val tax = if (rate <= 0L) 0L else if (taxInclusive) prorate(afterDiscount, rate, 10_000L + rate) ?: return false
+            else prorate(afterDiscount, rate, 10_000L) ?: return false
+        val total = if (rate <= 0L || taxInclusive) afterDiscount else afterDiscount + tax
+        val netSales = if (taxInclusive) total - tax else afterDiscount
+        if (total < 0L || netSales < 0L) return false
         if (paidAmount < 0L || paidAmount > total) return false
         val customer = contactId?.let { id -> contacts.find { it.id == id && it.type == Contact.ContactType.CUSTOMER } }
         if ((contactId != null && customer == null) || (paidAmount < total && customer == null)) return false
@@ -802,7 +825,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (remaining > 0L && contactId != null) {
             lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", remaining, 0L))
         }
-        lines.add(JournalLine(AccountingEngine.ACC_SALES, "إيرادات المبيعات", 0L, total))
+        lines.add(JournalLine(AccountingEngine.ACC_SALES, "إيرادات المبيعات", 0L, netSales))
+        if (tax > 0L) lines.add(JournalLine(AccountingEngine.ACC_TAX_PAYABLE, "ضريبة القيمة المضافة المستحقة", 0L, tax))
 
         val cogsLines = listOf(
             JournalLine(AccountingEngine.ACC_PURCHASES, "تكلفة البضاعة المباعة", totalCost, 0L),
@@ -810,7 +834,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         )
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.SALE,contactId,contactName?:"عميل نقدي",
-            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED)
+            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED,tax)
         val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.SALE_INVOICE,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مبيعات رقم $invoiceId",lines)
@@ -830,7 +854,13 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
 
     private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null): Boolean {
-        val total = fxPlan?.total ?: validTotal(items,externalId!=null) ?: return false
+        val base = fxPlan?.total ?: validTotal(items,externalId!=null) ?: return false
+        val rate = if (fxPlan == null) taxRateBp else 0L
+        val tax = if (rate <= 0L) 0L else if (taxInclusive) prorate(base, rate, 10_000L + rate) ?: return false
+            else prorate(base, rate, 10_000L) ?: return false
+        val total = if (rate <= 0L || taxInclusive) base else base + tax
+        val netCost = if (taxInclusive) base - tax else base
+        if (total < 0L || netCost < 0L) return false
         if (paidAmount < 0L || paidAmount > total) return false
         if (fxPlan==null && paidAmount > 0L && paidAmount > fundsBalance(funds)) return false
         val supplier = contacts.find { it.id == supplierId && it.type == Contact.ContactType.SUPPLIER } ?: return false
@@ -844,7 +874,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val received = units(item.quantity) ?: return false
             val newQuantity = oldQuantity + received
             if (newQuantity <= 0L || newQuantity > 1_000_000_000_000L) return false
-            val value = try { checkedAdd(product.inventoryValue, item.total) } catch (_: ArithmeticException) { return false }
+            val itemCost = if (netCost == base) item.total else (prorate(item.total, netCost, base) ?: return false)
+            val value = try { checkedAdd(product.inventoryValue, itemCost) } catch (_: ArithmeticException) { return false }
             val average = prorate(value, 1000L, newQuantity) ?: return false
             changedProducts[index] = product.copy(
                 stockQuantity = newQuantity / 1000.0,
@@ -856,7 +887,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val timestamp = nowMillis()
 
         val lines = mutableListOf<JournalLine>()
-        lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "المخزون والبضائع", total, 0L))
+        lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "المخزون والبضائع", netCost, 0L))
+        if (tax > 0L) lines.add(JournalLine(AccountingEngine.ACC_TAX_INPUT, "ضريبة مدخلات", tax, 0L))
 
         if (paidAmount > 0L) {
             lines.add(JournalLine(funds.accountId, funds.title, 0L, paidAmount))
@@ -867,7 +899,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.PURCHASE,supplierId,supplierName,
-            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED)
+            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED,tax)
         val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.PURCHASE_INVOICE,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مشريات رقم $invoiceId",lines)
@@ -1035,9 +1067,15 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (cumulativeGross > originalGross) return false
         val cumulativeNet = prorate(original.totalAmount, cumulativeGross, originalGross) ?: return false
         val net = cumulativeNet - priorNet
+        val priorTax = try { prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.taxAmount) } } catch (_: ArithmeticException) { return false }
+        val cumulativeTax = if (original.taxAmount > 0L)
+            prorate(original.taxAmount, cumulativeNet, original.totalAmount) ?: return false else 0L
+        val tax = cumulativeTax - priorTax
+        val amount = net - tax
+        if (tax < 0L || amount <= 0L || gross < amount) return false
         val paid = (prorate(original.paidAmount, cumulativeNet, original.totalAmount) ?: return false) - priorPaid
         val debt = net - paid
-        if (net <= 0L || paid < 0L || debt < 0L || gross < net) return false
+        if (paid < 0L || debt < 0L) return false
         if (debt > 0L && (contact == null || contact.balance < debt)) return false
         val funds = if (paid > 0L) FundsAccount.entries.singleOrNull { a ->
             originalEntry.lines.any { it.accountId == a.accountId &&
@@ -1047,15 +1085,17 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (sale && checkedAdd(prior.flatMap { it.items }.fold(0L) { sum, line -> checkedAdd(sum, line.postedCost ?: return false) }, returnedCost) > originalCost) return false
         val lines = mutableListOf<JournalLine>()
         if (sale) {
-            lines.add(JournalLine(AccountingEngine.ACC_SALES, "", net, 0L))
+            lines.add(JournalLine(AccountingEngine.ACC_SALES, "", amount, 0L))
+            if (tax > 0L) lines.add(JournalLine(AccountingEngine.ACC_TAX_PAYABLE, "", tax, 0L))
             if (funds != null) lines.add(JournalLine(funds.accountId, "", 0L, paid))
             if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "", 0L, debt))
         } else {
-            lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "", 0L, net))
+            lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "", 0L, amount))
+            if (tax > 0L) lines.add(JournalLine(AccountingEngine.ACC_TAX_INPUT, "", 0L, tax))
             if (funds != null) lines.add(JournalLine(funds.accountId, "", paid, 0L))
             if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "", debt, 0L))
         }
-        if (!sale && returnedCost != net) return false
+        if (!sale && returnedCost != amount) return false
         val timestamp = nowMillis()
         val description = "مرتجع الفاتورة " + invoiceId
         val entries = mutableListOf(JournalEntry("JE-" + id, timestamp, description, lines))
@@ -1067,7 +1107,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (contact != null && debt > 0L) contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - debt)
         invoiceRows.add(original.copy(id = id, type = if (sale) Invoice.InvoiceType.SALE_RETURN
             else Invoice.InvoiceType.PURCHASE_RETURN, items = returnedItems.toList(), totalAmount = net,
-            paidAmount = paid, discount = gross - net, timestamp = timestamp))
+            paidAmount = paid, discount = gross - amount, timestamp = timestamp, taxAmount = tax))
         return true
     }
 

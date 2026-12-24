@@ -44,6 +44,8 @@ class AccountingEngine(
         const val ACC_DEPRECIATION = "529" // إهلاك
         const val ACC_PROFESSIONAL = "530" // أتعاب ورسوم مهنية
         const val ACC_BANK_FEES = "531"    // عمولات وخدمات بنكية
+        const val ACC_TAX_PAYABLE = "214"  // ضريبة مستحقة
+        const val ACC_TAX_INPUT = "124"    // ضريبة مدخلات
         const val ACC_OTHER_INCOME = "402" // إيرادات أخرى
         const val ACC_SALES = "401"        // إيرادات المبيعات
         const val ACC_PURCHASES = "501"    // تكلفة المشتريات والمبيعات
@@ -77,7 +79,9 @@ class AccountingEngine(
             Account(ACC_MARKETING, "دعاية وإعلان", Account.AccountType.EXPENSE, 0L),
             Account(ACC_DEPRECIATION, "إهلاك", Account.AccountType.EXPENSE, 0L),
             Account(ACC_PROFESSIONAL, "أتعاب ورسوم مهنية", Account.AccountType.EXPENSE, 0L),
-            Account(ACC_BANK_FEES, "عمولات وخدمات بنكية", Account.AccountType.EXPENSE, 0L)
+            Account(ACC_BANK_FEES, "عمولات وخدمات بنكية", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_TAX_PAYABLE, "ضريبة القيمة المضافة المستحقة", Account.AccountType.LIABILITY, 0L),
+            Account(ACC_TAX_INPUT, "ضريبة مدخلات (مشتريات)", Account.AccountType.ASSET, 0L)
         )
     }
 
