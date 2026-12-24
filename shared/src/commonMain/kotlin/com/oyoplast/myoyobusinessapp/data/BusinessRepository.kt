@@ -1069,7 +1069,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val net = cumulativeNet - priorNet
         val priorTax = try { prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.taxAmount) } } catch (_: ArithmeticException) { return false }
         val cumulativeTax = if (original.taxAmount > 0L)
-            prorate(original.taxAmount, cumulativeNet, original.totalAmount) ?: return false else 0L
+            prorate(original.taxAmount, cumulativeGross, originalGross) ?: return false else 0L
         val tax = cumulativeTax - priorTax
         val amount = net - tax
         if (tax < 0L || amount <= 0L || gross < amount) return false

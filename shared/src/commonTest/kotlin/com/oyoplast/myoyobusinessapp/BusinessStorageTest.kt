@@ -164,10 +164,10 @@ class BusinessStorageTest {
 
     @Test fun versionSevenBackupStillOpensWithEmptyOrders() {
         val current = setup(MemoryStore()).exportBusinessBackup()
-        assertTrue(current.startsWith("16:OYO-BUSINESS-11"))
+        assertTrue(current.startsWith("15:OYO-BUSINESS-11"))
         assertTrue(current.endsWith("1:01:0"))
         // v11 = v10 plus the two tax tokens; v10 = v9 plus the custom-accounts list.
-        val versionTen = current.removeSuffix("1:01:0").replaceFirst("16:OYO-BUSINESS-11", "15:OYO-BUSINESS-10")
+        val versionTen = current.removeSuffix("1:01:0").replaceFirst("15:OYO-BUSINESS-11", "15:OYO-BUSINESS-10")
         assertTrue(versionTen.startsWith("15:OYO-BUSINESS-10"))
         val versionNine = versionTen.removeSuffix("1:0").replaceFirst("15:OYO-BUSINESS-10", "14:OYO-BUSINESS-9")
         val nine = BusinessRepository(MemoryStore().apply { value = versionNine })

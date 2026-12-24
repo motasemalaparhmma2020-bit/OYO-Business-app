@@ -111,7 +111,7 @@ class TaxTest {
         assertFalse(repo.setTax(5001L, true))
         assertTrue(repo.setTax(500, true))
         assertTrue(repo.processSale(null, null, listOf(line(1.0, 1050L)), 1050L, 0L))
-        val reopened = repository(store)
+        val reopened = BusinessRepository(store)
         assertEquals(500L, reopened.taxRateBp)
         assertTrue(reopened.taxInclusive)
         assertEquals(50L, reopened.invoices.single { it.type == Invoice.InvoiceType.SALE }.taxAmount)
