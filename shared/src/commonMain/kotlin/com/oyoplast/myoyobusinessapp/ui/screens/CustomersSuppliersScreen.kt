@@ -224,7 +224,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("الاسم") }, modifier = Modifier.fillMaxWidth(), shape = OyoRadius.buttonShape)
-                    OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("رقم الهاتف") }, modifier = Modifier.fillMaxWidth(), shape = OyoRadius.buttonShape)
+                    OutlinedTextField(value = phone, onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(15) }, label = { Text("رقم الهاتف") }, modifier = Modifier.fillMaxWidth(), shape = OyoRadius.buttonShape)
                     contactPicker?.let { pick ->
                         TextButton(onClick = {
                             pick { pickedName, pickedPhone ->
@@ -251,7 +251,7 @@ fun CustomersSuppliersScreen(repository: BusinessRepository, initialFilter: Int 
                                     .map { res.str(it) }.filter { it.isNotBlank() }.joinToString(" · ")
                                 if (place.isNotBlank()) add(place)
                             }.joinToString("\n")
-                        }.onFailure { lookupState = "" }
+                        }.onFailure { lookupState = "لا يوجد مشترك في أويو بهذا الرقم، أو تعذر الاتصال بالدليل." }
                     }
                     if (lookupState.isNotBlank()) {
                         Row(

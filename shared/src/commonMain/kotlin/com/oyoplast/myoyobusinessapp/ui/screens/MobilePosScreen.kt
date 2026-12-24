@@ -28,6 +28,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.delay
+import com.oyoplast.myoyobusinessapp.ui.str
+import com.oyoplast.myoyobusinessapp.ui.req
+import com.oyoplast.myoyobusinessapp.ui.postingReader
+import com.oyoplast.myoyobusinessapp.ui.oyoPhone
+import com.oyoplast.myoyobusinessapp.ui.api
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
@@ -318,6 +326,21 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                     val list = customers.filter {
                         customerQuery.isBlank() || it.name.contains(customerQuery, true) || it.phone.contains(customerQuery)
                     }
+                    // Phone is the key: any OYO subscriber number is found, added and selected in one tap.
+                    val lookupCall = postingReader()
+                    var peer by remember { mutableStateOf<JsonObject?>(null) }
+                    var peerNote by remember { mutableStateOf("") }
+                    LaunchedEffect(customerQuery) {
+                        peer = null; peerNote = ""
+                        val normalized = oyoPhone(customerQuery)
+                        if (normalized.isEmpty()) return@LaunchedEffect
+                        val digits = normalized.takeLast(9)
+                        if (customers.any { it.phone.filter { ch -> ch.isDigit() }.endsWith(digits) }) return@LaunchedEffect
+                        delay(350)
+                        runCatching { api(lookupCall, req("lookup") { put("phone", normalized) }) as JsonObject }
+                            .onSuccess { peer = it }
+                            .onFailure { peerNote = "تعذر البحث في دليل أويو الآن. تحقق من الاتصال." }
+                    }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         item {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -330,6 +353,37 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                     Glyph("person", Color.White, Modifier.size(18.dp))
                                     Text("إضافة عميل", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
+                            }
+                        }
+                        item {
+                            val found = peer
+                            if (found != null) {
+                                Panel(Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                        val digits = oyoPhone(customerQuery).takeLast(9)
+                                        val newId = "oyo-$digits"
+                                        val oyoName = found.str("name").ifBlank { "مشترك أويو" }
+                                        if (customers.none { it.id == newId }) {
+                                            repository.addContact(Contact(newId, oyoName, digits, Contact.ContactType.CUSTOMER, 0L))
+                                        }
+                                        customerId = newId
+                                        customerQuery = ""
+                                    }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
+                                            Glyph("person", OyoCss.primary, Modifier.size(20.dp))
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text("مشترك في أويو: ${found.str("name")}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                                            val bits = listOf(found.str("shop_name"), found.str("activity"), found.str("governorate"), found.str("market"))
+                                                .filter { it.isNotBlank() }.joinToString(" · ")
+                                            if (bits.isNotBlank()) Text(bits, fontSize = 11.5.sp, color = OyoCss.mutedForeground, maxLines = 2)
+                                            Text("اضغط لإضافته واختياره فورًا", fontSize = 11.5.sp, color = OyoCss.primary)
+                                        }
+                                        Glyph("plus", OyoCss.primary, Modifier.size(18.dp))
+                                    }
+                                }
+                            } else if (peerNote.isNotBlank()) {
+                                Text(peerNote, fontSize = 12.sp, color = OyoCss.mutedForeground)
                             }
                         }
                         item {
