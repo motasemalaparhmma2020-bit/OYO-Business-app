@@ -330,10 +330,20 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                     val lookupCall = postingReader()
                     var peer by remember { mutableStateOf<JsonObject?>(null) }
                     var peerNote by remember { mutableStateOf("") }
+                    var peers by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
                     LaunchedEffect(customerQuery) {
-                        peer = null; peerNote = ""
+                        peer = null; peerNote = ""; peers = emptyList()
                         val normalized = oyoPhone(customerQuery)
-                        if (normalized.isEmpty()) return@LaunchedEffect
+                        if (normalized.isEmpty()) {
+                            // Directory search by name / shop / city for non-numeric queries.
+                            val text = customerQuery.trim()
+                            if (text.length >= 2) {
+                                delay(350)
+                                runCatching { api(lookupCall, req("search") { put("q", text) }) as JsonObject }
+                                    .onSuccess { res -> peers = (res["people"] as? kotlinx.serialization.json.JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty().take(6) }
+                            }
+                            return@LaunchedEffect
+                        }
                         val digits = normalized.takeLast(9)
                         if (customers.any { it.phone.filter { ch -> ch.isDigit() }.endsWith(digits) }) return@LaunchedEffect
                         delay(350)
@@ -384,6 +394,30 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                 }
                             } else if (peerNote.isNotBlank()) {
                                 Text(peerNote, fontSize = 12.sp, color = OyoCss.mutedForeground)
+                            }
+                            peers.forEach { person ->
+                                val personPhone = person.str("phone").filter { ch -> ch.isDigit() }.takeLast(9)
+                                Panel(Modifier.fillMaxWidth()) {
+                                    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) {
+                                        val newId = "oyo-$personPhone"
+                                        if (customers.none { it.id == newId }) {
+                                            repository.addContact(Contact(newId, person.str("name").ifBlank { "مشترك أويو" }, personPhone, Contact.ContactType.CUSTOMER, 0L))
+                                        }
+                                        customerId = newId
+                                        customerQuery = ""
+                                    }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
+                                            Glyph("person", OyoCss.primary, Modifier.size(20.dp))
+                                        }
+                                        Column(Modifier.weight(1f)) {
+                                            Text("${person.str("name")} · $personPhone", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                            val bits = listOf(person.str("shop_name"), person.str("activity"), person.str("governorate"), person.str("market"))
+                                                .filter { it.isNotBlank() }.joinToString(" · ")
+                                            if (bits.isNotBlank()) Text(bits, fontSize = 11.5.sp, color = OyoCss.mutedForeground, maxLines = 2)
+                                        }
+                                        Glyph("plus", OyoCss.primary, Modifier.size(18.dp))
+                                    }
+                                }
                             }
                         }
                         item {

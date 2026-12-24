@@ -115,6 +115,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var showStaff by remember { mutableStateOf(false) }
     var showShops by remember { mutableStateOf(false) }
     var staffDesk by remember { mutableStateOf<JsonObject?>(null) }
+    var showStaffLogin by remember { mutableStateOf(false) }
     val additional = active?.takeIf { it.startsWith("shop_") && binding=="none" }
     // A single repository instance per branch, shared by navigation and sync.
     var branchRevision by remember { mutableStateOf(0) }
@@ -247,7 +248,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         },canEnableBook={ scope,phone -> bookEligible(scope,phone) },
                         syncEnabled=if(appMode==AppMode.PERSONAL)personalLink.syncEnabled.value else businessLink.syncEnabled.value)}
                 } else when (appMode) {
-                    AppMode.NONE -> if (staffDesk != null) StaffPosScreen(staffDesk!!, onExit = { staffDesk = null }) else if (onboarding && books != null && binding == "none" && !demoShowcase) {
+                    AppMode.NONE -> if (showStaffLogin) StaffLoginScreen(onExit = { showStaffLogin = false }, onEntered = { showStaffLogin = false; staffDesk = it }) else if (staffDesk != null) StaffPosScreen(staffDesk!!, onExit = { staffDesk = null }) else if (onboarding && books != null && binding == "none" && !demoShowcase) {
                         OnboardingScreen(
                             initialName = person?.profile?.name.orEmpty(),
                             initialPhone = person?.profile?.phone.orEmpty(),
@@ -270,7 +271,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             onExisting = { onboarding = false },
                         )
                     } else ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
-                        books.takeIf { binding=="none" }, onOnboarding = { onboarding = true }, onOpenDesk = { staffDesk = it }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
+                        books.takeIf { binding=="none" }, onOnboarding = { onboarding = true }, onOpenDesk = { staffDesk = it }, onStaffLogin = { showStaffLogin = true }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
                         demoShowcase=false; previousBook=active?.takeUnless { it=="personal" }
                         active=id
                         selectedTab=0

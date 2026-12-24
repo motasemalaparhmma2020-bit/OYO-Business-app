@@ -43,6 +43,7 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
     onDemo: (() -> Unit)? = null,
     onOnboarding: (() -> Unit)? = null,
     onOpenDesk: ((JsonObject) -> Unit)? = null,
+    onStaffLogin: (() -> Unit)? = null,
     onOpen: (String) -> Unit) {
     // Work accounts (POS desks) offered to a delegated employee next to his personal account.
     val deskCall = postingReader()
@@ -119,6 +120,7 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
                 Text("يمكنك التبديل لاحقًا من «حسابي»",color=OyoCss.mutedForeground,fontSize=14.sp)
             }
             if(onOnboarding!=null)TextButton({onOnboarding()}){Text("إنشاء حساب جديد / شاشات التسجيل",fontWeight=FontWeight.Bold)}
+            if(onStaffLogin!=null)TextButton({onStaffLogin()}){Text("دخول موظف نقطة البيع (اسم المستخدم)",fontWeight=FontWeight.Bold)}
         }
     }
     if(naming && books!=null) AlertDialog(onDismissRequest={naming=false},title={Text("إضافة محل محلي")},

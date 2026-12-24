@@ -655,6 +655,18 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         pushEvent('staffsale:'+b.owner+':'+at,b.owner)
         return ok({saved:true,amount})
       }
+      if(b.op==='staffSales'){
+        const rows=q("SELECT s.id AS id,s.amount AS amount,s.items AS items,s.at AS at,u.name AS name,u.phone AS phone FROM staff_sales s JOIN users u ON u.id=s.staff WHERE s.owner=? ORDER BY s.at DESC LIMIT 30").all(u.id)
+        return ok({sales:rows})
+      }
+      if(b.op==='search'){
+        const raw=String(b.q||'').trim().slice(0,60)
+        check(raw.length>=2,'أدخل حرفين على الأقل للبحث في الدليل')
+        limit('search'+u.id,60,60000)
+        const like='%'+raw.replace(/[%_]/g,' ')+'%'
+        const people=q("SELECT id,name,phone,kind,shop_name,activity,activity_type,governorate,district,azla,area,market FROM users WHERE id<>? AND (name LIKE ? OR shop_name LIKE ? OR activity LIKE ? OR governorate LIKE ? OR market LIKE ?) ORDER BY name LIMIT 12").all(u.id,like,like,like,like,like)
+        return ok({people})
+      }
       if(b.op==='logout'){
         q('DELETE FROM push_devices WHERE session=?').run(token)
         q('DELETE FROM sessions WHERE token=?').run(token)

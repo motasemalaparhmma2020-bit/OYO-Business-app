@@ -63,6 +63,7 @@ internal fun StaffScreen(onClose: () -> Unit) {
     var members by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var owners by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var log by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
+    var sales by remember { mutableStateOf<List<JsonObject>>(emptyList()) }
     var phone by remember { mutableStateOf("") }
     var role by remember { mutableStateOf("cashier") }
     var busy by remember { mutableStateOf(false) }
@@ -81,6 +82,9 @@ internal fun StaffScreen(onClose: () -> Unit) {
         members = (team["members"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
         owners = (team["owners"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
         log = runCatching { api(call, req("teamLog", uid)) as? JsonArray }.getOrNull()?.mapNotNull { it as? JsonObject }.orEmpty()
+        sales = runCatching {
+            (api(call, req("staffSales", uid)) as JsonObject)["sales"] as? JsonArray
+        }.getOrNull()?.mapNotNull { it as? JsonObject }.orEmpty()
     }
 
     fun run(action: suspend () -> Unit) {
@@ -167,6 +171,21 @@ internal fun StaffScreen(onClose: () -> Unit) {
                             }.padding(horizontal = 12.dp, vertical = 6.dp),
                             fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoCss.destructive)
                     }
+                }
+            }
+        }
+
+        Panel(Modifier.fillMaxWidth()) {
+            Text("مبيعات الموظفين (${sales.size})", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+            if (sales.isEmpty()) Text("لا توجد مبيعات مرسلة من الموظفين بعد.", fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+            sales.take(12).forEach { row ->
+                val at = row["at"]?.toString()?.trim('"')?.toLongOrNull()
+                val amount = row.str("amount").toLongOrNull()
+                Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Text((row.str("name").ifBlank { "موظف" }) + " · " + (amount?.rials() ?: row.str("amount")),
+                        fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
+                    Text((at?.let { personalDate(it) } ?: "") + (if (row.str("items").isNotBlank()) " · " + row.str("items") else ""),
+                        fontSize = 11.5.sp, color = OyoCss.mutedForeground, maxLines = 2)
                 }
             }
         }
