@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-    <base href="/release/ed9ccd4f09e90eb3f934fa736e3f6c66/">
-    <meta name="oyo-build" content="b4627bb5c7b8616a85297dd809636961a8d438a3">
+    <base href="/release/55eccdaa83d1db78ff8b1afe080e6db1/">
+    <meta name="oyo-build" content="65f25ee82d8138c5556a4511f42af254aecce797">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>OYO Business OS</title>
@@ -15,20 +15,63 @@
     <link rel="icon" href="favicon.ico">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link type="text/css" rel="stylesheet" href="styles.css">
+    <style>
+        #oyo-boot{position:fixed;inset:0;background:#F5F7FA;overflow:hidden;text-align:right}
+        .sk-shell{width:100%;max-width:480px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 16px 0;box-sizing:border-box}
+        .sk-shimmer{display:block;background:linear-gradient(90deg,#E6ECF5 20%,#F2F6FB 40%,#E6ECF5 60%);background-size:300% 100%;animation:sk-shine 1.1s linear infinite}
+        @keyframes sk-shine{0%{background-position:100% 0}100%{background-position:-100% 0}}
+        .sk-top{display:flex;align-items:center;gap:10px;height:44px}
+        .sk-logo{font:800 19px system-ui,sans-serif;color:#1677FF;letter-spacing:-.5px;direction:ltr}
+        .sk-sub{font:600 9px system-ui,sans-serif;color:#6B7280;direction:ltr;margin-top:-2px}
+        .sk-name{height:14px;border-radius:7px;flex:1;max-width:170px}
+        .sk-round{width:28px;height:28px;border-radius:50%}
+        .sk-hero{height:74px;border-radius:22px;background:#E9F1FF;margin-top:12px;position:relative;overflow:hidden}
+        .sk-tiles{display:flex;gap:10px;margin-top:14px}
+        .sk-tile{flex:1;height:78px;border-radius:22px;background:#fff;box-shadow:0 2px 8px rgba(22,119,255,.05);
+            display:flex;align-items:center;justify-content:center}
+        .sk-tile i{width:30px;height:30px;border-radius:10px}
+        .sk-rows{margin-top:16px;display:flex;flex-direction:column;gap:10px}
+        .sk-row{height:62px;border-radius:22px;background:#fff;box-shadow:0 2px 8px rgba(22,119,255,.05);display:flex;align-items:center;gap:12px;padding:0 14px}
+        .sk-row i:first-child{width:36px;height:36px;border-radius:12px}
+        .sk-row i:last-child{height:12px;border-radius:6px;flex:1;max-width:120px}
+        #oyo-boot-foot{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 22px);text-align:center}
+        #oyo-boot-status{text-align:center;font:13px system-ui,sans-serif;color:#6B7280;margin:0;padding:0 20px}
+        .sk-bar{position:fixed;top:0;left:0;right:0;height:2px;background:#E0EDFF;overflow:hidden}
+        .sk-bar span{display:block;width:38%;height:100%;background:#1677FF;border-radius:2px;animation:sk-slide 1.05s ease-in-out infinite}
+        @keyframes sk-slide{0%{transform:translateX(160%)}100%{transform:translateX(-160%)}}
+        @media (prefers-reduced-motion:reduce){.sk-shimmer,.sk-bar span{animation:none}}
+    </style>
 </head>
-<body style="background:#F5F7FA;text-align:center;align-content:center">
-    <div id="oyo-boot" role="status" style="padding:20px">
-        <div dir="ltr" style="font:700 30px system-ui;color:#1677FF;letter-spacing:-1px">OYO</div>
-        <div dir="ltr" style="font:600 11px system-ui;color:#1F2937;margin-top:-2px">Business OS</div>
-        <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 50 50" role="presentation" style="margin-top:16px">
-            <circle cx="25" cy="25" r="20" stroke="#E0EDFF" stroke-width="4" fill="none"/>
-            <circle cx="25" cy="25" r="20" stroke="#1677FF" stroke-width="4" fill="none" stroke-linecap="round"
-                    stroke-dasharray="90 125">
-                <animateTransform attributeName="transform" type="rotate" from="0 25 25" to="360 25 25" dur="1s"
-                                  repeatCount="indefinite"/>
-            </circle>
-        </svg>
-        <p id="oyo-boot-status" style="font:13px system-ui;color:#6B7280">جاري تشغيل أويو وتحميل محرك العرض…</p>
+<body style="background:#F5F7FA;margin:0">
+    <div id="oyo-boot" role="status" aria-live="polite">
+        <div class="sk-bar"><span></span></div>
+        <div class="sk-shell">
+            <div class="sk-top">
+                <div>
+                    <div class="sk-logo">OYO</div>
+                    <div class="sk-sub">Business OS</div>
+                </div>
+                <span class="sk-name sk-shimmer"></span>
+                <span class="sk-round sk-shimmer"></span>
+                <span class="sk-round sk-shimmer"></span>
+            </div>
+            <div class="sk-hero"></div>
+            <div class="sk-tiles">
+                <div class="sk-tile"><i class="sk-shimmer"></i></div>
+                <div class="sk-tile"><i class="sk-shimmer"></i></div>
+                <div class="sk-tile"><i class="sk-shimmer"></i></div>
+                <div class="sk-tile"><i class="sk-shimmer"></i></div>
+            </div>
+            <div class="sk-rows">
+                <div class="sk-row"><i class="sk-shimmer"></i><i class="sk-shimmer"></i></div>
+                <div class="sk-row"><i class="sk-shimmer"></i><i class="sk-shimmer"></i></div>
+                <div class="sk-row"><i class="sk-shimmer"></i><i class="sk-shimmer"></i></div>
+                <div class="sk-row"><i class="sk-shimmer"></i><i class="sk-shimmer"></i></div>
+            </div>
+        </div>
+        <div id="oyo-boot-foot">
+            <p id="oyo-boot-status">لحظات…</p>
+        </div>
     </div>
     <script type="application/javascript" src="offline-register.js"></script>
     <script type="application/javascript" src="personal-storage.js"></script>
@@ -36,19 +79,19 @@
     <script src="connect-launch.js"></script>
     <script type="application/javascript" src="webApp.js"></script>
     <script>
-      // Never leave the user on a silent loader: after 20s explain the slow connection and offer retry.
+      // Never leave the user on a silent loader: after 8s explain the slow start and offer retry.
       setTimeout(function () {
-        var boot = document.getElementById('oyo-boot');
-        if (!boot || document.getElementById('oyo-retry')) return;
+        var foot = document.getElementById('oyo-boot-foot');
+        if (!foot || document.getElementById('oyo-retry')) return;
         var status = document.getElementById('oyo-boot-status');
-        if (status) status.textContent = 'الاتصال بطيء… التطبيق يُحمَّل لأول مرة فقط ويُحفظ بعدها على جهازك.';
+        if (status) status.textContent = 'الاتصال بطيء… التطبيق يُفتح لأول مرة فقط ويُحفظ بعدها على جهازك.';
         var btn = document.createElement('button');
         btn.id = 'oyo-retry';
         btn.textContent = 'إعادة المحاولة';
-        btn.style.cssText = 'margin-top:14px;padding:10px 24px;border:0;border-radius:22px;background:#1677FF;color:#fff;font:700 14px system-ui';
+        btn.style.cssText = 'margin-top:10px;padding:10px 24px;border:0;border-radius:22px;background:#1677FF;color:#fff;font:700 14px system-ui';
+        foot.appendChild(btn);
         btn.onclick = function () { location.reload(); };
-        boot.appendChild(btn);
-      }, 20000);
+      }, 8000);
     </script>
 </body>
 </html>
