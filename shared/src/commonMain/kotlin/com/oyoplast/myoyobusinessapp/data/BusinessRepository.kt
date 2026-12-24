@@ -672,6 +672,23 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     fun addContact(contact: Contact): Boolean = transact(BusinessAction.CONTACT) { addContactInternal(contact) }
 
+    /** OYO-CRM-01 (B6): rename or re-phone a party. Balance, type and history are never touched. */
+    fun updateContact(id: String, name: String, phone: String): Boolean =
+        transact(BusinessAction.CONTACT) {
+            val index = contactRows.indexOfFirst { it.id == id }
+            val cleanName = name.trim()
+            val cleanPhone = phone.trim()
+            when {
+                index < 0 -> false
+                cleanName.isEmpty() || cleanName.length > 120 || cleanPhone.length > 30 -> false
+                cleanPhone.isNotEmpty() && contactRows.any { it.id != id && it.phone == cleanPhone } -> false
+                else -> {
+                    contactRows[index] = contactRows[index].copy(name = cleanName, phone = cleanPhone)
+                    true
+                }
+            }
+        }
+
     /** A user-added account counts as an expense category only when it lives under G52. */
     private fun customExpenseAccount(code: String?): String? {
         val key = code?.trim().orEmpty()
