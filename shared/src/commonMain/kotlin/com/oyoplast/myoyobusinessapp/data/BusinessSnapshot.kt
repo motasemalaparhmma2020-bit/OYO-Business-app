@@ -128,7 +128,7 @@ internal object BusinessSnapshotCodec {
             StoreOrder(id, customerName, customerPhone, lines, long(), long(), get(),
                 StoreOrder.Status.valueOf(get()), nullable())
         } else emptyList()
-        val accounts = if (version in listOf("OYO-BUSINESS-10","OYO-BUSINESS-11"),"OYO-BUSINESS-11") list {
+        val accounts = if (version in listOf("OYO-BUSINESS-10","OYO-BUSINESS-11")) list {
             ChartAccount(get(), get(), Account.AccountType.valueOf(get()), get().ifBlank { null }, long() == 1L)
         } else emptyList()
         val taxRate = if (version == "OYO-BUSINESS-11") long() else 0L
