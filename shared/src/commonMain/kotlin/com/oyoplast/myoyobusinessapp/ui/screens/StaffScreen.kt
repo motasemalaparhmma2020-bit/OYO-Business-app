@@ -32,6 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.model.InvoiceItem
+import kotlinx.serialization.json.Json
+import kotlin.math.roundToLong
 import com.oyoplast.myoyobusinessapp.data.personalDate
 import com.oyoplast.myoyobusinessapp.ui.ExchangeException
 import com.oyoplast.myoyobusinessapp.ui.api
@@ -48,6 +52,16 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.put
 
+/** OYO-STAFF-03: cashier sales arrive as JSON lines; older ones are plain text notes. */
+private fun staffSaleItems(raw: String): String {
+    val array = runCatching { Json.parseToJsonElement(raw) }.getOrNull() as? JsonArray ?: return raw
+    return array.mapNotNull { element ->
+        val obj = element as? JsonObject ?: return@mapNotNull null
+        val name = obj.str("name").ifBlank { obj.str("id") }
+        name + " ×" + obj.str("qty")
+    }.joinToString(" · ")
+}
+
 private val staffRoles = listOf(
     "cashier" to "كاشير — بيع وتحصيل",
     "purchaser" to "مسؤول مشتريات",
@@ -56,7 +70,7 @@ private val staffRoles = listOf(
 
 /** Owner side of the OYO team: delegate a registered phone as staff, review, or remove. */
 @Composable
-internal fun StaffScreen(onClose: () -> Unit) {
+internal fun StaffScreen(repository: BusinessRepository, onClose: () -> Unit) {
     val call = postingReader()
     val scope = rememberCoroutineScope()
     var uid by remember { mutableStateOf("") }
@@ -97,6 +111,39 @@ internal fun StaffScreen(onClose: () -> Unit) {
             catch (_: Exception) { error = "تعذر الاتصال. تحقق من الإنترنت." }
             finally { busy = false }
         }
+    }
+
+    fun approveSale(row: JsonObject) = run {
+        val saleId = row.str("id")
+        val amount = row.str("amount").toLongOrNull() ?: 0L
+        val items = (runCatching { Json.parseToJsonElement(row.str("items")) }.getOrNull() as? JsonArray)
+            ?.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val productId = obj.str("id")
+                val qty = obj.str("qty").toDoubleOrNull() ?: return@mapNotNull null
+                val price = obj.str("price").toLongOrNull() ?: return@mapNotNull null
+                if (productId.isBlank() || qty <= 0.0 || price <= 0L) return@mapNotNull null
+                InvoiceItem(productId, obj.str("name"), qty, price, (qty * price).roundToLong())
+            }.orEmpty()
+        val total = items.sumOf { it.total }
+        if (items.isEmpty()) error = "هذا البيع بلا أصناف مرتبطة بالمخزون؛ ارفضه وأعد البيع من الكاشير."
+        else if (total != amount) error = "المبلغ المرسل (" + amount.rials() + ") لا يطابق مجموع الأصناف (" + total.rials() + ")."
+        else if (!repository.postStaffSale(saleId, null, null, items, amount, 0L))
+            error = "تعذر ترحيل البيع: راجع المخزون والأصناف في الدفتر."
+        else {
+            api(call, req("staffDecide", uid) {
+                put("id", saleId); put("approve", true); put("invoice", "INV-STAFF-" + saleId)
+            })
+            message = "تم اعتماد البيع وترحيله كفاتورة INV-STAFF-$saleId."
+            refresh()
+        }
+    }
+
+    fun rejectSale(row: JsonObject) = run {
+        val saleId = row.str("id")
+        api(call, req("staffDecide", uid) { put("id", saleId); put("approve", false) })
+        message = "تم رفض البيع $saleId."
+        refresh()
     }
 
     LaunchedEffect(Unit) { run { refresh() } }
@@ -181,11 +228,30 @@ internal fun StaffScreen(onClose: () -> Unit) {
             sales.take(12).forEach { row ->
                 val at = row["at"]?.toString()?.trim('"')?.toLongOrNull()
                 val amount = row.str("amount").toLongOrNull()
+                val status = row.str("status").ifBlank { "pending" }
                 Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
                     Text((row.str("name").ifBlank { "موظف" }) + " · " + (amount?.rials() ?: row.str("amount")),
                         fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
-                    Text((at?.let { personalDate(it) } ?: "") + (if (row.str("items").isNotBlank()) " · " + row.str("items") else ""),
+                    Text((at?.let { personalDate(it) } ?: "") +
+                        (if (row.str("items").isNotBlank()) " · " + staffSaleItems(row.str("items")) else ""),
                         fontSize = 11.5.sp, color = OyoCss.mutedForeground, maxLines = 2)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            when (status) { "approved" -> "معتمد"; "rejected" -> "مرفوض"; else -> "بانتظار الاعتماد" },
+                            fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+                            color = when (status) { "approved" -> OyoCss.success; "rejected" -> OyoCss.destructive; else -> OyoCss.warning },
+                        )
+                        if (status == "pending") {
+                            Text("اعتماد وترحيل", Modifier.clip(OyoRadius.pillShape).background(OyoCss.primarySoft)
+                                .clickable(enabled = !busy, role = Role.Button) { approveSale(row) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                            Text("رفض", Modifier.clip(OyoRadius.pillShape).background(OyoDangerSoft)
+                                .clickable(enabled = !busy, role = Role.Button) { rejectSale(row) }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoCss.destructive)
+                        }
+                    }
                 }
             }
         }

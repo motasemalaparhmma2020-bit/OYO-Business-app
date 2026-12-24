@@ -38,6 +38,12 @@ try{
   assert.equal(list.sales[0].status,'pending')
   assert.match(list.sales[0].items,/سكر/)
 
+  // The cashier only reads the catalog of a shop they are delegated to.
+  const catalog=(await staff('staffCatalog',{owner:ownerId}))
+  assert.equal(catalog.products.length,0)
+  await other('staffCatalog',{owner:ownerId},403)
+  await staff('staffCatalog',{owner:(await other('me')).id},403)
+
   // Another owner can neither decide nor see the queue.
   await other('staffDecide',{id:'sale-1',approve:true,invoice:'INV-STAFF-sale-1'},404)
   assert.equal((await other('staffSales',{})).sales.length,0)

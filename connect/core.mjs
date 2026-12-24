@@ -646,6 +646,15 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         const rows=q("SELECT m.owner AS ownerId,m.role AS role,u.name AS name,u.shop_name AS shop,u.activity AS activity,u.governorate AS governorate,u.market AS market,u.phone AS phone FROM members m JOIN users u ON u.id=m.owner WHERE m.staff=? AND m.role<>'remove'").all(u.id)
         return ok({desks:rows})
       }
+      if(b.op==='staffCatalog'){
+        const member=q("SELECT owner,role FROM members WHERE staff=? AND owner=? AND role<>'remove'").get(u.id,b.owner)
+        check(member,'لست مفوّضًا لدى هذا المحل',403)
+        const row=q('SELECT revision,body FROM store_catalogs WHERE owner=?').get(b.owner)
+        if(!row)return ok({revision:0,products:[]})
+        let products=[]
+        try{products=catalog(row.body)}catch(_){products=[]}
+        return ok({revision:row.revision,products})
+      }
       if(b.op==='staffSale'){
         limit('staffsale'+u.id,60,60000)
         const member=q("SELECT owner,role FROM members WHERE staff=? AND owner=? AND role<>'remove'").get(u.id,b.owner)

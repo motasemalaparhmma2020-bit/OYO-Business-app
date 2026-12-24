@@ -503,7 +503,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             Spacer(Modifier.height(24.dp))
                                         }
                                         5 -> Box(Modifier.fillMaxSize()){ReportsScreen(repository)}
-                                        24 -> if (showStaff) StaffScreen { showStaff = false } else if (showJournal && additional == null) ManualJournalScreen(repository) { showJournal = false } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                                        24 -> if (showStaff) StaffScreen(repository) { showStaff = false } else if (showJournal && additional == null) ManualJournalScreen(repository) { showJournal = false } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                                             verticalArrangement=Arrangement.spacedBy(12.dp)) {
                                             TextButton({open(directoryOrigin)}) { Text("رجوع إلى كافة الخدمات") }
                                             Panel(Modifier.fillMaxWidth()) {
