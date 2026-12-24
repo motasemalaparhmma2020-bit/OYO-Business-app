@@ -80,7 +80,7 @@ class TaxTest {
         assertTrue(repo.setTax(500, false))
         assertTrue(repo.processSale("c", "عميل", listOf(line(2.0)), 0L, 0L))
         val sale = repo.invoices.single { it.type == Invoice.InvoiceType.SALE }
-        assertTrue(repo.returnInvoicePart("ret-1", sale.id, mapOf("p" to 2.0)))
+        assertTrue(repo.returnInvoicePart("1", sale.id, mapOf("p" to 2.0)))
         val credit = repo.invoices.single { it.type == Invoice.InvoiceType.SALE_RETURN }
         assertEquals(2100L, credit.totalAmount)
         assertEquals(100L, credit.taxAmount)
@@ -96,7 +96,7 @@ class TaxTest {
         assertTrue(repo.setTax(500, false))
         assertTrue(repo.processPurchase("s", "مورد", listOf(line(10.0, 400L)), 0L))
         val purchase = repo.invoices.single()
-        assertTrue(repo.returnInvoicePart("ret-2", purchase.id, mapOf("p" to 10.0)))
+        assertTrue(repo.returnInvoicePart("2", purchase.id, mapOf("p" to 10.0)))
         val accounts = repo.accountingEngine.getAccounts().associateBy { it.id }
         assertEquals(0L, accounts.getValue("124").balance)
         assertEquals(0L, accounts.getValue("102").balance)
