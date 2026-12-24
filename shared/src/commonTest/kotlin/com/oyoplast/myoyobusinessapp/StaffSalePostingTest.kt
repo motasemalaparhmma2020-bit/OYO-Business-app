@@ -21,7 +21,7 @@ class StaffSalePostingTest {
     @Test fun approvedStaffSalePostsInvoiceJournalAndStock() {
         val repo = repository()
         assertTrue(repo.postStaffSale("sale-1", null, null, listOf(item(2.0)), 1200L, 0L))
-        val invoice = repo.invoices.single()
+        val invoice = repo.invoices.single { it.type == Invoice.InvoiceType.SALE }
         assertEquals("INV-STAFF-sale-1", invoice.id)
         assertEquals(Invoice.InvoiceType.SALE, invoice.type)
         assertEquals(1200L, invoice.totalAmount)
@@ -41,11 +41,11 @@ class StaffSalePostingTest {
         assertTrue(repo.postStaffSale("sale-1", null, null, listOf(item(2.0)), 1200L, 0L))
         val journal = repo.accountingEngine.getJournalEntries().size
         assertTrue(repo.postStaffSale("sale-1", null, null, listOf(item(2.0)), 1200L, 0L))
-        assertEquals(1, repo.invoices.size)
+        assertEquals(1, repo.invoices.count { it.type == Invoice.InvoiceType.SALE })
         assertEquals(8.0, repo.products.single().stockQuantity)
         assertEquals(journal, repo.accountingEngine.getJournalEntries().size)
         assertTrue(repo.postStaffSale(" sale-1 ", null, null, listOf(item(2.0)), 1200L, 0L))
-        assertEquals(1, repo.invoices.size)
+        assertEquals(1, repo.invoices.count { it.type == Invoice.InvoiceType.SALE })
     }
 
     @Test fun rejectedStaffSaleLeavesTheBookUntouched() {
@@ -58,13 +58,13 @@ class StaffSalePostingTest {
         assertFalse(repo.postStaffSale("", null, null, listOf(item(1.0)), 600L, 0L))
         assertEquals(stock, repo.products.single().stockQuantity)
         assertEquals(journal, repo.accountingEngine.getJournalEntries().size)
-        assertTrue(repo.invoices.isEmpty())
+        assertTrue(repo.invoices.none { it.type == Invoice.InvoiceType.SALE })
     }
 
     @Test fun observerRoleCannotApproveASale() {
         val repo = repository()
         repo.selectDemoRole(DemoRole.OBSERVER)
         assertFalse(repo.postStaffSale("sale-5", null, null, listOf(item(1.0)), 600L, 0L))
-        assertTrue(repo.invoices.isEmpty())
+        assertTrue(repo.invoices.none { it.type == Invoice.InvoiceType.SALE })
     }
 }

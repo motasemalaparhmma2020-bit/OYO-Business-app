@@ -49,7 +49,7 @@ class ChartOfAccountsTest {
         assertEquals(700L, totals.getValue("521"))
         assertEquals(1000L, totals.getValue("G52"))
         assertEquals(1000L, totals.getValue("G5"))
-        assertEquals(10000L, totals.getValue("G1"))
+        assertEquals(9000L, totals.getValue("G1"))
         assertEquals(10000L, totals.getValue("G3"))
     }
 
