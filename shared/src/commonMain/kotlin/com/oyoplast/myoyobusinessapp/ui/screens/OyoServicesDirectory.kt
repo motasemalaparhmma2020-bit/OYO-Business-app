@@ -61,7 +61,7 @@ internal val OyoDirectoryServices = listOf(
     OyoHomeService("settings", "الإعدادات", "gear", 24),
     // Advanced accounting modules — each tile is enabled when its screen and posting rules land.
     OyoHomeService("accounts", "دليل الحسابات", "clipboard", 36),
-    OyoHomeService("vat", "الضريبة", "receipt", -1),
+    OyoHomeService("vat", "الضريبة", "receipt", 37),
     OyoHomeService("aging", "أعمار الديون", "clock", -1),
     OyoHomeService("payroll", "الرواتب", "people", -1),
     OyoHomeService("assets", "الأصول الثابتة", "building", -1),
