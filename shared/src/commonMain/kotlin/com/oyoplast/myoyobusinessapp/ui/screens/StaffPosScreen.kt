@@ -151,13 +151,13 @@ internal fun StaffPosScreen(desk: JsonObject, onExit: () -> Unit) {
                                 Text(price.rials() + " · متاح " + product.str("stock"), fontSize = 11.5.sp,
                                     color = OyoCss.mutedForeground)
                             }
-                            Box(Modifier.size(34.dp).clip(CircleShape).background(OyoCss.secondary).oyoTap {
+                            Box(Modifier.size(34.dp).clip(CircleShape).background(OyoCss.secondary).oyoTap(onClick = {
                                 if (qty <= 1) cart.remove(id) else cart[id] = qty - 1
-                            }, contentAlignment = Alignment.Center) { Glyph("close", OyoCss.foreground, Modifier.size(14.dp)) }
+                            }), contentAlignment = Alignment.Center) { Glyph("close", OyoCss.foreground, Modifier.size(14.dp)) }
                             Text(qty.toString(), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
-                            Box(Modifier.size(34.dp).clip(CircleShape).background(OyoCss.primarySoft).oyoTap {
+                            Box(Modifier.size(34.dp).clip(CircleShape).background(OyoCss.primarySoft).oyoTap(onClick = {
                                 cart[id] = qty + 1
-                            }, contentAlignment = Alignment.Center) { Glyph("plus", OyoCss.primary, Modifier.size(14.dp)) }
+                            }), contentAlignment = Alignment.Center) { Glyph("plus", OyoCss.primary, Modifier.size(14.dp)) }
                         }
                     }
                 }

@@ -60,7 +60,7 @@ internal fun ChartOfAccountsScreen(repository: BusinessRepository, onBack: () ->
                 Text("الشجرة المحاسبية وأرصدة الحسابات", fontSize = 12.5.sp, color = OyoCss.mutedForeground)
             }
             Box(Modifier.size(40.dp).clip(CircleShape).background(OyoCss.primarySoft)
-                .oyoTap { adding = true; error = ""; message = "" }, contentAlignment = Alignment.Center) {
+                .oyoTap(onClick = { adding = true; error = ""; message = "" }), contentAlignment = Alignment.Center) {
                 Glyph("plus", OyoCss.primary, Modifier.size(18.dp))
             }
         }
@@ -72,7 +72,7 @@ internal fun ChartOfAccountsScreen(repository: BusinessRepository, onBack: () ->
                 val total = totals[node.code] ?: 0L
                 val mine = node.postable && custom.any { it.code == node.code }
                 Panel(Modifier.fillMaxWidth().padding(start = (depth * 14).dp)
-                    .then(if (mine) Modifier.oyoTap { renaming = node; error = ""; message = "" } else Modifier)) {
+                    .then(if (mine) Modifier.oyoTap(onClick = { renaming = node; error = ""; message = "" }) else Modifier)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (node.postable) {
