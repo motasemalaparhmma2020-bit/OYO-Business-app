@@ -52,6 +52,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE TABLE IF NOT EXISTS account_branches(uid TEXT NOT NULL REFERENCES users,scope TEXT NOT NULL,label TEXT NOT NULL,PRIMARY KEY(uid,scope));
     INSERT OR IGNORE INTO account_books SELECT id,CASE WHEN kind='personal' THEN 'personal' ELSE 'business' END FROM users;
     CREATE TABLE IF NOT EXISTS members(owner TEXT REFERENCES users,staff TEXT REFERENCES users,role TEXT,PRIMARY KEY(owner,staff));
+    CREATE TABLE IF NOT EXISTS staff_logins(username TEXT PRIMARY KEY,staff TEXT NOT NULL,owner TEXT NOT NULL,phone TEXT NOT NULL,salt TEXT NOT NULL,hash TEXT NOT NULL,created INTEGER,changed INTEGER);
     CREATE TABLE IF NOT EXISTS teamlog(seq INTEGER PRIMARY KEY,owner TEXT,actor TEXT,target TEXT,operation TEXT,at INTEGER);
     CREATE TABLE IF NOT EXISTS used_passes(session TEXT PRIMARY KEY,expires INTEGER);
     CREATE TABLE IF NOT EXISTS passes(k TEXT PRIMARY KEY,owner TEXT,actor TEXT,session TEXT,expires INTEGER,active INTEGER);
@@ -103,6 +104,11 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   const hasBook=(uid,scope)=>['personal','business'].includes(scope)&&!!q('SELECT 1 FROM account_books WHERE uid=? AND scope=?').get(uid,scope)
   const ownScope=(u,scope)=>{const selected=scope||defaultScope(u);check(hasBook(u.id,selected),'الدفتر غير مفعّل لهذا الحساب',403);return selected}
   // Subscriber shop profile: the public data every other subscriber sees when searching this phone.
+  async function hashSecret(password,salt){
+    const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits'])
+    const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:120000,hash:'SHA-256'},key,256))
+    return Buffer.from(bits).toString('base64')
+  }
   function saveProfile(uid,raw){
     const p=raw&&typeof raw==='object'?raw:{}
     const text=(k,msg,max)=>{const v=p[k];check(clean(v,max),msg);return v.trim()}
@@ -613,6 +619,21 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         res.setHeader('Set-Cookie',[cookie+'='+key+flags+'; Max-Age=2592000',deviceCookie+'='+deviceKey+flags+'; Max-Age=31536000'])
         return ok({id:user.id})
       }
+      if(b.op==='staffLogin'){
+        limit('stafflogin'+String(b.username||'').slice(0,40),30,60000)
+        const username=String(b.username||'').trim().toLowerCase()
+        const row=q('SELECT * FROM staff_logins WHERE username=?').get(username)
+        check(row,'اسم المستخدم أو كلمة المرور غير صحيحة',401)
+        check(typeof b.phone==='string'&&phone(b.phone),'أدخل رقم هاتفك')
+        check(row.phone===b.phone,'اسم المستخدم أو كلمة المرور غير صحيحة',401)
+        const hash=await hashSecret(String(b.password||''),new Uint8Array(Buffer.from(row.salt,'base64')))
+        check(hash===row.hash,'اسم المستخدم أو كلمة المرور غير صحيحة',401)
+        const member=q('SELECT role FROM members WHERE owner=? AND staff=?').get(row.owner,row.staff)
+        check(member,'تم إلغاء تفويض هذا الموظف لدى المحل',403)
+        const owner=q('SELECT id,name,phone,shop_name,activity,governorate,market FROM users WHERE id=?').get(row.owner)
+        return ok({role:member.role,owner:{id:owner.id,name:owner.name,phone:owner.phone,
+          shop:owner.shop_name||owner.name,activity:owner.activity||'',governorate:owner.governorate||'',market:owner.market||''}})
+      }
       check(u&&who(token),'سجّل الدخول',401)
       if(b.op==='logout'){
         q('DELETE FROM push_devices WHERE session=?').run(token)
@@ -713,6 +734,30 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
           q('INSERT INTO teamlog(owner,actor,target,operation,at) VALUES(?,?,?,?,?)').run(u.id,u.id,staff.id,b.role,Date.now())
         })
         notify(staff.id,u.id);return ok({})
+      }
+      if(b.op==='staffCredential'){
+        check(hasBook(u.id,'business'),'الحساب التجاري مطلوب',403)
+        check(phone(b.phone)&&['cashier','purchaser','observer'].includes(b.role),'اختر موظفًا ودورًا صحيحًا')
+        const staff=q('SELECT id FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
+        check(staff,'اختر حساب موظف مسجلًا',404)
+        const username=String(b.username||'').trim().toLowerCase()
+        check(/^[a-z0-9._]{3,32}$/.test(username),'اسم المستخدم: 3-32 حرفًا إنجليزيًا صغيرًا أو أرقامًا أو . _ فقط')
+        const password=String(b.password||'')
+        check(password.length>=6&&password.length<=64,'كلمة المرور من 6 أحرف على الأقل')
+        limit('staffcred'+u.id,20,60000)
+        const owned=q('SELECT owner FROM staff_logins WHERE username=?').get(username)
+        check(!owned||owned.owner===u.id,'اسم المستخدم مستخدم سابقًا لدى محل آخر',409)
+        const salt=crypto.getRandomValues(new Uint8Array(16))
+        const hash=await hashSecret(password,salt)
+        tx(()=>{
+          q('DELETE FROM passes WHERE owner=? AND actor=?').run(u.id,staff.id)
+          q('INSERT OR REPLACE INTO members VALUES(?,?,?)').run(u.id,staff.id,b.role)
+          q('INSERT OR REPLACE INTO staff_logins(username,staff,owner,phone,salt,hash,created,changed) VALUES(?,?,?,?,?,?,?,?)')
+            .run(username,staff.id,u.id,b.phone,Buffer.from(salt).toString('base64'),hash,Date.now(),Date.now())
+          q('INSERT INTO teamlog(owner,actor,target,operation,at) VALUES(?,?,?,?,?)').run(u.id,u.id,staff.id,'credential:'+username,Date.now())
+        })
+        pushEvent('staff:'+u.id+':'+Date.now(),staff.id)
+        return ok({username,phone:b.phone,role:b.role})
       }
       if(b.op==='teamLog'){
         check(hasBook(u.id,'business'),'غير مصرح',403)

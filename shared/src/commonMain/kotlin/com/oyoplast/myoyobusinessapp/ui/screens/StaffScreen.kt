@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.personalDate
@@ -65,6 +68,9 @@ internal fun StaffScreen(onClose: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
+    var credMember by remember { mutableStateOf<JsonObject?>(null) }
+    var credUser by remember { mutableStateOf("") }
+    var credPass by remember { mutableStateOf("") }
 
     suspend fun refresh() {
         if (uid.isBlank()) {
@@ -145,15 +151,22 @@ internal fun StaffScreen(onClose: () -> Unit) {
                             fontSize = 12.sp, color = OyoCss.mutedForeground)
                         Text(memberPhone, fontSize = 11.5.sp, color = OyoCss.mutedForeground)
                     }
-                    Text("إلغاء", Modifier.clip(OyoRadius.pillShape).background(OyoDangerSoft)
-                        .clickable(enabled = !busy, role = Role.Button) {
-                            run {
-                                api(call, req("assign", uid) { put("phone", memberPhone); put("role", "remove") })
-                                message = "تم إلغاء تفويض الموظف."
-                                refresh()
-                            }
-                        }.padding(horizontal = 12.dp, vertical = 6.dp),
-                        fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoCss.destructive)
+                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("بيانات الدخول", Modifier.clip(OyoRadius.pillShape).background(OyoCss.primarySoft)
+                            .clickable(enabled = !busy, role = Role.Button) {
+                                credMember = member; credUser = ""; credPass = ""; error = ""; message = ""
+                            }.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                        Text("إلغاء", Modifier.clip(OyoRadius.pillShape).background(OyoDangerSoft)
+                            .clickable(enabled = !busy, role = Role.Button) {
+                                run {
+                                    api(call, req("assign", uid) { put("phone", memberPhone); put("role", "remove") })
+                                    message = "تم إلغاء تفويض الموظف."
+                                    refresh()
+                                }
+                            }.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoCss.destructive)
+                    }
                 }
             }
         }
@@ -181,5 +194,39 @@ internal fun StaffScreen(onClose: () -> Unit) {
 
         if (error.isNotBlank()) Text(error, color = OyoCss.destructive, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         if (message.isNotBlank()) Text(message, color = OyoCss.success, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+
+    credMember?.let { member ->
+        AlertDialog(
+            onDismissRequest = { if (!busy) credMember = null },
+            title = { Text("بيانات دخول الموظف") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("أنشئ اسم مستخدم وكلمة مرور للموظف ${member.str("name")}. تصله دعوة في التطبيق لبدء العمل في نقطة البيع.",
+                        fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+                    OutlinedTextField(credUser, { credUser = it.filter { ch -> ch.isLetterOrDigit() || ch == '.' || ch == '_' }.take(32) },
+                        Modifier.fillMaxWidth(), label = { Text("اسم المستخدم") }, singleLine = true)
+                    OutlinedTextField(credPass, { credPass = it.take(64) }, Modifier.fillMaxWidth(),
+                        label = { Text("كلمة المرور") }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    Text("الرقم المرتبط: ${member.str("phone")} · كلمة المرور 6 أحرف على الأقل.", fontSize = 11.5.sp, color = OyoCss.mutedForeground)
+                    if (error.isNotBlank()) Text(error, color = OyoCss.destructive, fontSize = 12.5.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = !busy && credUser.length >= 3 && credPass.length >= 6, onClick = {
+                    run {
+                        val target = member
+                        api(call, req("staffCredential", uid) {
+                            put("phone", target.str("phone")); put("role", target.str("role"))
+                            put("username", credUser.trim()); put("password", credPass)
+                        })
+                        message = "تم إنشاء اسم المستخدم ${credUser.trim()} وإرسال إشعار للموظف."
+                        credMember = null
+                        refresh()
+                    }
+                }) { Text("حفظ وإرسال الدعوة") }
+            },
+            dismissButton = { TextButton(onClick = { credMember = null }, enabled = !busy) { Text("إلغاء") } },
+        )
     }
 }
