@@ -32,14 +32,4 @@ class AgingTest {
         assertEquals(3000L, row.current)       // C untouched
         assertEquals(4500L, row.total)
     }
-
-    @Test fun returnsReduceTheOriginalInvoiceAndTotalsMatchTheContactBalance() {
-        val repo = BusinessRepository()
-        assertTrue(repo.addProduct(com.oyoplast.myoyobusinessapp.model.Product("p", "شاي", "1", 400, 1000, 0.0, "عام", "قطعة")))
-        assertTrue(repo.addContact(Contact("c", "أحمد", "", Contact.ContactType.CUSTOMER, 0)))
-        assertTrue(repo.addContact(Contact("s", "مورد", "", Contact.ContactType.SUPPLIER, 0)))
-        assertTrue(repo.processPurchase("s", "مورد", listOf(com.oyoplast.myoyobusinessapp.model.InvoiceItem("p", "شاي", 10.0, 400, 4000)), 0L))
-        assertTrue(repo.processSale("c", "أحمد", listOf(com.oyoplast.myoyobusinessapp.model.InvoiceItem("p", "شاي", 2.0, 1000, 2000)), 0L, 0L))
-        println("BAL " + repo.contacts.single { it.id == "c" }.balance)
-    }
 }
