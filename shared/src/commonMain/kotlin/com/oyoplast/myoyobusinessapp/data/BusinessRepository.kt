@@ -795,9 +795,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return total
     }
 
-    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH, atMillis: Long? = null): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds, atMillis = atMillis) }
+    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH, atMillis: Long? = null, notes: String = "", dueDate: Long? = null): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds, atMillis = atMillis, notes = notes, dueDate = dueDate) }
 
-    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, atMillis: Long? = null): Boolean {
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, atMillis: Long? = null, notes: String = "", dueDate: Long? = null): Boolean {
         val totalWithoutDiscount = fxPlan?.let{checkedAdd(it.total,it.discount)} ?: validTotal(items,externalId!=null) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val afterDiscount = totalWithoutDiscount - discount
@@ -853,7 +853,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         )
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.SALE,contactId,contactName?:"عميل نقدي",
-            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED,tax)
+            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate)
         val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.SALE_INVOICE,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مبيعات رقم $invoiceId",lines)
@@ -870,9 +870,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 
-    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds) }
+    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH, notes: String = "", dueDate: Long? = null): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds, notes = notes, dueDate = dueDate) }
 
-    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null): Boolean {
+    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, notes: String = "", dueDate: Long? = null): Boolean {
         val base = fxPlan?.total ?: validTotal(items,externalId!=null) ?: return false
         val rate = if (fxPlan == null) taxRateBp else 0L
         val tax = if (rate <= 0L) 0L else if (taxInclusive) prorate(base, rate, 10_000L + rate) ?: return false
@@ -918,7 +918,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.PURCHASE,supplierId,supplierName,
-            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED,tax)
+            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate)
         val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.PURCHASE_INVOICE,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مشريات رقم $invoiceId",lines)

@@ -66,7 +66,11 @@ data class Invoice(
     val timestamp: Long,
     val status: InvoiceStatus,
     /** OYO-TAX-01: VAT part already included in totalAmount. */
-    val taxAmount: Money = 0L
+    val taxAmount: Money = 0L,
+    /** OYO-INV-02 (B6): free note shown on the printed invoice. */
+    val notes: String = "",
+    /** OYO-INV-02 (B6): payment due date (epoch millis), null for cash or undated credit. */
+    val dueDate: Long? = null
 ) {
     enum class InvoiceType { SALE, PURCHASE, SALE_RETURN, PURCHASE_RETURN }
     enum class InvoiceStatus { COMPLETED, CANCELLED }

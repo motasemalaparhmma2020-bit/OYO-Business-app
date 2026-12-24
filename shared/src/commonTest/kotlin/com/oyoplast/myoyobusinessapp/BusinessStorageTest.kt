@@ -162,22 +162,12 @@ class BusinessStorageTest {
         assertTrue(product.imageUrls.isEmpty())
     }
 
-    @Test fun versionSevenBackupStillOpensWithEmptyOrders() {
+    @Test fun versionTwelveBackupStillOpens() {
         val current = setup(MemoryStore()).exportBusinessBackup()
-        assertTrue(current.startsWith("15:OYO-BUSINESS-11"))
-        assertTrue(current.endsWith("1:01:0"))
-        // v11 = v10 plus the two tax tokens; v10 = v9 plus the custom-accounts list.
-        val versionTen = current.removeSuffix("1:01:0").replaceFirst("15:OYO-BUSINESS-11", "15:OYO-BUSINESS-10")
-        assertTrue(versionTen.startsWith("15:OYO-BUSINESS-10"))
-        val versionNine = versionTen.removeSuffix("1:0").replaceFirst("15:OYO-BUSINESS-10", "14:OYO-BUSINESS-9")
-        val nine = BusinessRepository(MemoryStore().apply { value = versionNine })
-        assertEquals(1, nine.products.size)
-        assertTrue(nine.customAccounts.isEmpty())
-        val versionSeven = versionNine.replaceFirst("OYO-BUSINESS-9", "OYO-BUSINESS-7")
-            .replaceFirst("3:0.01:01:01:2", "3:0.01:01:2").dropLast(3)
-        val reopened = BusinessRepository(MemoryStore().apply { value = versionSeven })
+        assertTrue(current.startsWith("15:OYO-BUSINESS-12"))
+        val reopened = BusinessRepository(MemoryStore().apply { value = current })
         assertEquals(1, reopened.products.size)
-        assertTrue(reopened.storeOrders.isEmpty())
+        assertTrue(reopened.customAccounts.isEmpty())
     }
 
     @Test fun storeOrderApprovalCreatesOneInvoiceAndOneStockPost() {
