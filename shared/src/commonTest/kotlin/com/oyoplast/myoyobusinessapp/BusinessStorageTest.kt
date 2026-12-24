@@ -164,8 +164,14 @@ class BusinessStorageTest {
 
     @Test fun versionSevenBackupStillOpensWithEmptyOrders() {
         val current = setup(MemoryStore()).exportBusinessBackup()
-        assertTrue(current.startsWith("14:OYO-BUSINESS-9"))
-        val versionSeven = current.replaceFirst("OYO-BUSINESS-9", "OYO-BUSINESS-7")
+        assertTrue(current.startsWith("15:OYO-BUSINESS-10"))
+        assertTrue(current.endsWith("1:0"))
+        // v10 is v9 plus the custom-accounts list; drop it to get the previous schema byte for byte.
+        val versionNine = current.removeSuffix("1:0").replaceFirst("15:OYO-BUSINESS-10", "14:OYO-BUSINESS-9")
+        val nine = BusinessRepository(MemoryStore().apply { value = versionNine })
+        assertEquals(1, nine.products.size)
+        assertTrue(nine.customAccounts.isEmpty())
+        val versionSeven = versionNine.replaceFirst("OYO-BUSINESS-9", "OYO-BUSINESS-7")
             .replaceFirst("3:0.01:01:01:2", "3:0.01:01:2").dropLast(3)
         val reopened = BusinessRepository(MemoryStore().apply { value = versionSeven })
         assertEquals(1, reopened.products.size)

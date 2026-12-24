@@ -7,6 +7,7 @@ import com.oyoplast.myoyobusinessapp.engine.AccountingEngine
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.engine.auditBusiness
 import com.oyoplast.myoyobusinessapp.engine.AuditSeverity
+import com.oyoplast.myoyobusinessapp.engine.ChartAccount
 import com.oyoplast.myoyobusinessapp.engine.OyoChart
 import kotlin.time.Clock
 import kotlin.math.roundToLong
@@ -43,6 +44,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     private val ledgerState = androidx.compose.runtime.mutableStateOf(AccountingEngine())
+    private val customAccountRows = androidx.compose.runtime.mutableStateListOf<ChartAccount>()
+    val customAccounts: List<ChartAccount> get() = customAccountRows.toList()
     private var ledger: AccountingEngine
         get() = ledgerState.value
         set(value) { ledgerState.value = value }
@@ -169,13 +172,16 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
-        fx,cashFx,invoiceFxRows,storeOrders.toList())
+        fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
         val cashBalances=state.currencyCash.validate(state.fx,"YER",true)
         validateCurrencyJournal(state)
-        val restored = AccountingEngine()
+        require(state.accounts.map { it.code }.distinct().size == state.accounts.size) { "Duplicate account code" }
+        require(state.accounts.all { it.postable }) { "Saved custom account must be postable" }
+        require(state.accounts.all { OyoChart.validCustom(state.accounts.filter { c -> c.code != it.code }, it.code, it.name, it.type, it.parent.orEmpty()) }) { "Invalid custom account" }
+        val restored = AccountingEngine(OyoChart.engineAccounts(state.accounts))
         require(state.journal.isEmpty() || restored.postEntries(state.journal)) { "Invalid saved journal" }
         val accounts = restored.getAccounts().associateBy { it.id }
         fun balance(id: String) = accounts.getValue(id).balance
@@ -212,6 +218,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             closedThrough = state.closedThrough
             warehouseRows.clear(); warehouseRows.addAll(state.warehouses)
             transferRows.clear(); transferRows.addAll(state.stockTransfers)
+            customAccountRows.clear(); customAccountRows.addAll(state.accounts)
             fx = state.fx
             cashFx = state.currencyCash
             invoiceFxRows=state.fxInvoices
@@ -658,6 +665,47 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     fun addContact(contact: Contact): Boolean = transact(BusinessAction.CONTACT) { addContactInternal(contact) }
+
+    /** A user-added account counts as an expense category only when it lives under G52. */
+    private fun customExpenseAccount(code: String?): String? {
+        val key = code?.trim().orEmpty()
+        if (key.isEmpty()) return null
+        return customAccountRows.firstOrNull {
+            it.code == key && it.type == Account.AccountType.EXPENSE && it.parent == "G52"
+        }?.code
+    }
+
+    /** OYO-CHART-02: accountant-defined sub-account under an existing group. */
+    fun addAccount(code: String, name: String, type: Account.AccountType, parent: String): Boolean =
+        transact(BusinessAction.CHART) {
+            if (!OyoChart.validCustom(customAccountRows, code, name, type, parent)) false
+            else {
+                customAccountRows.add(ChartAccount(code.trim(), name.trim(), type, parent, true))
+                true
+            }
+        }
+
+    fun renameAccount(code: String, name: String): Boolean =
+        transact(BusinessAction.CHART) {
+            val index = customAccountRows.indexOfFirst { it.code == code }
+            val title = name.trim()
+            if (index < 0 || title.isEmpty() || title.length > 60) false
+            else {
+                customAccountRows[index] = customAccountRows[index].copy(name = title)
+                true
+            }
+        }
+
+    /** A used account is never removable; its history would lose its name. */
+    fun removeAccount(code: String): Boolean =
+        transact(BusinessAction.CHART) {
+            val index = customAccountRows.indexOfFirst { it.code == code }
+            if (index < 0 || ledger.getJournalEntries().any { e -> e.lines.any { it.accountId == code } }) false
+            else {
+                customAccountRows.removeAt(index)
+                true
+            }
+        }
     /**
      * Wipes the current book back to an empty ledger (products, contacts, invoices, vouchers,
      * journal, orders, transfers, FX). Owner only; durable stores only.
@@ -1159,10 +1207,12 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                         CashKind.CAPITAL_DEPOSIT -> AccountingEngine.ACC_CAPITAL
                         CashKind.OWNER_WITHDRAWAL -> AccountingEngine.ACC_DRAWINGS
                         CashKind.OTHER_INCOME -> AccountingEngine.ACC_OTHER_INCOME
-                        CashKind.EXPENSE -> OyoChart.expenseAccount(category) ?: AccountingEngine.ACC_EXPENSES
+                        CashKind.EXPENSE -> OyoChart.expenseAccount(category)
+                            ?: customExpenseAccount(category) ?: AccountingEngine.ACC_EXPENSES
                     }
                     val categoryName = if (kind == CashKind.EXPENSE)
-                        OyoChart.expenseCategories.firstOrNull { it.code == counterpart }?.name else null
+                        OyoChart.expenseCategories.firstOrNull { it.code == counterpart }?.name
+                            ?: customAccountRows.firstOrNull { it.code == counterpart }?.name else null
                     val title = when (kind) {
                         CashKind.CAPITAL_DEPOSIT -> "إيداع رأس مال"
                         CashKind.OTHER_INCOME -> "إيراد آخر"
@@ -1194,7 +1244,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val posted = ledger.postEntry(JournalEntry(id, nowMillis(),
             description, listOf(JournalLine(debit, "", amount, 0L), JournalLine(credit, "", 0L, amount))))
         if (posted) {
-            val refreshed = AccountingEngine()
+            val refreshed = AccountingEngine(ledger.getAccounts().map { it.copy(balance = 0L) })
             check(refreshed.postEntries(ledger.getJournalEntries()))
             ledger = refreshed
         }

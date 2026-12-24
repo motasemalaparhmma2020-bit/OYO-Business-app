@@ -176,7 +176,7 @@ fun CashStatementScreen(repository: BusinessRepository, initialAccount: FundsAcc
                         singleLine = true, modifier = Modifier.fillMaxWidth())
                     if (kind == CashKind.EXPENSE) {
                         Text("بند المصروف", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.mutedForeground)
-                        OyoChart.expenseCategories.chunked(3).forEach { rowOptions ->
+                        (OyoChart.expenseCategories + repository.customAccounts.filter { it.type == com.oyoplast.myoyobusinessapp.model.Account.AccountType.EXPENSE && it.parent == "G52" }).chunked(3).forEach { rowOptions ->
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 rowOptions.forEach { option ->
                                     FilterChip(selected = category == option.code, onClick = { category = option.code },

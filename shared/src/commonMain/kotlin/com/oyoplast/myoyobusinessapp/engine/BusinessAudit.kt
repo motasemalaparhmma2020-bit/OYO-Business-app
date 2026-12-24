@@ -15,7 +15,7 @@ fun BusinessRepository.auditBusiness(): List<AuditFinding> {
     val accounts = accountingEngine.getAccounts().associateBy { it.id }
     fun balance(id: String) = accounts.getValue(id).balance
     try {
-        val replay = AccountingEngine()
+        val replay = AccountingEngine(accounts.values.map { it.copy(balance = 0L) })
         if (entries.isNotEmpty() && !replay.postEntries(entries)) error("JOURNAL", "تعذر إعادة ترحيل دفتر اليومية.")
         else if (replay.getAccounts().associateBy { it.id } != accounts) error("REPLAY", "الأرصدة الحالية لا تطابق دفتر اليومية.")
         val report = accountingEngine.financialReport()

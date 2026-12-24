@@ -52,7 +52,7 @@ fun LedgerReadView.financialReport(): FinancialReport {
 /** Reconstruct the financial position at a cutoff, including prior closing entries. */
 fun LedgerReadView.reportAt(cutoffMillis: Long): FinancialReport {
     require(cutoffMillis >= 0L)
-    val replay = AccountingEngine()
+    val replay = AccountingEngine(getAccounts().map { it.copy(balance = 0L) })
     val entries = getJournalEntries().filter { it.timestamp <= cutoffMillis }
     require(entries.isEmpty() || replay.postEntries(entries)) { "Invalid historical ledger" }
     return replay.financialReport()
@@ -63,7 +63,7 @@ data class PeriodIncome(val revenue: Money, val costOfSales: Money, val operatin
 /** Activity in an inclusive time range, excluding nominal closing transfers. */
 fun LedgerReadView.periodIncome(fromMillis: Long, throughMillis: Long): PeriodIncome {
     require(fromMillis >= 0L && throughMillis >= fromMillis)
-    val replay = AccountingEngine()
+    val replay = AccountingEngine(getAccounts().map { it.copy(balance = 0L) })
     val entries = getJournalEntries().filter { it.timestamp in fromMillis..throughMillis && !it.id.startsWith("CLOSE-") }
     require(entries.isEmpty() || replay.postEntries(entries)) { "Invalid period activity" }
     val report = replay.financialReport()

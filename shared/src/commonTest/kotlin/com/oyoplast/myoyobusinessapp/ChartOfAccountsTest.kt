@@ -1,6 +1,7 @@
 package com.oyoplast.myoyobusinessapp
 
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.BusinessStore
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.CashKind
 import com.oyoplast.myoyobusinessapp.engine.AccountingEngine
 import com.oyoplast.myoyobusinessapp.engine.AuditSeverity
@@ -84,5 +85,73 @@ class ChartOfAccountsTest {
         assertEquals(Account.AccountType.EQUITY, accounts.getValue(AccountingEngine.ACC_DRAWINGS).type)
         assertEquals(600L, report.capital)
         assertEquals(600L, report.equityIncludingProfit)
+    }
+
+    private class MemoryStore : BusinessStore {
+        var value: String? = null
+        override fun load() = value
+        override fun compareAndSet(expected: String?, next: String): Boolean {
+            if (value != expected) return false
+            value = next
+            return true
+        }
+    }
+
+    @Test fun customAccountPostsRollsUpAndSurvivesReload() {
+        val store = MemoryStore()
+        val repo = BusinessRepository(store)
+        assertTrue(repo.postCash("1", CashKind.CAPITAL_DEPOSIT, 5000, "capital"))
+        assertTrue(repo.addAccount("533", "صيانة مكيفات", Account.AccountType.EXPENSE, "G52"))
+        assertEquals(listOf("533"), repo.customAccounts.map { it.code })
+        assertTrue(repo.postCash("2", CashKind.EXPENSE, 200, "ac repair", "533"))
+        val accounts = repo.accountingEngine.getAccounts().associateBy { it.id }
+        assertEquals(200L, accounts.getValue("533").balance)
+        val totals = OyoChart.rollup(accounts.mapValues { it.value.balance }, repo.customAccounts)
+        assertEquals(200L, totals.getValue("G52"))
+        assertTrue(repo.auditBusiness().none { it.severity == AuditSeverity.ERROR })
+        val reopened = BusinessRepository(store)
+        assertEquals(listOf("533"), reopened.customAccounts.map { it.code })
+        assertEquals("صيانة مكيفات", reopened.customAccounts.single().name)
+        assertEquals(200L, reopened.accountingEngine.getAccounts().first { it.id == "533" }.balance)
+        assertTrue(reopened.accountingEngine.financialReport().trialBalanced)
+        assertTrue(reopened.auditBusiness().none { it.severity == AuditSeverity.ERROR })
+    }
+
+    @Test fun invalidCustomAccountsAreRejected() {
+        val repo = BusinessRepository()
+        assertFalse(repo.addAccount("101", "مكرر", Account.AccountType.ASSET, "G11"))
+        assertFalse(repo.addAccount("G52", "مجموعة", Account.AccountType.EXPENSE, "G52"))
+        assertFalse(repo.addAccount("534", "نوع خاطئ", Account.AccountType.ASSET, "G52"))
+        assertFalse(repo.addAccount("535", "أب مفقود", Account.AccountType.EXPENSE, "G99"))
+        assertFalse(repo.addAccount("53", "قصير", Account.AccountType.EXPENSE, "G52"))
+        assertFalse(repo.addAccount("536", "   ", Account.AccountType.EXPENSE, "G52"))
+        assertFalse(repo.addAccount("537", "حساب على حساب", Account.AccountType.EXPENSE, "533"))
+        assertTrue(repo.addAccount("536", "مصروف جديد", Account.AccountType.EXPENSE, "G52"))
+        assertFalse(repo.addAccount("536", "مكرر", Account.AccountType.EXPENSE, "G52"))
+        assertEquals(1, repo.customAccounts.size)
+    }
+
+    @Test fun renameAndRemoveRespectUsage() {
+        val repo = BusinessRepository()
+        assertTrue(repo.postCash("1", CashKind.CAPITAL_DEPOSIT, 1000, "capital"))
+        assertTrue(repo.addAccount("537", "قديم", Account.AccountType.EXPENSE, "G52"))
+        assertTrue(repo.renameAccount("537", "جديد"))
+        assertEquals("جديد", repo.customAccounts.single { it.code == "537" }.name)
+        assertTrue(repo.removeAccount("537"))
+        assertTrue(repo.customAccounts.isEmpty())
+        assertTrue(repo.addAccount("538", "مصروف", Account.AccountType.EXPENSE, "G52"))
+        assertTrue(repo.postCash("2", CashKind.EXPENSE, 100, "x", "538"))
+        assertFalse(repo.removeAccount("538"))
+        assertFalse(repo.renameAccount("538", ""))
+        assertFalse(repo.renameAccount("101", "محاولة"))
+        assertFalse(repo.removeAccount("101"))
+        assertEquals("مصروف", repo.customAccounts.single().name)
+    }
+
+    @Test fun observerCannotChangeTheChart() {
+        val repo = BusinessRepository()
+        repo.selectDemoRole(com.oyoplast.myoyobusinessapp.data.DemoRole.OBSERVER)
+        assertFalse(repo.addAccount("539", "ممنوع", Account.AccountType.EXPENSE, "G52"))
+        assertTrue(repo.customAccounts.isEmpty())
     }
 }

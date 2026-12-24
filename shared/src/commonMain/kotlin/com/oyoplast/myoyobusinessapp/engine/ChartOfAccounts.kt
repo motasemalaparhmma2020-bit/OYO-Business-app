@@ -61,13 +61,29 @@ object OyoChart {
     )
 
     /** Every posting account from the engine plus the display groups. */
-    fun all(): List<ChartAccount> = groups + AccountingEngine.defaultAccounts().map { account ->
-        ChartAccount(account.id, account.name, account.type, parents[account.id], true)
+    fun all(custom: List<ChartAccount> = emptyList()): List<ChartAccount> =
+        groups + AccountingEngine.defaultAccounts().map { account ->
+            ChartAccount(account.id, account.name, account.type, parents[account.id], true)
+        } + custom
+
+    /** Ledger accounts for the engine: the built-in ones plus the accountant's own sub-accounts. */
+    fun engineAccounts(custom: List<ChartAccount> = emptyList()): List<Account> =
+        AccountingEngine.defaultAccounts() + custom.map { Account(it.code, it.name, it.type, 0L) }
+
+    /** A custom code is valid only when it is new and sits under an existing group of the same type. */
+    fun validCustom(custom: List<ChartAccount>, code: String, name: String, type: Account.AccountType, parent: String): Boolean {
+        val key = code.trim()
+        val title = name.trim()
+        if (!Regex("[0-9]{3,6}").matches(key) || title.isEmpty() || title.length > 60) return false
+        val existing = all(custom)
+        if (existing.any { it.code == key }) return false
+        val group = existing.firstOrNull { it.code == parent && !it.postable } ?: return false
+        return group.type == type
     }
 
     /** Depth-first order (group then its children) with the indentation level of each row. */
-    fun ordered(): List<Pair<ChartAccount, Int>> {
-        val all = all()
+    fun ordered(custom: List<ChartAccount> = emptyList()): List<Pair<ChartAccount, Int>> {
+        val all = all(custom)
         val byParent = all.groupBy { it.parent }
         val out = ArrayList<Pair<ChartAccount, Int>>()
         fun walk(node: ChartAccount, depth: Int) {
@@ -79,8 +95,8 @@ object OyoChart {
     }
 
     /** Own balance for posting accounts, and the sum of all descendants for groups. */
-    fun rollup(balances: Map<String, Money>): Map<String, Money> {
-        val all = all()
+    fun rollup(balances: Map<String, Money>, custom: List<ChartAccount> = emptyList()): Map<String, Money> {
+        val all = all(custom)
         val byParent = all.groupBy { it.parent }
         val result = LinkedHashMap<String, Money>()
         fun walk(node: ChartAccount): Money {
