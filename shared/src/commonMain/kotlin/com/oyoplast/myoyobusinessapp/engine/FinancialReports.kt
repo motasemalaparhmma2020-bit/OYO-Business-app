@@ -43,7 +43,8 @@ fun LedgerReadView.financialReport(): FinancialReport {
         rows.fold(0L) { acc, row -> checkedAdd(acc, row.debit) },
         rows.fold(0L) { acc, row -> checkedAdd(acc, row.credit) },
         revenue, cost, checkedSubtract(expense, cost), profit,
-        sum(Account.AccountType.ASSET), sum(Account.AccountType.LIABILITY), account(AccountingEngine.ACC_CAPITAL),
+        sum(Account.AccountType.ASSET), sum(Account.AccountType.LIABILITY),
+        checkedAdd(account(AccountingEngine.ACC_CAPITAL), account(AccountingEngine.ACC_DRAWINGS)),
         account(AccountingEngine.ACC_RETAINED_EARNINGS),
         checkedAdd(equity, profit))
 }

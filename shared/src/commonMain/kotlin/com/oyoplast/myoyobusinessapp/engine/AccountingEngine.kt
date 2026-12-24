@@ -32,6 +32,18 @@ class AccountingEngine(
         const val ACC_SUPPLIERS = "201"    // الموردون والدائنون
         const val ACC_RETAINED_EARNINGS = "302" // الأرباح والخسائر المرحلة
         const val ACC_CAPITAL = "301"      // رأس المال
+        const val ACC_DRAWINGS = "303"     // مسحوبات المالك
+        const val ACC_RENT = "521"         // إيجارات
+        const val ACC_SALARIES = "522"     // رواتب وأجور
+        const val ACC_UTILITIES = "523"    // كهرباء وماء
+        const val ACC_TRANSPORT = "524"    // نقل ومواصلات
+        const val ACC_TELECOM = "525"      // اتصالات وإنترنت
+        const val ACC_MAINTENANCE = "526"  // صيانة وإصلاحات
+        const val ACC_STATIONERY = "527"   // قرطاسية ومطبوعات
+        const val ACC_MARKETING = "528"    // دعاية وإعلان
+        const val ACC_DEPRECIATION = "529" // إهلاك
+        const val ACC_PROFESSIONAL = "530" // أتعاب ورسوم مهنية
+        const val ACC_BANK_FEES = "531"    // عمولات وخدمات بنكية
         const val ACC_OTHER_INCOME = "402" // إيرادات أخرى
         const val ACC_SALES = "401"        // إيرادات المبيعات
         const val ACC_PURCHASES = "501"    // تكلفة المشتريات والمبيعات
@@ -53,7 +65,19 @@ class AccountingEngine(
             Account(ACC_FX_GAIN, "فروق صرف محققة - أرباح", Account.AccountType.REVENUE, 0L),
             Account(ACC_PURCHASES, "تكلفة المشتريات والمبيعات", Account.AccountType.EXPENSE, 0L),
             Account(ACC_EXPENSES, "المصروفات التشغيلية", Account.AccountType.EXPENSE, 0L),
-            Account(ACC_FX_LOSS, "فروق صرف محققة - خسائر", Account.AccountType.EXPENSE, 0L)
+            Account(ACC_FX_LOSS, "فروق صرف محققة - خسائر", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_DRAWINGS, "مسحوبات المالك", Account.AccountType.EQUITY, 0L),
+            Account(ACC_RENT, "إيجارات", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_SALARIES, "رواتب وأجور", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_UTILITIES, "كهرباء وماء", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_TRANSPORT, "نقل ومواصلات", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_TELECOM, "اتصالات وإنترنت", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_MAINTENANCE, "صيانة وإصلاحات", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_STATIONERY, "قرطاسية ومطبوعات", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_MARKETING, "دعاية وإعلان", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_DEPRECIATION, "إهلاك", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_PROFESSIONAL, "أتعاب ورسوم مهنية", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_BANK_FEES, "عمولات وخدمات بنكية", Account.AccountType.EXPENSE, 0L)
         )
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.engine.financialReport
 import com.oyoplast.myoyobusinessapp.model.Money
@@ -56,6 +57,14 @@ fun ReportsScreen(repository: BusinessRepository) {
                         ReportLine("تكلفة المبيعات", report.costOfSales)
                         ReportLine("المصروفات (شاملة فروق الصرف)", report.operatingExpenses)
                         ReportLine("منها خسائر فروق الصرف", ledger.getAccounts().first{it.id==com.oyoplast.myoyobusinessapp.engine.AccountingEngine.ACC_FX_LOSS}.balance)
+                        val categories = ledger.getAccounts().filter {
+                            it.type == com.oyoplast.myoyobusinessapp.model.Account.AccountType.EXPENSE &&
+                                it.id != "501" && it.id != "503" && it.balance != 0L
+                        }.sortedBy { it.id }
+                        if (categories.isNotEmpty()) {
+                            Text("تفصيل المصروفات حسب البند", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                            categories.forEach { account -> ReportLine(account.name, account.balance) }
+                        }
                         HorizontalDivider()
                         ReportLine("صافي الربح / الخسارة", report.netProfit)
                     }

@@ -7,6 +7,7 @@ import com.oyoplast.myoyobusinessapp.engine.AccountingEngine
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.engine.auditBusiness
 import com.oyoplast.myoyobusinessapp.engine.AuditSeverity
+import com.oyoplast.myoyobusinessapp.engine.OyoChart
 import kotlin.time.Clock
 import kotlin.math.roundToLong
 import kotlin.math.abs
@@ -1141,11 +1142,13 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     enum class CashKind { CAPITAL_DEPOSIT, OTHER_INCOME, EXPENSE, OWNER_WITHDRAWAL }
 
-    fun postCash(requestId: String, kind: CashKind, amount: Money, note: String): Boolean =
-        postFunds(requestId, FundsAccount.CASH, kind, amount, note)
+    fun postCash(requestId: String, kind: CashKind, amount: Money, note: String, category: String? = null): Boolean =
+        postFunds(requestId, FundsAccount.CASH, kind, amount, note, category)
 
     // This records a financial movement; it never calls a bank or wallet provider.
-    fun postFunds(requestId: String, account: FundsAccount, kind: CashKind, amount: Money, note: String): Boolean =
+    // OYO-CHART-01: an expense may name one operating category; unknown codes fall back to 502.
+    fun postFunds(requestId: String, account: FundsAccount, kind: CashKind, amount: Money, note: String,
+                  category: String? = null): Boolean =
         transact(BusinessAction.FUNDS) {
             if (!validFundsRequest(requestId, amount, note)) false
             else {
@@ -1153,10 +1156,13 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 if (outgoing && amount > fundsBalance(account)) false
                 else {
                     val counterpart = when (kind) {
-                        CashKind.CAPITAL_DEPOSIT, CashKind.OWNER_WITHDRAWAL -> AccountingEngine.ACC_CAPITAL
+                        CashKind.CAPITAL_DEPOSIT -> AccountingEngine.ACC_CAPITAL
+                        CashKind.OWNER_WITHDRAWAL -> AccountingEngine.ACC_DRAWINGS
                         CashKind.OTHER_INCOME -> AccountingEngine.ACC_OTHER_INCOME
-                        CashKind.EXPENSE -> AccountingEngine.ACC_EXPENSES
+                        CashKind.EXPENSE -> OyoChart.expenseAccount(category) ?: AccountingEngine.ACC_EXPENSES
                     }
+                    val categoryName = if (kind == CashKind.EXPENSE)
+                        OyoChart.expenseCategories.firstOrNull { it.code == counterpart }?.name else null
                     val title = when (kind) {
                         CashKind.CAPITAL_DEPOSIT -> "إيداع رأس مال"
                         CashKind.OTHER_INCOME -> "إيراد آخر"
@@ -1165,7 +1171,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                     }
                     val debit = if (outgoing) counterpart else account.accountId
                     val credit = if (outgoing) account.accountId else counterpart
-                    postFundsEntry("CASH-" + requestId, title + " — " + note.trim(),
+                    postFundsEntry("CASH-" + requestId, title + (categoryName?.let { " ($it)" } ?: "") + " — " + note.trim(),
                         debit, credit, amount)
                 }
             }

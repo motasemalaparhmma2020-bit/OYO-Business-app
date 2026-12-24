@@ -12,9 +12,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.CashKind
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
+import com.oyoplast.myoyobusinessapp.engine.OyoChart
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
@@ -164,6 +166,7 @@ fun CashStatementScreen(repository: BusinessRepository, initialAccount: FundsAcc
         var raw by remember(kind) { mutableStateOf("") }
         var note by remember(kind) { mutableStateOf("") }
         var error by remember(kind) { mutableStateOf(false) }
+        var category by remember(kind) { mutableStateOf("") }
         val amount = cashMinor(raw)
         AlertDialog(onDismissRequest = { action = null }, title = { Text(kind.title()) },
             text = {
@@ -171,6 +174,17 @@ fun CashStatementScreen(repository: BusinessRepository, initialAccount: FundsAcc
                     Text("الرصيد المتاح: " + repository.fundsBalance(account).rials())
                     OutlinedTextField(raw, { raw = it.take(24); error = false }, label = { Text("المبلغ بالريال") },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (kind == CashKind.EXPENSE) {
+                        Text("بند المصروف", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.mutedForeground)
+                        OyoChart.expenseCategories.chunked(3).forEach { rowOptions ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                rowOptions.forEach { option ->
+                                    FilterChip(selected = category == option.code, onClick = { category = option.code },
+                                        label = { Text(option.name) })
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(note, { note = it.take(200); error = false }, label = { Text("البيان") },
                         modifier = Modifier.fillMaxWidth())
                     if (error) Text("تعذر حفظ الحركة. تحقق من الرصيد أو أعد فتح التطبيق.", color = CashRed)
@@ -179,7 +193,8 @@ fun CashStatementScreen(repository: BusinessRepository, initialAccount: FundsAcc
             confirmButton = {
                 TextButton(enabled = amount != null && amount > 0L && note.isNotBlank() && requestId.isNotBlank(),
                     onClick = {
-                        if (amount != null && repository.postFunds(requestId, account, kind, amount, note)) action = null
+                        if (amount != null && repository.postFunds(requestId, account, kind, amount, note,
+                                category.takeIf { it.isNotBlank() })) action = null
                         else error = true
                     }) { Text("ترحيل") }
             }, dismissButton = { TextButton(onClick = { action = null }) { Text("إلغاء") } })
