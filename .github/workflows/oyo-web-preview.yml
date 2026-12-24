@@ -88,6 +88,8 @@ jobs:
           rm -rf web-dist
           mkdir -p web-dist
           cp -r webApp/build/dist/wasmJs/productionExecutable/. web-dist/
+          # Pre-compress big bundles so the worker can serve them with Content-Encoding: gzip.
+          find web-dist/release -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.ttf' \) -size +100k -exec gzip -9 -k {} +
       - name: Deploy to Cloudflare Workers (main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
         uses: cloudflare/wrangler-action@v3

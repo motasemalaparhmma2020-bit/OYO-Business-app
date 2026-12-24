@@ -33,5 +33,20 @@
     <script type="application/javascript" src="personal-backup.js"></script>
     <script src="connect-launch.js"></script>
     <script type="application/javascript" src="webApp.js"></script>
+    <script>
+      // Never leave the user on a silent loader: after 20s explain the slow connection and offer retry.
+      setTimeout(function () {
+        var boot = document.getElementById('oyo-boot');
+        if (!boot || document.getElementById('oyo-retry')) return;
+        var status = document.getElementById('oyo-boot-status');
+        if (status) status.textContent = 'الاتصال بطيء… التطبيق يُحمَّل لأول مرة فقط ويُحفظ بعدها على جهازك.';
+        var btn = document.createElement('button');
+        btn.id = 'oyo-retry';
+        btn.textContent = 'إعادة المحاولة';
+        btn.style.cssText = 'margin-top:14px;padding:10px 24px;border:0;border-radius:22px;background:#1677FF;color:#fff;font:700 14px system-ui';
+        btn.onclick = function () { location.reload(); };
+        boot.appendChild(btn);
+      }, 20000);
+    </script>
 </body>
 </html>

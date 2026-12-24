@@ -104,6 +104,20 @@ export default {
       r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com; worker-src 'self' blob:; connect-src 'self' blob: https://www.googleapis.com https://accounts.google.com https://oauth2.googleapis.com; frame-src https://accounts.google.com https://content.googleapis.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: https:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       return r
     }
+    // Fast delivery: pre-compressed bundles (.gz next to the file) cut the wasm payload by ~70%.
+    if(request.method==='GET'&&/\.(wasm|js|ttf)$/.test(url.pathname)&&(request.headers.get('accept-encoding')||'').includes('gzip')){
+      try{
+        const gz=await env.ASSETS.fetch(new Request(url.origin+url.pathname+'.gz',{method:'GET',headers:request.headers.get('if-none-match')?{'If-None-Match':request.headers.get('if-none-match')}:{}}))
+        if(gz.ok){
+          const h=new Headers(gz.headers)
+          h.set('Content-Encoding','gzip')
+          h.set('Content-Type',url.pathname.endsWith('.wasm')?'application/wasm':url.pathname.endsWith('.ttf')?'font/ttf':'text/javascript; charset=utf-8')
+          h.set('Cache-Control','public, max-age=31536000, immutable')
+          h.delete('Content-Length')
+          return new Response(gz.body,{status:200,headers:h})
+        }
+      }catch{}
+    }
     if(!url.pathname.startsWith('/connect/')&&url.pathname!=='/store/api')return env.ASSETS.fetch(request)
     if(!['/connect/live','/connect/api','/connect/redeem','/connect/ready','/connect/sync','/connect/book-feed','/store/api'].includes(url.pathname))
       return new Response(null,{status:404})
