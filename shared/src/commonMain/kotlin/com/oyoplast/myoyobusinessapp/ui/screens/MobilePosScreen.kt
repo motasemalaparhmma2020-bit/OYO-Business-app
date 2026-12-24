@@ -802,12 +802,26 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                     }
                     val export=invoice?.let { inv ->
                         buildString {
-                            appendLine("رقم الفاتورة: "+inv.id)
-                            appendLine("التاريخ: "+com.oyoplast.myoyobusinessapp.data.personalDate(inv.timestamp))
-                            appendLine("العميل: "+(inv.contactName ?: "عميل نقدي"))
-                            inv.items.forEach { item->appendLine(item.productName+" • "+item.quantity+" × "+item.unitPrice.rials()+" = "+item.total.rials()) }
-                            appendLine("الخصم: "+inv.discount.rials());appendLine("الإجمالي: "+inv.totalAmount.rials())
-                            appendLine("المدفوع: "+inv.paidAmount.rials());appendLine("المتبقي: "+(inv.totalAmount-inv.paidAmount).rials())
+                            val isCredit = inv.paidAmount < inv.totalAmount
+                            val customer = inv.contactName ?: "عميل نقدي"
+                            val balance = inv.contactId?.let { id -> repository.contacts.firstOrNull { it.id == id }?.balance }
+                            appendLine("فاتورة بيع" + (if (isCredit) " — آجل" else " — نقدي"))
+                            appendLine("رقم الفاتورة: " + inv.id + "    التاريخ: " + com.oyoplast.myoyobusinessapp.data.personalDate(inv.timestamp))
+                            appendLine("العميل: " + customer + (if (isCredit) "    النوع: آجل" else "    النوع: نقدي"))
+                            appendLine("----------------------------------------------")
+                            appendLine("الصنف | الكمية | السعر | الإجمالي")
+                            appendLine("----------------------------------------------")
+                            inv.items.forEach { item ->
+                                appendLine(item.productName + " | " + item.quantity + " | " + item.unitPrice.rials() + " | " + item.total.rials())
+                            }
+                            appendLine("----------------------------------------------")
+                            appendLine("الخصم: " + inv.discount.rials())
+                            appendLine("الإجمالي: " + inv.totalAmount.rials())
+                            appendLine("المدفوع: " + inv.paidAmount.rials())
+                            appendLine("المتبقي: " + (inv.totalAmount - inv.paidAmount).rials())
+                            if (balance != null) appendLine("رصيد " + customer + " الحالي: " + balance.rials())
+                            appendLine()
+                            appendLine("يرجى مراجعة الفاتورة خلال 3 أيام من استلامها؛ ما لم نكن غير مسؤولين.")
                         }
                     }
                     // Reference 3-button footer (receipt.tsx:78-91): [1.3fr 1fr 1fr].
