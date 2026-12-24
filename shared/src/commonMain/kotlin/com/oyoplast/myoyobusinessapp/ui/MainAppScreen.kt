@@ -419,10 +419,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 }
                                 // The selling flow owns its blue header, exactly like the reference.
                                 if (tab != 1 && tab != 35) OyoHeader(
-                                    title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 || tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
-                                    subtitle = if ((tab == 6 || tab == 15) && !showBackup) "اختر الوظيفة التي تحتاجها" else shopName,
-                                    subtitleChevron = tab == 0 && !showBackup,
-                                    onSubtitleClick = if (tab == 0 && !showBackup && !staff) ({ showShops = true }) else null,
+                                    title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 -> "حسابي"; tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
+                                    subtitle = shopName,
+                                    subtitleChevron = !showBackup && !staff,
+                                    onSubtitleClick = if (!showBackup && !staff) ({ showShops = true }) else null,
                                     alerts = !staff && (unreadNotices + inbox.unreadCount > 0),
                                     tag = "business-header-action",
                                     actionIcon = if (staff) "gear" else "bell",
@@ -490,7 +490,16 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             }
                                             Box(Modifier.weight(1f)){CustomersSuppliersScreen(repository,if(tab==13)1 else 2)}
                                         }
-                                        6,15 -> Column(
+                                        6 -> AccountTabScreen(
+                                            shopName = shopName,
+                                            profile = ShopProfileStore.load(books, "business"),
+                                            open = ::open,
+                                            onStaff = { selectedTab = 24; showStaff = true },
+                                            onJournal = { selectedTab = 24; showJournal = true },
+                                            onBackup = { showBackup = true },
+                                            onReset = { showResetData = true },
+                                        )
+                                        15 -> Column(
                                             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                                                 .padding(horizontal=16.dp, vertical=8.dp)) {
                                             OyoServicesDirectory(::open)

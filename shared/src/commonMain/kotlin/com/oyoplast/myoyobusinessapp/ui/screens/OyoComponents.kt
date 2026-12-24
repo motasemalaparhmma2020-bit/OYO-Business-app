@@ -367,27 +367,35 @@ internal fun OyoHeader(
     extra: (@Composable ColumnScope.() -> Unit)? = null,
     onAction: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f).padding(top = 2.dp)) {
-                Text(title, fontSize = OyoType.screenTitle, lineHeight = 30.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (subtitle.isNotBlank()) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.clip(OyoRadius.pillShape).then(
-                            if (onSubtitleClick != null) Modifier.clickable(role = Role.Button) { onSubtitleClick() } else Modifier)) {
-                        Text(subtitle, fontSize = 13.sp, lineHeight = 19.sp, color = OyoCss.mutedForeground,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (subtitleChevron) Glyph("chevronDown", OyoCss.mutedForeground, Modifier.size(13.dp))
-                    }
+    // Transparent, fixed header (56dp): OYO Business lockup above the shop switcher on the
+    // start side; support + bell on the end side; screen title in between.
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("OYO", fontSize = 18.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary, letterSpacing = (-0.4).sp)
+                    Text(logoSubtitle, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground,
+                        modifier = Modifier.padding(start = 3.dp, bottom = 1.dp))
+                }
+                Row(
+                    Modifier.clip(OyoRadius.pillShape).then(
+                        if (onSubtitleClick != null) Modifier.clickable(role = Role.Button) { onSubtitleClick() } else Modifier),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (subtitleChevron) Glyph("chevronDown", OyoCss.primary, Modifier.size(13.dp))
                 }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (onSupport != null) HeaderIcon("support", "الدعم", "oyo-header-support", false, onSupport)
-                    HeaderIcon(actionIcon, actionName, tag, alerts, onAction)
-                }
-                OyoLogoText(logoSubtitle)
+            if (title.isNotBlank()) {
+                Text(title, modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Start)
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (onSupport != null) HeaderIcon("support", "الدعم", "oyo-header-support", false, onSupport)
+                HeaderIcon(actionIcon, actionName, tag, alerts, onAction)
             }
         }
         extra?.invoke(this)
