@@ -825,7 +825,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (remaining > 0L && contactId != null) {
             lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", remaining, 0L))
         }
-        lines.add(JournalLine(AccountingEngine.ACC_SALES, "إيرادات المبيعات", 0L, netSales))
+        // OYO-DISC-01: sales are credited gross and the discount is shown on its own contra account.
+        lines.add(JournalLine(AccountingEngine.ACC_SALES, "إيرادات المبيعات", 0L, netSales + discount))
+        if (discount > 0L) lines.add(JournalLine(AccountingEngine.ACC_DISCOUNT_ALLOWED, "خصم مسموح به", discount, 0L))
         if (tax > 0L) lines.add(JournalLine(AccountingEngine.ACC_TAX_PAYABLE, "ضريبة القيمة المضافة المستحقة", 0L, tax))
 
         val cogsLines = listOf(
@@ -1073,6 +1075,11 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val tax = cumulativeTax - priorTax
         val amount = net - tax
         if (tax < 0L || amount <= 0L || gross < amount) return false
+        val priorDiscount = try { prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.discount) } } catch (_: ArithmeticException) { return false }
+        val cumulativeDiscount = if (original.discount > 0L)
+            prorate(original.discount, cumulativeGross, originalGross) ?: return false else 0L
+        val discountPart = cumulativeDiscount - priorDiscount
+        if (discountPart < 0L || discountPart > gross) return false
         val paid = (prorate(original.paidAmount, cumulativeNet, original.totalAmount) ?: return false) - priorPaid
         val debt = net - paid
         if (paid < 0L || debt < 0L) return false
@@ -1085,7 +1092,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (sale && checkedAdd(prior.flatMap { it.items }.fold(0L) { sum, line -> checkedAdd(sum, line.postedCost ?: return false) }, returnedCost) > originalCost) return false
         val lines = mutableListOf<JournalLine>()
         if (sale) {
-            lines.add(JournalLine(AccountingEngine.ACC_SALES, "", amount, 0L))
+            lines.add(JournalLine(AccountingEngine.ACC_SALES, "", amount + discountPart, 0L))
+            if (discountPart > 0L) lines.add(JournalLine(AccountingEngine.ACC_DISCOUNT_ALLOWED, "", 0L, discountPart))
             if (tax > 0L) lines.add(JournalLine(AccountingEngine.ACC_TAX_PAYABLE, "", tax, 0L))
             if (funds != null) lines.add(JournalLine(funds.accountId, "", 0L, paid))
             if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "", 0L, debt))
@@ -1107,7 +1115,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (contact != null && debt > 0L) contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - debt)
         invoiceRows.add(original.copy(id = id, type = if (sale) Invoice.InvoiceType.SALE_RETURN
             else Invoice.InvoiceType.PURCHASE_RETURN, items = returnedItems.toList(), totalAmount = net,
-            paidAmount = paid, discount = gross - amount, timestamp = timestamp, taxAmount = tax))
+            paidAmount = paid, discount = discountPart, timestamp = timestamp, taxAmount = tax))
         return true
     }
 
