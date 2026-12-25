@@ -26,7 +26,8 @@ internal data class BusinessSnapshot(
     val branches: List<Branch> = emptyList(),
     val quotes: List<Quote> = emptyList(),
     val costCenters: List<CostCenter> = emptyList(),
-    val journalActors: List<ActorMark> = emptyList()
+    val journalActors: List<ActorMark> = emptyList(),
+    val chats: List<ChatSession> = emptyList()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -35,7 +36,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-22")
+        put("OYO-BUSINESS-23")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -105,6 +106,10 @@ internal object BusinessSnapshotCodec {
         list(state.branches) { b -> put(b.id); put(b.name) }
         list(state.costCenters) { k -> put(k.id); put(k.name) }
         list(state.journalActors) { m -> put(m.entryId); put(m.actor) }
+        list(state.chats) { ch ->
+            put(ch.id); put(ch.title); put(ch.createdAt); put(ch.updatedAt)
+            list(ch.messages) { msg -> put(msg.at); put(if (msg.fromUser) 1L else 0L); put(msg.text) }
+        }
         list(state.quotes) { q ->
             put(q.id); put(if (q.purchase) 1L else 0L); nullable(q.contactId); nullable(q.contactName)
             list(q.items) { it -> put(it.productId); put(it.productName); put(it.quantity); put(it.unitPrice); put(it.total) }
@@ -142,7 +147,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..22) { "Unsupported business snapshot schema" }
+        require(v in 1..23) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -200,12 +205,15 @@ internal object BusinessSnapshotCodec {
         val branches = if (v >= 18) list { Branch(get(), get()) } else emptyList()
         val costCenters = if (v >= 20) list { CostCenter(get(), get()) } else emptyList()
         val journalActors = if (v >= 21 && !legacyActor) list { ActorMark(get(), get()) } else emptyList()
+        val chats = if (v >= 23) list {
+            ChatSession(get(), get(), long(), long(), list { ChatMessage(long(), long() == 1L, get()) })
+        } else emptyList()
         val quotes = if (v >= 19) list {
             Quote(get(), long() == 1L, nullable(), nullable(),
                 list { InvoiceItem(get(), get(), double(), long(), long(), null) },
                 long(), get(), long(), get(), nullable()?.toLongOrNull(), get())
         } else emptyList()
-        var merged = BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters,journalActors)
+        var merged = BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters,journalActors,chats)
         while (more()) merged = applySegment(merged, legacyActor, v)
         require(done()) { "Trailing snapshot data" }
         merged
@@ -259,7 +267,7 @@ internal object BusinessSnapshotCodec {
     fun appendSegment(base: String?, prev: BusinessSnapshot, next: BusinessSnapshot): String? {
         if (base.isNullOrEmpty()) return null
         // An upgraded book is rewritten in full once, so the base text always carries the current header.
-        if (!base.startsWith("15:OYO-BUSINESS-22")) return null
+        if (!base.startsWith("15:OYO-BUSINESS-23")) return null
         // Rows may change in place (stock, balances); only their identity and order must be stable.
         if (next.products.size < prev.products.size || next.products.take(prev.products.size).map { it.id } != prev.products.map { it.id }) return null
         if (next.contacts.size < prev.contacts.size || next.contacts.take(prev.contacts.size).map { it.id } != prev.contacts.map { it.id }) return null

@@ -1,8 +1,11 @@
+@file:OptIn(kotlin.time.ExperimentalTime::class)
+
 package com.oyoplast.myoyobusinessapp.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +41,31 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
     }
     var agent by remember { mutableStateOf(if (individual) AssistantAgent.ADVISOR else AssistantAgent.ACCOUNTANT) }
     val messages = remember { mutableStateListOf<ChatLine>() }
+    val store = if (individual) null else business
+    var sessionId by remember { mutableStateOf("") }
+    var showChats by remember { mutableStateOf(false) }
+    fun persist() {
+        val repo = store ?: return
+        if (messages.isEmpty()) return
+        val now = kotlin.time.Clock.System.now().toEpochMilliseconds()
+        if (sessionId.isBlank()) sessionId = "CH-" + now
+        val created = repo.chats.firstOrNull { it.id == sessionId }?.createdAt ?: now
+        val title = messages.firstOrNull { it.fromUser }?.text?.take(40) ?: "محادثة"
+        repo.saveChat(ChatSession(sessionId, title, created, now,
+            messages.map { ChatMessage(now, it.fromUser, it.text) }))
+    }
+    LaunchedEffect(store) {
+        store?.let { repo ->
+            val month = 30L * 24 * 60 * 60 * 1000
+            repo.pruneChats(kotlin.time.Clock.System.now().toEpochMilliseconds() - month)
+            val last = repo.chats.firstOrNull()
+            if (last != null && messages.isEmpty()) {
+                sessionId = last.id
+                messages.clear()
+                messages.addAll(last.messages.map { ChatLine(it.fromUser, it.text) })
+            }
+        }
+    }
     var suggestions by remember { mutableStateOf(OyoAssistant.suggestions(agent, context)) }
     var input by remember { mutableStateOf("") }
     var showReport by remember { mutableStateOf(false) }
@@ -48,6 +76,8 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
     LaunchedEffect(messages.size){if(messages.isNotEmpty())listState.animateScrollToItem(messages.lastIndex)}
     fun reset(next: AssistantAgent) {
         agent = next
+        sessionId = ""
+        messages.clear()
         val greet = OyoAssistant.greet(next, context)
         messages.add(ChatLine(false, greet.text))
         suggestions = greet.suggestions
@@ -65,6 +95,7 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
         messages.add(ChatLine(false, reply.text))
         suggestions = reply.suggestions
         input = ""
+        persist()
     }
 
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -103,7 +134,8 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
             }
             Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
                 Text("ردود محلية • دون إنترنت",Modifier.weight(1f),fontSize=11.sp,color=OyoMutedInk)
-                TextButton(onClick={showReport=true}){Text("الإبلاغ عن مشكلة",fontSize=12.sp)}
+                if (store != null) TextButton(onClick={ showChats=true }){Text("المحادثات (" + store.chats.size + ")",fontSize=12.sp)}
+                TextButton(onClick={ showReport=true }){Text("الإبلاغ عن مشكلة",fontSize=12.sp)}
             }
             HorizontalDivider(color = OyoBorder)
             LazyColumn(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
@@ -156,4 +188,39 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
                 .fold({"تم طلب فتح المشاركة. لم يُرسل البلاغ تلقائيًا."},{"تعذر فتح المشاركة؛ انسخ وصف المشكلة."})
         }){Text("مشاركة البلاغ")}},
         dismissButton={TextButton(onClick={showReport=false}){Text("رجوع")}})
+
+    if (showChats && store != null) AlertDialog(
+        onDismissRequest = { showChats = false },
+        title = { Text("المحادثات المحفوظة") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 340.dp)
+                .verticalScroll(rememberScrollState())) {
+                if (store.chats.isEmpty()) Text("لا توجد محادثات محفوظة بعد.", fontSize = 13.sp, color = OyoMutedInk)
+                store.chats.forEach { chat ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(Modifier.weight(1f).clickable {
+                            showChats = false
+                            sessionId = chat.id
+                            messages.clear()
+                            messages.addAll(chat.messages.map { ChatLine(it.fromUser, it.text) })
+                        }) {
+                            Text(chat.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OyoTextPrimary)
+                            Text(personalDate(chat.updatedAt), fontSize = 11.sp, color = OyoMutedInk)
+                        }
+                        TextButton(onClick = { store.deleteChat(chat.id) }) { Text("حذف", fontSize = 12.sp) }
+                    }
+                }
+                Text("تُحذف المحادثات تلقائيًا بعد 30 يومًا من آخر رسالة.", fontSize = 11.sp, color = OyoMutedInk)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                showChats = false
+                sessionId = ""
+                messages.clear()
+                reset(agent)
+            }) { Text("محادثة جديدة") }
+        },
+        dismissButton = { TextButton(onClick = { showChats = false }) { Text("رجوع") } })
 }

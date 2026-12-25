@@ -172,6 +172,12 @@ data class Quote(
     val cancelledReason: String = ""
 )
 
+/** OYO-CHAT-01: one assistant conversation, kept on the device for 30 days. */
+data class ChatMessage(val at: Long, val fromUser: Boolean, val text: String)
+
+data class ChatSession(val id: String, val title: String, val createdAt: Long, val updatedAt: Long,
+    val messages: List<ChatMessage>)
+
 /** OYO-BRANCH-01 (B12): an additional branch of the same business. MAIN is built in. */
 data class Branch(val id: String, val name: String)
 

@@ -74,6 +74,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val quoteRows = mutableStateListOf<Quote>()
     private val costCenterRows = mutableStateListOf<CostCenter>()
     private val actorRows = mutableStateListOf<ActorMark>()
+    private val chatRows = mutableStateListOf<ChatSession>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows.toList()
@@ -91,6 +92,29 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     /** OYO-AUDIT-02 (B15 step 2): the role that posted an entry, or empty for older entries. */
     fun actorOf(entryId: String): String = actorRows.firstOrNull { it.entryId == entryId }?.actor.orEmpty()
+
+    /** OYO-CHAT-01: assistant conversations, newest first. Kept 30 days, then dropped. */
+    val chats: List<ChatSession> get() = chatRows.sortedByDescending { it.updatedAt }
+
+    fun saveChat(session: ChatSession): Boolean = transact(BusinessAction.SALE) {
+        if (session.id.isBlank() || session.messages.isEmpty()) return@transact false
+        val index = chatRows.indexOfFirst { it.id == session.id }
+        if (index >= 0) chatRows[index] = session else chatRows.add(session)
+        true
+    }
+
+    fun deleteChat(id: String): Boolean = transact(BusinessAction.SALE) {
+        val index = chatRows.indexOfFirst { it.id == id }
+        if (index < 0) return@transact false
+        chatRows.removeAt(index)
+        true
+    }
+
+    /** Drops conversations whose last activity is older than the cutoff (30 days by the caller). */
+    fun pruneChats(cutoff: Long): Boolean = transact(BusinessAction.SALE) {
+        val removed = chatRows.removeAll { it.updatedAt < cutoff }
+        removed
+    }
 
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
@@ -223,7 +247,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
         fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value,
-        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList(),branchRows.toList(),quoteRows.toList(),costCenterRows.toList(),actorRows.toList())
+        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList(),branchRows.toList(),quoteRows.toList(),costCenterRows.toList(),actorRows.toList(),chatRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -256,6 +280,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.contacts.all { it.balance >= 0 })
         require(state.quotes.map { it.id }.distinct().size == state.quotes.size) { "Duplicate quote" }
         require(state.costCenters.map { it.id }.distinct().size == state.costCenters.size) { "Duplicate cost centre" }
+        require(state.chats.map { it.id }.distinct().size == state.chats.size) { "Duplicate chat" }
         require(state.branches.map { it.id }.distinct().size == state.branches.size && state.branches.none { it.id.isBlank() || it.id == "MAIN" || it.name.isBlank() }) { "Invalid branch" }
         validateWarehouseState(state)
         require(state.products.fold(0L) { acc, p -> checkedAdd(acc, p.inventoryValue) } ==
@@ -294,6 +319,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             quoteRows.clear(); quoteRows.addAll(state.quotes)
             costCenterRows.clear(); costCenterRows.addAll(state.costCenters)
             actorRows.clear(); actorRows.addAll(state.journalActors)
+            chatRows.clear(); chatRows.addAll(state.chats)
         }
     }
 
