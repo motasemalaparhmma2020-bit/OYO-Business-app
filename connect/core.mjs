@@ -25,9 +25,12 @@ export async function verifyGoogleIdentity(idToken,audience,nonce,fetchKeys=fetc
   let header,claims
   try{header=JSON.parse(Buffer.from(parts[0],'base64url').toString());claims=JSON.parse(Buffer.from(parts[1],'base64url').toString())}catch{check(false,'رمز Google غير صالح',401)}
   check(header?.alg==='RS256'&&typeof header.kid==='string'&&claims?.aud===audience&&['accounts.google.com','https://accounts.google.com'].includes(claims.iss)&&typeof claims.sub==='string'&&claims.sub.length>0&&claims.sub.length<=255&&Number.isSafeInteger(claims.exp)&&claims.exp>Date.now()/1000&&claims.nonce===nonce,'رمز Google غير صالح أو منتهي',401)
-  const result=await fetchKeys('https://www.googleapis.com/oauth2/v3/certs',{redirect:'error'})
+  let result
+  try{ result=await fetchKeys('https://www.googleapis.com/oauth2/v3/certs',{redirect:'error'}) }
+  catch{ check(false,'تعذر الاتصال بخدمة Google. تحقق من الشبكة ثم أعد المحاولة',503) }
   check(result.ok,'تعذر الاتصال بخدمة Google',503)
-  const jwks=await result.json()
+  let jwks
+  try{ jwks=await result.json() }catch{ check(false,'تعذر قراءة مفاتيح Google. أعد المحاولة بعد قليل',503) }
   const jwk=jwks.keys?.find(k=>k.kid===header.kid&&k.kty==='RSA'&&k.alg==='RS256')
   check(jwk,'مفتاح Google غير معروف',401)
   const key=await crypto.subtle.importKey('jwk',jwk,{name:'RSASSA-PKCS1-v1_5',hash:'SHA-256'},false,['verify'])
@@ -1001,7 +1004,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         return ok({revision})
       }
       check(false)
-    }catch(e){res.statusCode=e.status||500;res.end(JSON.stringify({error:e.status?e.message:'تعذر إكمال الطلب'}))}
+    }catch(e){if(!e.status)console.error('OYO op failed',e);res.statusCode=e.status||500;res.end(JSON.stringify({error:e.status?e.message:'تعذر إكمال الطلب'}))}
   }
 }
 
