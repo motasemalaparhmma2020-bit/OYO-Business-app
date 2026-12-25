@@ -745,7 +745,6 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       }
       if(b.op==='enableBook'){
         check(['personal','business'].includes(b.scope))
-        check(q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),'اربط هوية Google قبل تفعيل الدفتر الثاني',403)
         q('INSERT OR IGNORE INTO account_books VALUES(?,?)').run(u.id,b.scope)
         return ok({books:scopes(u.id)})
       }
@@ -988,7 +987,6 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       if(b.op==='statement'){const scope=ownScope(u,b.scope);return ok(q(`SELECT j.* FROM journal j JOIN docs d ON d.id=j.doc JOIN users o ON o.id=j.uid WHERE j.uid=? AND j.other=? AND (${docScopeSQL})=? ORDER BY at,doc`).all(u.id,b.peer,scope))}
       if(['branch-list','branch-register'].includes(b.op)){
         check(hasBook(u.id,'business'),'يلزم دفتر تجاري',403)
-        check(q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),'اربط Google لتفعيل المزامنة',403)
         if(b.op==='branch-register'){
           check(typeof b.scope==='string'&&/^shop_[a-f0-9]{1,16}_[a-f0-9]{1,16}$/.test(b.scope),'معرف الفرع غير صالح')
           const label=typeof b.label==='string'?b.label.trim():''
@@ -1004,9 +1002,9 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         return ok(q('SELECT scope,label FROM account_branches WHERE uid=? ORDER BY scope').all(u.id))
       }
       if(b.op==='snapshot'){
+        // OYO-SYNC-01: مزامنة الجهاز تعمل لأي حساب موثّق برقمه، دون اشتراط ربط Google.
         const scope=typeof b.scope==='string'&&/^shop_[a-f0-9]{1,16}_[a-f0-9]{1,16}$/.test(b.scope)?b.scope:ownScope(u,b.scope)
         if(scope.startsWith('shop_'))check(hasBook(u.id,'business')&&q('SELECT 1 FROM account_branches WHERE uid=? AND scope=?').get(u.id,scope),'الفرع غير مرتبط بهذا الحساب',403)
-        check(q('SELECT 1 FROM google_identities WHERE uid=?').get(u.id),'اربط Google لتفعيل المزامنة',403)
         check(Number.isSafeInteger(b.revision)&&b.revision>=0&&['get','previous','put'].includes(b.mode))
         const head=()=>q('SELECT rev FROM snapshot_heads WHERE uid=? AND scope=?').get(u.id,scope)?.rev||0
         const prefix='snapshot:'+u.id+':'+scope+':'

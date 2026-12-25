@@ -276,7 +276,8 @@ try{
   await a('issue',{id:doc.id},409)
   if(!edge){
     assert.deepEqual((await a('me')).books,['business'])
-    await b('enableBook',{scope:'business'},403)
+    // OYO-SYNC-01: no Google link needed any more.
+    assert.deepEqual((await b('enableBook',{scope:'business'})).books.sort(),['business','personal'])
     assert.deepEqual((await a('enableBook',{scope:'personal'})).books,['business','personal'])
     const scoped={id:randomUUID(),peer,kind:'pay',amount:5432,method:'cash',authorScope:'personal',peerScope:'personal'}
     await a('send',scoped)
@@ -290,7 +291,7 @@ try{
     assert.ok(!businessFeed.includes(scoped.id)&&businessFeed.includes(adjusted.id))
     const encrypted='OYO-ENC-1:'+'1'.repeat(32)+':'+'2'.repeat(24)+':'+'3'.repeat(32)
     const snapshot={scope:'personal',mode:'put',revision:0,encrypted}
-    await b('snapshot',snapshot,403)
+    assert.deepEqual(await b('snapshot',snapshot),{state:'saved',revision:1})
     assert.deepEqual(await a('snapshot',snapshot),{state:'saved',revision:1})
     assert.deepEqual(await a('snapshot',snapshot),{state:'conflict',revision:1})
     assert.deepEqual(await a('snapshot',{scope:'business',mode:'get',revision:0}),{state:'same',revision:0})
@@ -306,17 +307,16 @@ try{
     console.log('PASS invoice attachment isolation and duplicate prevention')
     const branch='shop_ab12_cd34',otherBranch='shop_111_222'
     await a('snapshot',{...snapshot,scope:branch},403)
-    await b('branch-register',{scope:branch,label:'فرع'},403)
     await a('branch-register',{scope:'business',label:'invalid'},400)
     assert.deepEqual(await a('branch-register',{scope:branch,label:'فرع أول'}),[{scope:branch,label:'فرع أول'}])
     await a('branch-register',{scope:otherBranch,label:'فرع ثاني'})
     assert.equal((await a('branch-list')).length,2)
-    await b('branch-list',{},403)
     assert.deepEqual(await a('snapshot',{...snapshot,scope:branch}),{state:'saved',revision:1})
     assert.deepEqual(await a('snapshot',{...snapshot,scope:branch}),{state:'conflict',revision:1})
     assert.deepEqual(await a('snapshot',{scope:otherBranch,mode:'get',revision:0}),{state:'same',revision:0})
     assert.equal((await a('snapshot',{scope:branch,mode:'get',revision:0})).encrypted,encrypted)
-    await b('snapshot',{scope:branch,mode:'get',revision:0},403)
+    await b('snapshot',{scope:branch,mode:'get',revision:0},403) // b did not register this branch
+
     await a('list',{scope:branch},403)
     console.log('PASS isolated branch registration, authorization and snapshot CAS')
     await a('pushRegister',{registration:'fixture_'+ 'a'.repeat(60),installation:randomUUID()})

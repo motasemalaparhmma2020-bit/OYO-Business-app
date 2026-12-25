@@ -267,13 +267,13 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
             }
             // Sync switches itself on with no user action: linking Google is the only step.
             LaunchedEffect(account.str("id"), googleLinked, syncEnabled, currentBook, account.books()) {
-                if (googleLinked && !syncEnabled && currentBook in account.books() && enableLocalSync != null) {
+                if (!syncEnabled && currentBook in account.books() && enableLocalSync != null) {
                     if (enableLocalSync(account.str("id"), account.str("phone")))
                         success="تم ربط الدفتر؛ المزامنة التلقائية تعمل في الخلفية."
                 }
             }
             LaunchedEffect(account.str("id"), googleLinked, currentBook, account.books()) {
-                if (googleLinked && currentBook !in account.books() &&
+                if (currentBook !in account.books() &&
                     canEnableBook?.invoke(currentBook, account.str("phone")) == true) {
                     runCatching { api(call, req("enableBook", account.str("id")) { put("scope", currentBook) }) }
                     loadAccount()
@@ -282,8 +282,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
             if(page=="account")Text(
                 when {
                     syncEnabled -> "المزامنة التلقائية مفعّلة لهذا الدفتر."
-                    googleLinked -> "جاري تجهيز المزامنة التلقائية..."
-                    else -> "اربط هوية Google مرة واحدة؛ بعدها تعمل المزامنة تلقائيًا."
+                    else -> "جاري تجهيز المزامنة التلقائية..."
                 },
                 color=OyoCss.primary)
             if(page=="notifications"){
@@ -292,8 +291,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
                 Card(Modifier.fillMaxWidth()){
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                         Text("المزامنة التلقائية",style=MaterialTheme.typography.titleLarge)
-                        Text(if(googleLinked) "جاري تجهيز هذا الدفتر تلقائيًا للعمل مع حساب أويو..."
-                            else "لا يوجد أي تفعيل يدوي؛ بعد ربط هوية Google بحساب أويو يعمل هذا الدفتر تلقائيًا.")
+                        Text("جاري تجهيز هذا الدفتر تلقائيًا للعمل مع حساب أويو...")
                     }
                 }
             }else{

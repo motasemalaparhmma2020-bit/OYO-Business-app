@@ -197,7 +197,6 @@ internal fun ConnectSnapshotRunner(business:BusinessRepository?, personal:Person
                 val (status,me)=request(buildJsonObject{put("op","me")})
                 if(status!=200){link.syncMessage.value="سجّل الدخول إلى حساب أويو للمزامنة";kotlinx.coroutines.delay(20000);continue}
                 if(me["id"]?.jsonPrimitive?.contentOrNull!=owner){link.syncMessage.value="هوية الحساب لا تطابق الدفتر؛ لم تُنقل البيانات";kotlinx.coroutines.delay(20000);continue}
-                if(me["googleLinked"]?.jsonPrimitive?.booleanOrNull!=true){link.syncMessage.value="اربط هوية Google بحساب أويو أولًا";kotlinx.coroutines.delay(20000);continue}
                 val secret=me["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 if(secret.length !in 12..128){link.syncMessage.value="تعذر تهيئة تشفير المزامنة";return@LaunchedEffect}
                 // LedgerSync's conflict-safe engine is reused with authenticated JSON transport.
