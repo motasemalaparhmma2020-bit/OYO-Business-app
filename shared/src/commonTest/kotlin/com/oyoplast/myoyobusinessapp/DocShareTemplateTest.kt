@@ -80,7 +80,8 @@ class DocShareTemplateTest {
             id = "S-101", type = Invoice.InvoiceType.SALE,
             contactId = "c", contactName = "محمد",
             items = listOf(InvoiceItem("p", "شاي", 2.0, 150_000L, 300_000L)),
-            totalAmount = 300_000L, paidAmount = 0L, timestamp = 1700000000000L,
+            totalAmount = 300_000L, discount = 0L, paidAmount = 0L,
+            timestamp = 1700000000000L, status = Invoice.InvoiceStatus.COMPLETED,
         )
         val (saleCard, saleMsg) = DocShareTemplate.forInvoice(letterhead(), sale, "2026-12-26", 300_000L)
         assertEquals("فاتورة بيع", saleCard.docType)
