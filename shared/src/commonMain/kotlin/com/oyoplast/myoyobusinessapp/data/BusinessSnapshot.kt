@@ -217,10 +217,13 @@ internal object BusinessSnapshotCodec {
     /** OYO-STORE-06: segments written by the old build carry the actor inside each journal row.
      *  A segment is read strictly first and, if that misreads, the reader rewinds and retries it
      *  with the old row layout. */
+    /** OYO-STORE-06: a segment may have been written under any schema the book lived through, and
+     *  journal rows may carry the actor of the old layout. Read it strictly, then try every layout. */
     private fun Reader.applySegment(state: BusinessSnapshot, legacyActor: Boolean, version: Int): BusinessSnapshot {
         val start = mark()
         var last: Exception? = null
-        for ((ver, legacy) in listOf(version to legacyActor, (version - 1) to legacyActor, version to true, (version - 1) to true).distinct()) {
+        val versions = (listOf(version) + (22 downTo 1)).distinct()
+        for (ver in versions) for (legacy in listOf(false, true)) {
             reset(start)
             try { return applySegmentOnce(state, legacy, ver) } catch (e: Exception) { last = e }
         }
