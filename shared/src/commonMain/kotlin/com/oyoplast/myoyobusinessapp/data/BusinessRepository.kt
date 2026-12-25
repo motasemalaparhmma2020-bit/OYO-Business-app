@@ -1584,6 +1584,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         true
     }
 
+    /** OYO-STORE-01 (B14 step 1): size. Browsers cap localStorage near 5M UTF-16 units; the encoded
+     *  book is what gets written on every action, so the owner needs to know how close it is. */
+    fun snapshotSize(): Int = BusinessSnapshotCodec.encode(snapshot()).length
+
     fun assetAccumulated(assetId: String): Long = accumulatedDepreciation(assetId)
 
     /** Accumulated depreciation of one asset, read back from its own journal entries. */

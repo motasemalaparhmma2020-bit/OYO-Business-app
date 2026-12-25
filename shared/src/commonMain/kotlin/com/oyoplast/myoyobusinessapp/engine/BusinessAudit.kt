@@ -68,6 +68,8 @@ fun BusinessRepository.auditBusiness(): List<AuditFinding> {
         val closings = entries.filter { it.id.startsWith("CLOSE-") }
         if (closings.any { it.timestamp > closedThrough || it.id != "CLOSE-" + it.timestamp })
             error("CLOSING", "قيد إقفال غير مطابق لقفل الفترة.")
+        if (this.snapshotSize() > 3_500_000)
+            warning("SIZE", "حجم الدفتر قارب حد التخزين في المتصفح؛ صدّر نسخة احتياطية وقلّل الصور المرفقة.")
         if (entries.zipWithNext().any { (a, b) -> b.timestamp < a.timestamp })
             warning("CLOCK", "توجد قيود بتواريخ غير مرتبة؛ راجع ساعة الجهاز.")
     } catch (_: Exception) {
