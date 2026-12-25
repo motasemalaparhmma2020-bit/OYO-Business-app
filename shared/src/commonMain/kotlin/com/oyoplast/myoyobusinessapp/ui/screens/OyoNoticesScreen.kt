@@ -158,7 +158,7 @@ internal fun OyoNoticesScreen(repository: BusinessRepository, call: (suspend (St
                                 val voucherId = "NV-" + id
                                 val ok = repository.vouchers.none { it.id == voucherId } && repository.addVoucher(
                                     Voucher(voucherId, if (receipt) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT,
-                                        c?.id, partyName, amount * 10L, now, payload?.let { text(it, "note") }.orEmpty().ifBlank { "قبول إشعار" }),
+                                        c?.id, partyName, amount * 100L, now, payload?.let { text(it, "note") }.orEmpty().ifBlank { "قبول إشعار" }),
                                     BusinessRepository.FundsAccount.CASH)
                                 if (ok) message = "سُجّل السند في دفترك بمبلغ $amount ر.ي."
                                 accepted(id)

@@ -144,7 +144,7 @@ internal fun OyoVoucherFlow(
                         }
                         VField("المبلغ", amountText, { amountText = it.filter { ch -> ch.isDigit() } }, hint = "0")
                         if (units > 0L) Text(
-                            arabicAmount(if (currency == 0) units else entered) + " " + currencyName,
+                            arabicAmount((if (currency == 0) units else entered) / 100L) + " " + currencyName,
                             fontSize = 12.sp, color = OyoCss.mutedForeground)
                         if (attachRef == null) {
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.card)
@@ -185,14 +185,14 @@ internal fun OyoVoucherFlow(
                             Text("بيانات الحركة", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
                                 modifier = Modifier.align(Alignment.CenterHorizontally))
                             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.secondary).padding(14.dp), contentAlignment = Alignment.Center) {
-                                Text(entered.toString() + "  " + currencyName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                                Text((entered / 100L).rials() + "  " + currencyName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
                             }
                             KV("العملية", title)
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, OyoCss.border, RoundedCornerShape(14.dp)).padding(12.dp)) {
                                 Text(party?.name ?: ("طرف غير مسجَّل — " + phone), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
                                 Text(phone, fontSize = 12.5.sp, color = OyoCss.mutedForeground)
                             }
-                            if (currency != 0) KV("ما يعادله بالريال", (amount / 10L).rials())
+                            if (currency != 0) KV("ما يعادله بالريال", amount.rials())
                             KV("الصندوق", funds.title)
                             KV("ملاحظات", note.ifBlank { "—" })
                             if (attachRef != null) KV("المرفق", "صورة إشعار")
@@ -222,7 +222,7 @@ internal fun OyoVoucherFlow(
                                         val c = call
                                         if (c != null && phone.filter { it.isDigit() }.length >= 9) scope.launch {
                                             val payload = kotlinx.serialization.json.buildJsonObject {
-                                                put("label", title); put("amount", entered)
+                                                put("label", title); put("amount", entered / 100L)
                                                 put("currency", currencyName)
                                                 put("note", note); put("party", target.name)
                                                 put("receipt", receipt); put("attach", attachRef != null)
@@ -247,7 +247,7 @@ internal fun OyoVoucherFlow(
                             Text("تم إنشاء السند", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
                                 modifier = Modifier.align(Alignment.CenterHorizontally))
                             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.secondary).padding(14.dp), contentAlignment = Alignment.Center) {
-                                Text(entered.toString() + "  " + currencyName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                                Text((entered / 100L).rials() + "  " + currencyName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
                             }
                             KV("العملية", title)
                             KV("إلى", party?.name ?: "—")

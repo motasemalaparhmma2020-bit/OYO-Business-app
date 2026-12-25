@@ -7,5 +7,5 @@ package com.oyoplast.myoyobusinessapp.data
 internal fun voucherAmountMinor(amountText: String, rate: Double = 0.0, foreign: Boolean = false): Long? {
     val units = parsePersonalMoney(amountText) ?: return null
     val entered = if (foreign) (units * rate).toLong() else units
-    return entered * 10L
+    return entered
 }
