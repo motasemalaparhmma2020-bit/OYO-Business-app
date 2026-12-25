@@ -185,7 +185,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                 // 24px primary "+" square and the price at 14px.
                                 Column(Modifier.oyoCard().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    ProductImage(product, dim = 64.dp)
+                                    ProductImage(product, dim = 84.dp)
                                     Text(product.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = OyoCss.foreground,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                                         modifier = Modifier.fillMaxWidth())
@@ -235,7 +235,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             Panel(Modifier.fillMaxWidth().padding(10.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    if (product != null) ProductImage(product, dim = 56.dp, rounded = 12.dp)
+                                    if (product != null) ProductImage(product, dim = 68.dp, rounded = 12.dp)
                                     else Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp))
                                         .background(OyoCss.primarySoft), contentAlignment = Alignment.Center) {
                                         Glyph("box", OyoCss.primary, Modifier.size(30.dp))

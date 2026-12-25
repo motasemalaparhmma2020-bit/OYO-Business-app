@@ -171,7 +171,7 @@ internal fun MobileInventoryScreen(repository: BusinessRepository, entry: String
                     items(filtered, key = { "inv-" + it.id }) { p ->
                         Row(Modifier.fillMaxWidth().oyoCard().clickable { open(p) }.padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ProductImage(p, 64.dp, 12.dp)
+                            ProductImage(p, 92.dp, 14.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(p.name, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -446,7 +446,7 @@ private fun ProductStorefront(repository: BusinessRepository, cart: MutableMap<S
                     Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ProductImagePreview(product.imageUrls.firstOrNull(),
-                            Modifier.size(88.dp))
+                            Modifier.size(112.dp).clip(RoundedCornerShape(14.dp)))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(product.name, fontWeight = FontWeight.Bold)
                             if (product.description.isNotBlank()) Text(product.description,

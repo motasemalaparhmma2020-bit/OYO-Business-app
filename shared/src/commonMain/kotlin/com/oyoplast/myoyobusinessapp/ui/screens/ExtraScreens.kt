@@ -113,7 +113,7 @@ internal fun ProductSearchScreen(repository: BusinessRepository, onBack: () -> U
                     Row(Modifier.weight(1f).clickable(role = Role.Button) { detail = product },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ProductImage(product, dim = 56.dp, rounded = 12.dp)
+                        ProductImage(product, dim = 72.dp, rounded = 12.dp)
                         Column(Modifier.weight(1f)) {
                             Text(product.name, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                                 color = OyoCss.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -156,7 +156,7 @@ internal fun ProductSearchScreen(repository: BusinessRepository, onBack: () -> U
     detail?.let { product ->
         OyoSheet({ detail = null }, product.name) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                ProductImage(product, dim = 64.dp, rounded = 14.dp)
+                ProductImage(product, dim = 88.dp, rounded = 14.dp)
                 Column(Modifier.weight(1f)) {
                     Text("${product.category} · ${product.unit}", fontSize = 12.sp, color = OyoCss.mutedForeground)
                     Text("سعر البيع ${product.sellPrice.rials()}", fontSize = 14.sp, fontWeight = FontWeight.Bold,
