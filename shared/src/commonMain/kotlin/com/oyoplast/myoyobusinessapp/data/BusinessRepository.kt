@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.oyoplast.myoyobusinessapp.engine.AccountingEngine
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
+import com.oyoplast.myoyobusinessapp.engine.checkedSubtract
 import com.oyoplast.myoyobusinessapp.engine.auditBusiness
 import com.oyoplast.myoyobusinessapp.engine.AuditSeverity
 import com.oyoplast.myoyobusinessapp.engine.ChartAccount
