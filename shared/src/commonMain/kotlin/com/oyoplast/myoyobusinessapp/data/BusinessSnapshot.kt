@@ -31,7 +31,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-16")
+        put("OYO-BUSINESS-17")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -52,10 +52,11 @@ internal object BusinessSnapshotCodec {
             }
             put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name); put(i.taxAmount); put(i.notes); nullable(i.dueDate?.toString())
             put(i.cancelReason); nullable(i.cancelledAt?.toString())
+            put(i.branchId)
         }
         list(state.vouchers) { v ->
             put(v.id); put(v.type.name); nullable(v.contactId); nullable(v.contactName)
-            put(v.amount); put(v.timestamp); put(v.notes)
+            put(v.amount); put(v.timestamp); put(v.notes); put(v.branchId)
         }
         list(state.journal) { e ->
             put(e.id); put(e.timestamp); put(e.description)
@@ -104,7 +105,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..16) { "Unsupported business snapshot schema" }
+        require(v in 1..17) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -131,10 +132,13 @@ internal object BusinessSnapshotCodec {
             if (v >= 11) created = created.copy(taxAmount = long())
             if (v >= 12) { val note = get(); created = created.copy(notes = note, dueDate = nullable()?.toLongOrNull()) }
             if (v >= 13) { val reason = get(); created = created.copy(cancelReason = reason, cancelledAt = nullable()?.toLongOrNull()) }
+            if (v >= 17) created = created.copy(branchId = get())
             created
         }
         val vouchers = list {
-            Voucher(get(), Voucher.VoucherType.valueOf(get()), nullable(), nullable(), long(), long(), get())
+            var vch = Voucher(get(), Voucher.VoucherType.valueOf(get()), nullable(), nullable(), long(), long(), get())
+            if (v >= 17) vch = vch.copy(branchId = get())
+            vch
         }
         val journal = list {
             val id = get(); val timestamp = long(); val description = get()

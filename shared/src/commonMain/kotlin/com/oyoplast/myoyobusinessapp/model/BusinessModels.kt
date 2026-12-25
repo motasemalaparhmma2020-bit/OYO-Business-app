@@ -74,7 +74,9 @@ data class Invoice(
     /** OYO-LIFECYCLE-01 (B6): why the document was cancelled; empty unless CANCELLED. */
     val cancelReason: String = "",
     /** OYO-LIFECYCLE-01 (B6): when the reversal was posted, null unless CANCELLED. */
-    val cancelledAt: Long? = null
+    val cancelledAt: Long? = null,
+    /** OYO-BRANCH-01 (B12): owning branch. Legacy documents and single-branch books use MAIN. */
+    val branchId: String = "MAIN"
 ) {
     enum class InvoiceType { SALE, PURCHASE, SALE_RETURN, PURCHASE_RETURN }
     enum class InvoiceStatus { COMPLETED, CANCELLED }
@@ -183,7 +185,9 @@ data class Voucher(
     val contactName: String?,
     val amount: Money,
     val timestamp: Long,
-    val notes: String
+    val notes: String,
+    /** OYO-BRANCH-01 (B12): owning branch. Legacy rows default to MAIN. */
+    val branchId: String = "MAIN"
 ) {
     enum class VoucherType { RECEIPT, PAYMENT }
 }
