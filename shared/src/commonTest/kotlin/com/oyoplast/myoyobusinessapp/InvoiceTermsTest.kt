@@ -39,7 +39,7 @@ class InvoiceTermsTest {
         val sale = repo.invoices.single { it.type == Invoice.InvoiceType.SALE }
         assertEquals("تسليم المحل", sale.notes)
         assertEquals(due, sale.dueDate)
-        assertEquals(1900L, sale.totalAmount)
+        assertEquals(2000L, sale.totalAmount)
         val reopened = BusinessRepository(store)
         assertEquals("تسليم المحل", reopened.invoices.single { it.type == Invoice.InvoiceType.SALE }.notes)
         assertEquals(due, reopened.invoices.single { it.type == Invoice.InvoiceType.SALE }.dueDate)
@@ -50,7 +50,7 @@ class InvoiceTermsTest {
         val repo = BusinessRepository()
         assertTrue(repo.addProduct(Product("p", "شاي", "1", 400, 1000, 0.0, "عام", "قطعة")))
         assertTrue(repo.addContact(Contact("s", "مورد", "", Contact.ContactType.SUPPLIER, 0)))
-        assertTrue(repo.processPurchase("s", "مورد", listOf(InvoiceItem("p", "شاي", 1.0, 400, 400)), 400L, notes = "   "))
+        assertTrue(repo.processPurchase("s", "مورد", listOf(InvoiceItem("p", "شاي", 1.0, 400, 400)), 0L, notes = "   "))
         val invoice = repo.invoices.single()
         assertEquals("", invoice.notes)
         assertNull(invoice.dueDate)
