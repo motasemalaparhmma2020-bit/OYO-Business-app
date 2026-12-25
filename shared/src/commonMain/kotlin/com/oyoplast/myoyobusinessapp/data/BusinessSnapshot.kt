@@ -134,29 +134,9 @@ internal object BusinessSnapshotCodec {
             ) else base
         }
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
-        val invoices = list {
-            val id = get(); val type = Invoice.InvoiceType.valueOf(get())
-            val contactId = nullable(); val contactName = nullable()
-            val items = list { InvoiceItem(get(), get(), double(), long(), long(),
-                if (v > 1) nullable()?.toLong() else null) }
-            var created = Invoice(id, type, contactId, contactName, items, long(), long(), long(), long(), Invoice.InvoiceStatus.valueOf(get()))
-            if (v >= 11) created = created.copy(taxAmount = long())
-            if (v >= 12) { val note = get(); created = created.copy(notes = note, dueDate = nullable()?.toLongOrNull()) }
-            if (v >= 13) { val reason = get(); created = created.copy(cancelReason = reason, cancelledAt = nullable()?.toLongOrNull()) }
-            if (v >= 17) created = created.copy(branchId = get())
-            if (v >= 20) created = created.copy(costCenterId = nullable())
-            created
-        }
-        val vouchers = list {
-            var vch = Voucher(get(), Voucher.VoucherType.valueOf(get()), nullable(), nullable(), long(), long(), get())
-            if (v >= 17) vch = vch.copy(branchId = get())
-            if (v >= 20) vch = vch.copy(costCenterId = nullable())
-            vch
-        }
-        val journal = list {
-            val id = get(); val timestamp = long(); val description = get()
-            JournalEntry(id, timestamp, description, list { JournalLine(get(), get(), long(), long()) })
-        }
+        val invoices = list { invoiceRow(v) }
+        val vouchers = list { voucherRow(v) }
+        val journal = list { journalRow() }
         val closedThrough = if (v > 1) long() else -1L
         require(closedThrough >= -1L)
         val warehouses = if (v >= 3) list { Warehouse(get(), get()) } else emptyList()
@@ -198,8 +178,60 @@ internal object BusinessSnapshotCodec {
                 list { InvoiceItem(get(), get(), double(), long(), long(), null) },
                 long(), get(), long(), get(), nullable()?.toLongOrNull(), get())
         } else emptyList()
+        var merged = BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters)
+        while (more()) merged = applySegment(merged)
         require(done()) { "Trailing snapshot data" }
-        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters)
+        merged
+    }
+
+    private const val SEGMENT = "OYO-SEGMENT-1"
+
+    /** OYO-STORE-02 (B14 step 2): apply one incremental segment on top of the base book. */
+    private fun Reader.applySegment(state: BusinessSnapshot): BusinessSnapshot {
+        require(get() == SEGMENT) { "Unknown storage segment" }
+        val stock = list { Triple(get(), double(), long()) }
+        val balances = list { get() to long() }
+        val newInvoices = list { invoiceRow(20) }
+        val newVouchers = list { voucherRow(20) }
+        val newJournal = list { journalRow() }
+        val products = state.products.map { p ->
+            val row = stock.firstOrNull { it.first == p.id }
+            if (row == null) p else p.copy(stockQuantity = row.second, inventoryValue = row.third)
+        }
+        val contacts = state.contacts.map { c ->
+            val row = balances.firstOrNull { it.first == c.id }
+            if (row == null) c else c.copy(balance = row.second)
+        }
+        return state.copy(products = products, contacts = contacts, invoices = state.invoices + newInvoices,
+            vouchers = state.vouchers + newVouchers, journal = state.journal + newJournal)
+    }
+
+    /** Writes only what changed since the base text: stock, balances, new invoices, vouchers and
+     *  journal entries. Returns null when anything else moved (new product, closing, etc.) or when
+     *  the result does not decode back to exactly the same state, so the caller falls back to a full write. */
+    fun appendSegment(base: String?, prev: BusinessSnapshot, next: BusinessSnapshot): String? {
+        if (base.isNullOrEmpty()) return null
+        if (prev.products.size != next.products.size || prev.contacts.size != next.contacts.size) return null
+        if (next.invoices.size < prev.invoices.size || next.vouchers.size < prev.vouchers.size || next.journal.size < prev.journal.size) return null
+        if (next.invoices.take(prev.invoices.size) != prev.invoices) return null
+        if (next.vouchers.take(prev.vouchers.size) != prev.vouchers) return null
+        if (next.journal.take(prev.journal.size) != prev.journal) return null
+        if (prev.copy(products = next.products, contacts = next.contacts, invoices = next.invoices,
+                vouchers = next.vouchers, journal = next.journal) != next) return null
+        val w = Writer()
+        w.put(SEGMENT)
+        val stock = next.products.filter { p ->
+            val old = prev.products.first { it.id == p.id }
+            old.stockQuantity != p.stockQuantity || old.inventoryValue != p.inventoryValue
+        }
+        w.list(stock) { p -> put(p.id); put(p.stockQuantity); put(p.inventoryValue) }
+        val balances = next.contacts.filter { c -> prev.contacts.first { it.id == c.id }.balance != c.balance }
+        w.list(balances) { c -> put(c.id); put(c.balance) }
+        w.list(next.invoices.drop(prev.invoices.size)) { invoiceRow(it) }
+        w.list(next.vouchers.drop(prev.vouchers.size)) { voucherRow(it) }
+        w.list(next.journal.drop(prev.journal.size)) { journalRow(it) }
+        val candidate = base + w.finish()
+        return if (runCatching { decode(candidate) }.getOrNull() == next) candidate else null
     }
 
     private class Writer {
@@ -212,6 +244,23 @@ internal object BusinessSnapshotCodec {
             require(values.size <= 100_000) { "Snapshot record limit" }
             put(values.size.toString())
             values.forEach { write(it) }
+        }
+        fun invoiceRow(i: Invoice) {
+            put(i.id); put(i.type.name); nullable(i.contactId); nullable(i.contactName)
+            list(i.items) { item ->
+                put(item.productId); put(item.productName); put(item.quantity); put(item.unitPrice); put(item.total); nullable(item.postedCost?.toString())
+            }
+            put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name); put(i.taxAmount); put(i.notes); nullable(i.dueDate?.toString())
+            put(i.cancelReason); nullable(i.cancelledAt?.toString())
+            put(i.branchId); nullable(i.costCenterId)
+        }
+        fun voucherRow(v: Voucher) {
+            put(v.id); put(v.type.name); nullable(v.contactId); nullable(v.contactName)
+            put(v.amount); put(v.timestamp); put(v.notes); put(v.branchId); nullable(v.costCenterId)
+        }
+        fun journalRow(e: JournalEntry) {
+            put(e.id); put(e.timestamp); put(e.description)
+            list(e.lines) { l -> put(l.accountId); put(l.accountName); put(l.debit); put(l.credit) }
         }
         fun finish(): String = out.toString()
     }
@@ -234,6 +283,29 @@ internal object BusinessSnapshotCodec {
             require(count in 0..100_000 && count <= text.length - offset) { "Invalid snapshot count" }
             return List(count) { read() }
         }
+        fun invoiceRow(v: Int): Invoice {
+            val id = get(); val type = Invoice.InvoiceType.valueOf(get())
+            val contactId = nullable(); val contactName = nullable()
+            val items = list { InvoiceItem(get(), get(), double(), long(), long(), if (v > 1) nullable()?.toLong() else null) }
+            var created = Invoice(id, type, contactId, contactName, items, long(), long(), long(), long(), Invoice.InvoiceStatus.valueOf(get()))
+            if (v >= 11) created = created.copy(taxAmount = long())
+            if (v >= 12) { val note = get(); created = created.copy(notes = note, dueDate = nullable()?.toLongOrNull()) }
+            if (v >= 13) { val reason = get(); created = created.copy(cancelReason = reason, cancelledAt = nullable()?.toLongOrNull()) }
+            if (v >= 17) created = created.copy(branchId = get())
+            if (v >= 20) created = created.copy(costCenterId = nullable())
+            return created
+        }
+        fun voucherRow(v: Int): Voucher {
+            var vch = Voucher(get(), Voucher.VoucherType.valueOf(get()), nullable(), nullable(), long(), long(), get())
+            if (v >= 17) vch = vch.copy(branchId = get())
+            if (v >= 20) vch = vch.copy(costCenterId = nullable())
+            return vch
+        }
+        fun journalRow(): JournalEntry {
+            val id = get(); val timestamp = long(); val description = get()
+            return JournalEntry(id, timestamp, description, list { JournalLine(get(), get(), long(), long()) })
+        }
+        fun more() = offset < text.length
         fun done() = offset == text.length
     }
 }

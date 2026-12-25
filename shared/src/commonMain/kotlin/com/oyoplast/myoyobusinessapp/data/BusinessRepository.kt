@@ -303,7 +303,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 state.stockTransfers.drop(before.stockTransfers.size).any { it.timestamp <= before.closedThrough }) return false
             staged.install(state) // Reconcile subledgers before publishing or saving.
             if (store != null) {
-                val next = BusinessSnapshotCodec.encode(state)
+                val next = BusinessSnapshotCodec.appendSegment(persisted, before, state)
+                    ?: BusinessSnapshotCodec.encode(state)
                 if (!store.compareAndSet(persisted, next)) return false
                 persisted = next
             }
