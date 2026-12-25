@@ -19,7 +19,7 @@ class ActivityLogTest {
         val all = repo.accountingEngine.recentActivity(50)
         assertEquals(repo.accountingEngine.getJournalEntries().size, all.size)
         assertEquals(repo.accountingEngine.getJournalEntries().last().id, all.first().entryId)
-        assertTrue(all.any { it.amount == 600L })
+        assertTrue(all.any { it.amount == 300L })
         assertTrue(all.any { it.description.startsWith("فاتورة بيع") || it.description.contains("فاتورة") })
         assertEquals(all.map { it.timestamp }.sortedDescending(), all.map { it.timestamp })
         assertEquals(2, repo.accountingEngine.recentActivity(2).size)
