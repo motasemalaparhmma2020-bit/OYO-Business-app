@@ -34,7 +34,7 @@ object OyoChart {
     /** Parent of every postable account. Codes are never renamed; only their place is described. */
     private val parents = mapOf(
         "101" to "G11", "104" to "G11", "105" to "G11", "106" to "G11", "107" to "G11",
-        "103" to "G12", "102" to "G12", "124" to "G12", "125" to "G12",
+        "103" to "G12", "102" to "G12", "124" to "G12", "125" to "G12", "149" to "G12", "150" to "G12",
         "201" to "G21", "214" to "G21", "215" to "G21", "218" to "G21", "219" to "G21",
         "301" to "G3", "302" to "G3", "303" to "G3",
         "401" to "G4", "402" to "G4", "403" to "G4", "405" to "G4",

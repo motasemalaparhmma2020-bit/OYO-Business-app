@@ -20,7 +20,8 @@ internal data class BusinessSnapshot(
     val taxRateBp: Long = 0L,
     val taxInclusive: Boolean = false,
     val employees: List<Employee> = emptyList(),
-    val payrollRuns: List<PayrollRun> = emptyList()
+    val payrollRuns: List<PayrollRun> = emptyList(),
+    val assets: List<FixedAsset> = emptyList()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -29,7 +30,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-14")
+        put("OYO-BUSINESS-15")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -86,6 +87,10 @@ internal object BusinessSnapshotCodec {
             put(r.id); put(r.employeeId); put(r.employeeName); put(r.month); put(r.gross); put(r.deductions)
             put(r.net); put(r.timestamp); put(if (r.paid) 1L else 0L); put(r.paidAt)
         }
+        list(state.assets) { a ->
+            put(a.id); put(a.name); put(a.cost); put(a.purchaseDate); put(a.lifeMonths.toLong()); put(a.salvage)
+            nullable(a.disposedAt?.toString()); put(a.proceeds)
+        }
     }.finish()
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
@@ -93,7 +98,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..14) { "Unsupported business snapshot schema" }
+        require(v in 1..15) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -156,8 +161,11 @@ internal object BusinessSnapshotCodec {
         val payrollRuns = if (v >= 14) list {
             PayrollRun(get(), get(), get(), get(), long(), long(), long(), long(), long() == 1L, long())
         } else emptyList()
+        val assets = if (v >= 15) list {
+            FixedAsset(get(), get(), long(), long(), long().toInt(), long(), nullable()?.toLongOrNull(), long())
+        } else emptyList()
         require(done()) { "Trailing snapshot data" }
-        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns)
+        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets)
     }
 
     private class Writer {

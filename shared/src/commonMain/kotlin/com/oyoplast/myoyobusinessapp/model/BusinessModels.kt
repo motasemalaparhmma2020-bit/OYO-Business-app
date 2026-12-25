@@ -129,6 +129,21 @@ data class PayrollRun(
     val paidAt: Long = 0L
 )
 
+/** OYO-ASSET-01 (B10): a fixed asset at cost, depreciated straight-line by the month. */
+data class FixedAsset(
+    val id: String,
+    val name: String,
+    val cost: Money,
+    val purchaseDate: Long,
+    val lifeMonths: Int,
+    val salvage: Money = 0L,
+    val disposedAt: Long? = null,
+    val proceeds: Money = 0L
+) {
+    val depreciable: Money get() = (cost - salvage).coerceAtLeast(0L)
+    val monthly: Money get() = if (lifeMonths <= 0) 0L else depreciable / lifeMonths
+}
+
 data class Voucher(
     val id: String,
     val type: VoucherType,

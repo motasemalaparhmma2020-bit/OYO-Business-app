@@ -67,6 +67,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val storeOrderRows = mutableStateListOf<StoreOrder>()
     private val employeeRows = mutableStateListOf<Employee>()
     private val payrollRows = mutableStateListOf<PayrollRun>()
+    private val assetRows = mutableStateListOf<FixedAsset>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows.toList()
@@ -76,6 +77,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     val storeOrders: List<StoreOrder> get() = storeOrderRows.toList()
     val employees: List<Employee> get() = employeeRows.toList()
     val payrollRuns: List<PayrollRun> get() = payrollRows.toList()
+    val fixedAssets: List<FixedAsset> get() = assetRows.toList()
 
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
@@ -184,7 +186,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
         fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value,
-        employeeRows.toList(),payrollRows.toList())
+        employeeRows.toList(),payrollRows.toList(),assetRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -206,6 +208,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.vouchers.map { it.id }.distinct().size == state.vouchers.size)
         require(state.employees.map { it.id }.distinct().size == state.employees.size)
         require(state.payrollRuns.map { it.id }.distinct().size == state.payrollRuns.size)
+        require(state.assets.map { it.id }.distinct().size == state.assets.size)
+        require(state.assets.all { it.cost > 0L && it.lifeMonths > 0 && it.salvage >= 0L && it.salvage < it.cost })
         require(state.employees.all { it.baseSalary >= 0L && it.allowances >= 0L && it.deductions >= 0L })
         validateStoreOrders(state)
         require(state.closedThrough >= -1L)
@@ -242,6 +246,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             storeOrderRows.clear(); storeOrderRows.addAll(state.storeOrders)
             employeeRows.clear(); employeeRows.addAll(state.employees)
             payrollRows.clear(); payrollRows.addAll(state.payrollRuns)
+            assetRows.clear(); assetRows.addAll(state.assets)
         }
     }
 
@@ -1540,6 +1545,70 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 listOf(JournalLine(AccountingEngine.ACC_SALARIES_PAYABLE, "رواتب مستحقة", run.net, 0L),
                     JournalLine(funds.accountId, funds.title, 0L, run.net))))) return@transact false
         payrollRows[payrollRows.indexOf(run)] = run.copy(paid = true, paidAt = timestamp)
+        true
+    }
+
+    /** OYO-ASSET-01 (B10): buy an asset at cost out of one fund: Dr 150 / Cr fund, then register it. */
+    fun addFixedAsset(asset: FixedAsset, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.ASSET) {
+        val name = asset.name.trim()
+        if (asset.id.isBlank() || asset.id.length > 60 || name.isEmpty() || name.length > 120) return@transact false
+        if (asset.cost <= 0L || asset.lifeMonths <= 0 || asset.lifeMonths > 600) return@transact false
+        if (asset.salvage < 0L || asset.salvage >= asset.cost || asset.monthly <= 0L) return@transact false
+        if (fixedAssets.any { it.id == asset.id }) return@transact false
+        if (fundsBalance(funds) < asset.cost) return@transact false
+        val clean = asset.copy(name = name, purchaseDate = if (asset.purchaseDate <= 0L) nowMillis() else asset.purchaseDate)
+        if (!ledger.postEntry(JournalEntry("JE-ASSET-" + clean.id, clean.purchaseDate, "شراء أصل " + name,
+                listOf(JournalLine(AccountingEngine.ACC_FIXED_ASSETS, "أصول ثابتة", asset.cost, 0L),
+                    JournalLine(funds.accountId, funds.title, 0L, asset.cost))))) return@transact false
+        assetRows.add(clean)
+        true
+    }
+
+    /** Accumulated depreciation of one asset, read back from its own journal entries. */
+    private fun accumulatedDepreciation(assetId: String): Long {
+        var total = 0L
+        for (entry in ledger.getJournalEntries()) {
+            if (!entry.id.startsWith("JE-DEP-") || !entry.id.endsWith("-" + assetId)) continue
+            for (line in entry.lines) if (line.accountId == AccountingEngine.ACC_ACCUM_DEPRECIATION)
+                total = checkedAdd(total, line.credit)
+        }
+        return total
+    }
+
+    /** OYO-ASSET-01 (B10): one straight-line month, capped at the depreciable amount and never twice. */
+    fun depreciateAsset(assetId: String, month: String): Boolean = transact(BusinessAction.ASSET) {
+        val asset = fixedAssets.find { it.id == assetId && it.disposedAt == null } ?: return@transact false
+        if (!validPayrollMonth(month)) return@transact false
+        val entryId = "JE-DEP-" + month + "-" + asset.id
+        if (ledger.getJournalEntries().any { it.id == entryId }) return@transact false
+        val remaining = asset.depreciable - accumulatedDepreciation(asset.id)
+        if (remaining <= 0L) return@transact false
+        val amount = minOf(asset.monthly, remaining)
+        if (!ledger.postEntry(JournalEntry(entryId, nowMillis(), "إهلاك " + asset.name + " لشهر " + month,
+                listOf(JournalLine(AccountingEngine.ACC_DEPRECIATION, "إهلاك", amount, 0L),
+                    JournalLine(AccountingEngine.ACC_ACCUM_DEPRECIATION, "مجمع إهلاك الأصول", 0L, amount)))))
+            return@transact false
+        true
+    }
+
+    /** OYO-ASSET-01 (B10): scrap or sell an asset up to its book value. Cost and accumulated
+     *  depreciation leave the books, proceeds go to a fund, and any shortfall is a loss (502). */
+    fun disposeFixedAsset(assetId: String, proceeds: Money, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.ASSET) {
+        val index = fixedAssets.indexOfFirst { it.id == assetId && it.disposedAt == null }
+        if (index < 0 || proceeds < 0L) return@transact false
+        val asset = fixedAssets[index]
+        val accumulated = accumulatedDepreciation(asset.id)
+        val bookValue = asset.cost - accumulated
+        if (bookValue < 0L || proceeds > bookValue) return@transact false
+        val lines = mutableListOf<JournalLine>()
+        lines.add(JournalLine(AccountingEngine.ACC_ACCUM_DEPRECIATION, "مجمع إهلاك الأصول", accumulated, 0L))
+        if (proceeds > 0L) lines.add(JournalLine(funds.accountId, funds.title, proceeds, 0L))
+        lines.add(JournalLine(AccountingEngine.ACC_FIXED_ASSETS, "أصول ثابتة", 0L, asset.cost))
+        val loss = bookValue - proceeds
+        if (loss > 0L) lines.add(JournalLine(AccountingEngine.ACC_EXPENSES, "مصروفات عامة", loss, 0L))
+        val timestamp = nowMillis()
+        if (!ledger.postEntry(JournalEntry("JE-DISP-" + asset.id, timestamp, "استبعاد أصل " + asset.name, lines))) return@transact false
+        assetRows[index] = asset.copy(disposedAt = timestamp, proceeds = proceeds)
         true
     }
 

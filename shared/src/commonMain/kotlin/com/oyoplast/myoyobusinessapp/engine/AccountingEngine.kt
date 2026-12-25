@@ -51,6 +51,8 @@ class AccountingEngine(
         const val ACC_ADVANCE_SUPPLIER = "125" // دفعات مقدمة لدى الموردين (أصل)
         const val ACC_ADVANCE_CUSTOMER = "215" // دفعات مقدمة من العملاء (التزام)
         const val ACC_DEDUCTIONS_PAYABLE = "218" // استقطاعات من الرواتب مستحقة (التزام)
+        const val ACC_ACCUM_DEPRECIATION = "149" // مجمع إهلاك الأصول الثابتة (حساب مقابل للأصل)
+        const val ACC_FIXED_ASSETS = "150" // أصول ثابتة بالتكلفة
         const val ACC_SALARIES_PAYABLE = "219" // رواتب مستحقة (التزام)
         const val ACC_OTHER_INCOME = "402" // إيرادات أخرى
         const val ACC_SALES = "401"        // إيرادات المبيعات
@@ -92,7 +94,9 @@ class AccountingEngine(
             Account(ACC_ADVANCE_SUPPLIER, "دفعات مقدمة لدى الموردين", Account.AccountType.ASSET, 0L),
             Account(ACC_ADVANCE_CUSTOMER, "دفعات مقدمة من العملاء", Account.AccountType.LIABILITY, 0L),
             Account(ACC_DEDUCTIONS_PAYABLE, "استقطاعات مستحقة", Account.AccountType.LIABILITY, 0L),
-            Account(ACC_SALARIES_PAYABLE, "رواتب مستحقة", Account.AccountType.LIABILITY, 0L)
+            Account(ACC_SALARIES_PAYABLE, "رواتب مستحقة", Account.AccountType.LIABILITY, 0L),
+            Account(ACC_ACCUM_DEPRECIATION, "مجمع إهلاك الأصول", Account.AccountType.ASSET, 0L),
+            Account(ACC_FIXED_ASSETS, "أصول ثابتة", Account.AccountType.ASSET, 0L)
         )
     }
 
