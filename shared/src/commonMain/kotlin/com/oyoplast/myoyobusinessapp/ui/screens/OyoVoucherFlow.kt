@@ -218,20 +218,8 @@ internal fun OyoVoucherFlow(
                                         target?.id, target?.name, amount, clock, memo.ifEmpty { title })
                                     if (target != null && repository.addVoucher(voucher, funds)) {
                                         savedId = id; step = 3
-                                        // OYO-NOTICE-02: the auto notice leaves to the party's phone.
-                                        val c = call
-                                        if (c != null && phone.filter { it.isDigit() }.length >= 9) scope.launch {
-                                            val payload = kotlinx.serialization.json.buildJsonObject {
-                                                put("label", title); put("amount", entered / 100L)
-                                                put("currency", currencyName)
-                                                put("note", note); put("party", target.name)
-                                                put("receipt", receipt); put("attach", attachRef != null)
-                                            }.toString()
-                                            sent = runCatching {
-                                                api(c, req("noticeSend") { put("id", "NV-" + id); put("toPhone", phone); put("payload", payload) })
-                                                "أُرسل إشعار تلقائي إلى " + target.name
-                                            }.getOrElse { "لم يُرسل الإشعار: " + (it.message ?: "تحقق من الرقم") }
-                                        } else sent = "لم يُرسل إشعار: الرقم غير صالح للإرسال"
+                                        // OYO-SYNC-02: notices retired; the voucher stays local until the documents path carries it.
+                                        sent = "السند محفوظ. إرسال السند للطرف الآخر قيد التحويل إلى مسار المستندات"
                                     } else failed = "تعذر التنفيذ: تحقق من رصيد الصندوق أو المبلغ."
                                 }
                             }

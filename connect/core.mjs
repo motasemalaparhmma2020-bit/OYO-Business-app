@@ -48,7 +48,6 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     -- OYO-SYNC-01: favourite counterparties keyed by phone, no financial data stored
     CREATE TABLE IF NOT EXISTS favourites(uid TEXT REFERENCES users,phone TEXT,label TEXT,name TEXT,kind TEXT,created INTEGER,PRIMARY KEY(uid,phone));
     -- OYO-NOTICE-01: in-app voucher notices relayed between two devices by phone, decided by the receiver
-    CREATE TABLE IF NOT EXISTS notices(id TEXT PRIMARY KEY,fromUid TEXT,toUid TEXT,fromPhone TEXT,toPhone TEXT,payload TEXT,status TEXT,reason TEXT,created INTEGER,changed INTEGER);
     CREATE TABLE IF NOT EXISTS otp(k TEXT PRIMARY KEY,digest TEXT,untilms INTEGER,tries INTEGER);
     CREATE TABLE IF NOT EXISTS throttle(k TEXT PRIMARY KEY,n INTEGER,untilms INTEGER);
     CREATE TABLE IF NOT EXISTS grants(k TEXT PRIMARY KEY,doc TEXT,uid TEXT,session TEXT,untilms INTEGER);
@@ -100,6 +99,12 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       SELECT o.id,COALESCE(s.status,'pending'),COALESCE(s.changed,o.created) FROM store_orders o
       LEFT JOIN store_order_status s ON s.id=o.id;
   `)
+  // OYO-SYNC-02: notices are retired. Existing rows are archived first (nothing is lost); the table is never recreated.
+  try{
+    if(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='notices'").get()){
+      db.exec("CREATE TABLE IF NOT EXISTS notices_archive AS SELECT * FROM notices; DROP TABLE notices;")
+    }
+  }catch{}
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
   const defaultScope=u=>u.kind==='personal'?'personal':'business'
@@ -904,7 +909,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         q('DELETE FROM favourites WHERE uid=? AND phone=?').run(u.id,b.phone)
         return ok({})
       }
-      if(b.op==='noticeSend'){
+      if(b.op==='noticeSend'){ check(false,'أُوقف مسار الإشعارات؛ السندات تُرسل الآن عبر مسار المستندات',410)
         limit('noticeSend'+u.id,40,60000)
         check(phone(b.toPhone),'رقم المستلم غير صالح')
         const target=q('SELECT id,phone FROM users WHERE phone=? AND id<>?').get(b.toPhone,u.id)
@@ -919,12 +924,12 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         if(fresh){notify(target.id);pushEvent('notice:'+b.id,target.id)}
         return ok({id:b.id})
       }
-      if(b.op==='noticeInbox'){
+      if(b.op==='noticeInbox'){ check(false,'أُوقف مسار الإشعارات؛ استخدم الوارد في مسار المستندات',410)
         limit('noticeInbox'+u.id,120,60000)
         const rows=q('SELECT n.id,n.fromUid,n.toUid,n.toPhone,n.payload,n.status,n.reason,n.created,n.changed,f.name AS fromName FROM notices n LEFT JOIN users f ON f.id=n.fromUid WHERE n.toUid=? OR n.fromUid=? ORDER BY n.changed DESC LIMIT 50').all(u.id,u.id)
         return ok(rows.map(r=>({id:r.id,fromName:r.fromName||'',toPhone:r.toPhone,status:r.status,reason:r.reason,created:r.created,changed:r.changed,incoming:r.toUid===u.id,payload:JSON.parse(r.payload)})))
       }
-      if(b.op==='noticeDecide'){
+      if(b.op==='noticeDecide'){ check(false,'أُوقف مسار الإشعارات؛ استخدم قرار المستند',410)
         const row=tx(()=>{
           const n=q('SELECT * FROM notices WHERE id=? AND toUid=?').get(b.id,u.id)
           check(n,'غير مصرح',403)
