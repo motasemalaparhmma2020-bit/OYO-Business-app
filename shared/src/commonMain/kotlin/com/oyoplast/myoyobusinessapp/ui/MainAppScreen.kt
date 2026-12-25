@@ -298,7 +298,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 }
                             }
                         }
-                        else CompositionLocalProvider(LocalPersonalSyncStatus provides (if(personalLink.syncEnabled.value) personalLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة تبدأ تلقائياً بعد ربط الهوية")) {
+                        else CompositionLocalProvider(LocalPersonalSyncStatus provides (if(personalLink.syncEnabled.value) personalLink.syncMessage.value.ifBlank { "تهيئة المزامنة" } else "المزامنة تعمل تلقائياً عبر رقم الهاتف")) {
                             PersonalFinanceScreen(person,services=if(primary==null) null else {
                                 { OyoTools(primary,person,personalLink,true,books) }
                             }) { appMode=AppMode.NONE }
@@ -448,7 +448,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             OyoPill("حفظ محلي", OyoTone.Neutral, "cloud", Modifier.weight(1f, fill = false))
                                             Spacer(Modifier.weight(1f))
                                             Text(
-                                                if (activeBusinessLink.syncEnabled.value) "المزامنة التلقائية تعمل" else "المزامنة تبدأ تلقائيًا بعد ربط الهوية",
+                                                if (activeBusinessLink.syncEnabled.value) "المزامنة التلقائية تعمل" else "المزامنة تعمل تلقائيًا عبر رقم الهاتف",
                                                 fontSize = 12.sp, color = OyoCss.mutedForeground,
                                                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.widthIn(max = 240.dp))
@@ -483,7 +483,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         4 -> CustomersSuppliersScreen(repository)
                                         13,14 -> Column(Modifier.fillMaxSize()){
                                             if(!staff && !demoShowcase && additional==null && binding=="none"){
-                                                OutlinedButton(onClick={openExchange(if(tab==13)"send/receive" else "send/pay")},modifier=Modifier.fillMaxWidth().padding(horizontal=12.dp)){Text(if(tab==13)"إرسال سند قبض إلى مشترك" else "إرسال سند صرف إلى مشترك")}
+                                                
                                             }
                                             Box(Modifier.weight(1f)){CustomersSuppliersScreen(repository,if(tab==13)1 else 2)}
                                         }
@@ -599,12 +599,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         44 -> QuotesScreen(repository) { open(directoryOrigin) }
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> Column(Modifier.fillMaxSize()){
-                                            if(!staff && !demoShowcase && additional==null && binding=="none"){
-                                                Row(Modifier.fillMaxWidth().padding(horizontal=12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                                                    if(tab!=12)OutlinedButton(onClick={openExchange("send/sale")},modifier=Modifier.weight(1f)){Text("إرسال فاتورة بيع")}
-                                                    if(tab!=11)OutlinedButton(onClick={openExchange("send/buy")},modifier=Modifier.weight(1f)){Text("إرسال فاتورة شراء")}
-                                                }
-                                            }
                                             Box(Modifier.weight(1f)){InvoiceControlsScreen(repository,when(tab){
                                                 11 -> InvoiceGroup.SALES
                                                 12 -> InvoiceGroup.PURCHASES
@@ -694,7 +688,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Glyph("cloud", OyoCss.primaryForeground, Modifier.size(20.dp))
                                         Text("المزامنة", fontSize = 12.sp, color = OyoCss.primaryForeground.copy(alpha = 0.9f))
-                                        Text(if (activeBusinessLink.syncEnabled.value) "تلقائية" else "بانتظار الربط", fontSize = 12.sp,
+                                        Text("تلقائية", fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                                     }
                                 }
