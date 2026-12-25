@@ -30,7 +30,7 @@ fun salesByItem(invoices: List<Invoice>, fromMillis: Long, throughMillis: Long):
             quantity[item.productId] = (quantity[item.productId] ?: 0.0) + sign * item.quantity
             revenue[item.productId] = checkedAdd(revenue[item.productId] ?: 0L,
                 if (sign > 0) item.total else checkedSubtract(0L, item.total))
-            if (item.productName.isNotBlank()) names.putIfAbsent(item.productId, item.productName)
+            if (item.productName.isNotBlank() && item.productId !in names) names[item.productId] = item.productName
         }
     }
     return quantity.keys.map { id -> ItemSales(id, names[id] ?: id, quantity.getValue(id), revenue.getValue(id)) }
@@ -52,7 +52,7 @@ private fun partyTotals(invoices: List<Invoice>, fromMillis: Long, throughMillis
         totals[key] = checkedAdd(totals[key] ?: 0L,
             if (sign > 0) invoice.totalAmount else checkedSubtract(0L, invoice.totalAmount))
         counts[key] = (counts[key] ?: 0) + 1
-        if (!invoice.contactName.isNullOrBlank()) names.putIfAbsent(key, invoice.contactName)
+        if (!invoice.contactName.isNullOrBlank() && key !in names) names[key] = invoice.contactName
     }
     return totals.keys.map { PartyTotal(it, names[it] ?: it, totals.getValue(it), counts[it] ?: 0) }
         .filter { it.total != 0L }
