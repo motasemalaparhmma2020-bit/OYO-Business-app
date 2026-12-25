@@ -138,6 +138,35 @@ globalThis.oyoPickProductImage = done => {
   try{input.click()}catch{finish('')}
 }
 
+// OYO-VCH-07: receipt photo for a voucher — opens the gallery (no forced camera), keeps it small.
+globalThis.oyoPickReceiptImage = done => {
+  const input=document.createElement('input')
+  input.type='file';input.accept='image/*';input.style.display='none'
+  document.body.append(input)
+  let finished=false
+  const finish=value=>{if(finished)return;finished=true;input.remove();done(value)}
+  input.addEventListener('cancel',()=>finish(''),{once:true})
+  input.addEventListener('change',async()=>{
+    const file=input.files?.[0]
+    if(!file||file.size>20*1024*1024){finish('');return}
+    let image
+    try{
+      image=await createImageBitmap(file)
+      const scale=Math.min(1,760/Math.max(image.width,image.height))
+      const canvas=document.createElement('canvas')
+      canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale))
+      const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
+      ctx.drawImage(image,0,0,canvas.width,canvas.height)
+      for(const quality of [.78,.66,.54,.42]){
+        const data=canvas.toDataURL('image/jpeg',quality)
+        if(data.length<=220000){finish(data);return}
+      }
+      finish('')
+    }catch{finish('')}finally{image?.close()}
+  },{once:true})
+  try{input.click()}catch{finish('')}
+}
+
 globalThis.oyoViewProof = (data,done) => {
   if(typeof data!=='string'||data.length>2800000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(data)){done('no');return}
   const dialog=document.createElement('dialog')
