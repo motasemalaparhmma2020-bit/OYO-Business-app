@@ -68,6 +68,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     var paidText by remember { mutableStateOf("") }
     var payment by remember { mutableStateOf(PaymentKind.CASH) }
     var funds by remember { mutableStateOf(FundsAccount.CASH) }
+    var costCenter by remember { mutableStateOf<String?>(null) }
     var customerId by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<Invoice?>(null) }
@@ -603,6 +604,19 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                 }
                             }
                         }
+                        if (repository.costCenters.isNotEmpty()) item {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text("مركز التكلفة (اختياري)", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                Spacer(Modifier.height(6.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(repository.costCenters, key = { it.id }) { center ->
+                                        OyoChip(center.name, costCenter == center.id) {
+                                            costCenter = if (costCenter == center.id) null else center.id
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         // Reference summary panel (payment.tsx:132-145).
                         item {
                             Panel(Modifier.fillMaxWidth()) {
@@ -674,7 +688,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             val posting = postingItems()
                             if (posting == null) {
                                 message = "تعذر دمج أسعار الصنف بدقة محاسبية. افصل البيع في فاتورتين."
-                            } else if (repository.processSale(contact?.id, contact?.name, posting, paid, discount, funds)) {
+                            } else if (repository.processSale(contact?.id, contact?.name, posting, paid, discount, funds, costCenterId = costCenter)) {
                                 receipt = repository.invoices.lastOrNull()
                                 message = null
                                 step = PosStep.RECEIPT
