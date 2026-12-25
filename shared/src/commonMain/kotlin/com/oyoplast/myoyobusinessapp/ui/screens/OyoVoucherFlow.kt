@@ -22,14 +22,20 @@ import com.oyoplast.myoyobusinessapp.data.parsePersonalMoney
 import com.oyoplast.myoyobusinessapp.data.personalDate
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Voucher
+import com.oyoplast.myoyobusinessapp.ui.api
+import com.oyoplast.myoyobusinessapp.ui.req
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.put
 import kotlin.time.Clock
 
 /** OYO-VCH-01: the six-screen voucher journey — choose type, enter data, review, execute, receipt.
  *  Nothing is posted before the review step confirms it, and the voucher goes through the same
  *  addVoucher path as before so existing books and balances are untouched. */
 @Composable
-internal fun OyoVoucherFlow(repository: BusinessRepository, onBack: () -> Unit) {
+internal fun OyoVoucherFlow(repository: BusinessRepository, call: (suspend (String) -> String)? = null, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var sent by remember { mutableStateOf("") }
     var step by remember { mutableStateOf(0) }              // 0 النوع، 1 البيانات، 2 المراجعة، 3 الإيصال
     var kind by remember { mutableStateOf(0) }              // 0 قبض، 1 صرف، 2 تحصيل
     val receipt = kind != 1
@@ -132,7 +138,23 @@ internal fun OyoVoucherFlow(repository: BusinessRepository, onBack: () -> Unit) 
                                 val id = "V-" + index
                                 val voucher = Voucher(id, if (receipt) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT,
                                     party?.id, party?.name, amount, clock, note.trim().ifEmpty { label })
-                                if (repository.addVoucher(voucher, funds)) { savedId = id; step = 3 }
+                                if (repository.addVoucher(voucher, funds)) {
+                                    savedId = id; step = 3
+                                    // OYO-NOTICE-02: tell the other device by phone (in-app bell + external push).
+                                    val phone = party?.phone.orEmpty()
+                                    val c = call
+                                    if (c != null && phone.length >= 9) scope.launch {
+                                        val payload = kotlinx.serialization.json.buildJsonObject {
+                                            put("label", label); put("amount", amount / 10L)
+                                            put("note", note); put("party", party?.name ?: "")
+                                            put("receipt", receipt); put("from", repository.contacts.size.toString())
+                                        }.toString()
+                                        sent = runCatching {
+                                            api(c, req("noticeSend") { put("id", "NV-" + id); put("toPhone", phone); put("payload", payload) })
+                                            "أُرسل الإشعار إلى " + (party?.name ?: phone)
+                                        }.getOrElse { "لم يُرسل الإشعار: " + (it.message ?: "تحقق من الرقم") }
+                                    } else sent = "لم يُرسل إشعار: لا يوجد رقم هاتف للطرف"
+                                }
                                 else failed = "تعذر التنفيذ: تحقق من رصيد الصندوق أو المبلغ."
                             }
                         }
@@ -152,12 +174,13 @@ internal fun OyoVoucherFlow(repository: BusinessRepository, onBack: () -> Unit) 
                         KV("الصندوق", funds.title)
                         KV("ملاحظات", note.ifBlank { "—" })
                         KV("الإشعارات", listOfNotNull("واتساب".takeIf { wa }, "رسالة".takeIf { sms }, "PDF".takeIf { pdf }).joinToString(" · ").ifBlank { "بلا إشعار" })
+                        if (sent.isNotBlank()) Text(sent, fontSize = 12.5.sp, color = OyoCss.mutedForeground)
                         Text("سُجّل السند في الدفاتر، ورصيد ${party?.name ?: "الطرف"} الآن " +
                             ((repository.contacts.firstOrNull { it.id == party?.id }?.balance ?: 0L) / 10L).rials(), fontSize = 12.5.sp, color = OyoCss.success)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             VSecondary("الرئيسية", Modifier.weight(1f)) { onBack() }
                             VBtn("سند جديد", Modifier.weight(1f)) {
-                                step = 0; partyId = null; amountText = ""; note = ""; search = ""; savedId = ""
+                                step = 0; partyId = null; amountText = ""; note = ""; search = ""; savedId = ""; sent = ""
                             }
                         }
                     }
