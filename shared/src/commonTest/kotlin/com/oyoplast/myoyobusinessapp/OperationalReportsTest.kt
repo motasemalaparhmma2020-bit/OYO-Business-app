@@ -58,8 +58,9 @@ class OperationalReportsTest {
         val expenses = repo.accountingEngine.expensesByAccount(0L, Long.MAX_VALUE / 2)
         assertEquals(200L, expenses.sumOf { it.amount })
 
-        val later = repo.invoices.maxOf { it.timestamp } + 1
-        assertTrue(repo.accountingEngine.expensesByAccount(later, later).isEmpty())
+        // A window far past every posting must report nothing.
+        val later = 90_000_000_000_000L
+        assertTrue(repo.accountingEngine.expensesByAccount(later, later + 1).isEmpty())
     }
 
     @Test

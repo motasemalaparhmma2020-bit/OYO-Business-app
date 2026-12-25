@@ -947,7 +947,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", 0L, remaining - purchaseAdvance))
         }
         if (purchaseAdvance > 0L) {
-            lines.add(JournalLine(AccountingEngine.ACC_ADVANCE_SUPPLIER, "دفعات مقدمة لدى الموردين", purchaseAdvance, 0L))
+            lines.add(JournalLine(AccountingEngine.ACC_ADVANCE_SUPPLIER, "دفعات مقدمة لدى الموردين", 0L, purchaseAdvance))
         }
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.PURCHASE,supplierId,supplierName,
@@ -1478,9 +1478,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
     }
 
-    fun addVoucher(voucher: Voucher, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(if (voucher.type == Voucher.VoucherType.RECEIPT) BusinessAction.RECEIPT else BusinessAction.PAYMENT) { addVoucherInternal(voucher, funds) }
+    fun addVoucher(voucher: Voucher, funds: FundsAccount = FundsAccount.CASH, allowAdvance: Boolean = true): Boolean = transact(if (voucher.type == Voucher.VoucherType.RECEIPT) BusinessAction.RECEIPT else BusinessAction.PAYMENT) { addVoucherInternal(voucher, funds, allowAdvance) }
 
-    private fun addVoucherInternal(voucher: Voucher, funds: FundsAccount): Boolean {
+    private fun addVoucherInternal(voucher: Voucher, funds: FundsAccount, allowAdvance: Boolean = true): Boolean {
         if (voucher.id.isBlank() || vouchers.any { it.id == voucher.id } || voucher.amount <= 0L) return false
         val expectedType = if (voucher.type == Voucher.VoucherType.RECEIPT) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER
         val contact = contacts.find { it.id == voucher.contactId && it.type == expectedType } ?: return false
@@ -1490,6 +1490,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val owed = baseContactBalance(contact.id).coerceAtLeast(0L)
         val applied = minOf(voucher.amount, owed)
         val advance = voucher.amount - applied
+        // Channel receipts settle documents only, and a party that still carries a foreign-currency
+        // debt must clear that first: base cash may not silently become an advance in either case.
+        if (advance > 0L && (!allowAdvance || nativeDebts(contact.id).isNotEmpty())) return false
         val timestamp = nowMillis()
         val entryId = "VCH-${voucher.id}"
         val lines = mutableListOf<JournalLine>()

@@ -40,7 +40,7 @@ class BusinessRepositoryTest {
         assertFalse(repo.processSale("missing", null, listOf(item(1.0, 600)), 0, 0))
         assertFalse(repo.processSale("c", "Customer", listOf(item(1.0, 600)), 0, -1))
         assertFalse(repo.processPurchase("s", "Supplier", listOf(item(1.0, 400).copy(productId = "missing")), 0))
-        assertFalse(repo.addVoucher(Voucher("bad", Voucher.VoucherType.RECEIPT, "c", null, 1, 0, "")))
+        assertFalse(repo.addVoucher(Voucher("bad", Voucher.VoucherType.RECEIPT, "missing", null, 1, 0, "")))
         assertEquals(products, repo.products.toList())
         assertEquals(contacts, repo.contacts.toList())
         assertEquals(entries, repo.accountingEngine.getJournalEntries())

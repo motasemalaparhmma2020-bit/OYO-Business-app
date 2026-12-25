@@ -87,7 +87,7 @@ internal class ConnectPosting private constructor(
         val party = contact(repo)?.takeIf { it.id==contactId } ?: return false
         if (invoice) return repo.postConnectInvoice(this, party)
         val type = if (owed) Voucher.VoucherType.PAYMENT else Voucher.VoucherType.RECEIPT
-        return repo.addVoucher(Voucher(id,type,party.id,party.name,amount*100,acceptedAt,note),funds)
+        return repo.addVoucher(Voucher(id,type,party.id,party.name,amount*100,acceptedAt,note),funds,allowAdvance=false)
     }
     fun debts(repo: PersonalRepository) = repo.debts.filter {
         repo.currency == PersonalCurrency.YER && matches(it.phone,peerPhone) && it.owed==owed && repo.debtBalance(it.id)>=amount*repo.unitScale
