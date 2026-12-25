@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.DeviceBooks
 import com.oyoplast.myoyobusinessapp.data.parsePersonalMoney
+import com.oyoplast.myoyobusinessapp.data.voucherAmountMinor
 import com.oyoplast.myoyobusinessapp.data.personalDate
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Voucher
@@ -78,7 +79,7 @@ internal fun OyoVoucherFlow(
     val units = parsePersonalMoney(amountText) ?: 0L
     val rate = rateText.toDoubleOrNull() ?: 0.0
     val entered = if (currency == 0) units else (units * rate).toLong()
-    val amount = entered * 10L
+    val amount = voucherAmountMinor(amountText, rate, currency != 0) ?: 0L
     val title = if (kind == 0) "سند قبض" else "سند صرف"
     val currencyName = listOf("ريال يمني", "ريال سعودي", "دولار أمريكي")[currency]
     val ready = digits.length >= 6 && units > 0L && (currency == 0 || rate > 0.0)
