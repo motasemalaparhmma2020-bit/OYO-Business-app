@@ -231,12 +231,12 @@ internal object BusinessSnapshotCodec {
                 vouchers = next.vouchers, journal = next.journal, journalActors = next.journalActors) != next) return null
         val w = Writer()
         w.put(SEGMENT)
-        val stock = next.products.filter { p ->
+        val stock = next.products.take(prev.products.size).filter { p ->
             val old = prev.products.first { it.id == p.id }
             old.stockQuantity != p.stockQuantity || old.inventoryValue != p.inventoryValue
         }
         w.list(stock) { p -> put(p.id); put(p.stockQuantity); put(p.inventoryValue) }
-        val balances = next.contacts.filter { c -> prev.contacts.first { it.id == c.id }.balance != c.balance }
+        val balances = next.contacts.take(prev.contacts.size).filter { c -> prev.contacts.first { it.id == c.id }.balance != c.balance }
         w.list(balances) { c -> put(c.id); put(c.balance) }
         w.list(next.invoices.drop(prev.invoices.size)) { invoiceRow(it) }
         w.list(next.vouchers.drop(prev.vouchers.size)) { voucherRow(it) }
