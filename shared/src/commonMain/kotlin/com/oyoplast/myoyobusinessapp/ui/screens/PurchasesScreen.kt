@@ -18,7 +18,6 @@ import com.oyoplast.myoyobusinessapp.model.InvoiceItem
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 
-import com.oyoplast.myoyobusinessapp.engine.checkedAdd
 
 @Composable
 fun PurchasesScreen(repository: BusinessRepository, contacts: (() -> Unit)? = null, inventory: (() -> Unit)? = null) {
@@ -37,7 +36,9 @@ fun PurchasesScreen(repository: BusinessRepository, contacts: (() -> Unit)? = nu
     val suppliers=repository.contacts.filter{it.type==Contact.ContactType.SUPPLIER}
     val supplier=suppliers.find{it.id==supplierId}
     val product=repository.products.find{it.id==productId}
-    val total=runCatching{lines.fold(0L){sum,item->checkedAdd(sum,item.total)}}.getOrNull()
+    // OYO-TAX-02: the banner, the dialog and the save guard all use the posted total (VAT included).
+    val preview=repository.previewPurchaseTotals(lines.toList())
+    val total=preview?.total
     val paidMinor=paid.toLongOrNull()?.takeIf{it in 0L..Long.MAX_VALUE/100L}?.times(100)
     val q=quantity.toDoubleOrNull()
     val unit=price.toLongOrNull()?.takeIf{it in 1L..Long.MAX_VALUE/100L}?.times(100)
@@ -102,6 +103,10 @@ fun PurchasesScreen(repository: BusinessRepository, contacts: (() -> Unit)? = nu
                     FundsAccount.entries.forEach{option->OyoChip(option.title,funds==option){funds=option}}
                 }
                 Text("رصيد حساب الدفع: "+repository.fundsBalance(funds).rials(),color=OyoCss.mutedForeground,fontSize=13.sp)
+                if(preview!=null&&repository.taxRateBp>0L){
+                    Text("الإجمالي قبل الضريبة: "+preview.subtotal.rials(),color=OyoCss.mutedForeground,fontSize=13.sp)
+                    Text("ضريبة القيمة المضافة: "+preview.tax.rials(),color=OyoCss.mutedForeground,fontSize=13.sp)
+                }
                 Text("المتبقي للمورد: "+(if(total!=null&&paidMinor!=null&&paidMinor<=total)(total-paidMinor).rials() else "—"),fontWeight=FontWeight.Bold)
             }
             if(message.isNotBlank())Text(message,color=if(message.contains("تم"))OyoCss.success else OyoCss.destructive)
@@ -115,7 +120,9 @@ fun PurchasesScreen(repository: BusinessRepository, contacts: (() -> Unit)? = nu
         }
     }
     if(confirm)AlertDialog(onDismissRequest={confirm=false},title={Text("تأكيد فاتورة الشراء")},text={Text(
-        (supplier?.name.orEmpty())+"\n"+lines.size+" صنف • "+(total?.rials()?:"—")+"\nسيضاف المخزون وتُرحّل المبالغ إلى الحسابات.")},
+        (supplier?.name.orEmpty())+"\n"+lines.size+" صنف • "+(total?.rials()?:"—")+
+            (if(preview!=null&&preview.tax>0L)"\nمنها ضريبة: "+preview.tax.rials() else "")+
+            "\nسيضاف المخزون وتُرحّل المبالغ إلى الحسابات.")},
         confirmButton={TextButton(enabled=canSave,onClick={
             confirm=false
             if(supplier!=null&&paidMinor!=null&&canSave){

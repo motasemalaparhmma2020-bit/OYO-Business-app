@@ -893,6 +893,33 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return true
     }
 
+    /**
+     * OYO-TAX-02: VAT part of [net] (already after discount). Inclusive: the tax is inside the
+     * amount; exclusive: it is added on top. Mirrors the old inline arithmetic exactly.
+     */
+    private fun taxBreakdown(net: Long, discount: Long, subtotal: Long, rateBp: Long = taxRateBp, inclusive: Boolean = taxInclusive): InvoiceTotals? {
+        if (net < 0L || discount < 0L || subtotal < 0L) return null
+        val tax = if (rateBp <= 0L) 0L else if (inclusive) prorate(net, rateBp, 10_000L + rateBp) ?: return null
+            else prorate(net, rateBp, 10_000L) ?: return null
+        val total = if (rateBp <= 0L || inclusive) net else net + tax
+        val netOfTax = if (inclusive) total - tax else net
+        if (total < 0L || netOfTax < 0L) return null
+        return InvoiceTotals(subtotal, discount, net, tax, total, netOfTax)
+    }
+
+    /** What a sale will post, before it is saved. Null when the lines or the discount are invalid. */
+    fun previewSaleTotals(items: List<InvoiceItem>, discount: Money): InvoiceTotals? {
+        val subtotal = validTotal(items) ?: return null
+        if (discount < 0L || discount >= subtotal) return null
+        return taxBreakdown(subtotal - discount, discount, subtotal)
+    }
+
+    /** What a purchase will post, before it is saved. Null when the lines are invalid. */
+    fun previewPurchaseTotals(items: List<InvoiceItem>): InvoiceTotals? {
+        val subtotal = validTotal(items) ?: return null
+        return taxBreakdown(subtotal, 0L, subtotal)
+    }
+
     private fun validTotal(items: List<InvoiceItem>, netLines:Boolean=false): Long? {
         if (items.isEmpty() || items.map { it.productId }.distinct().size != items.size) return null
         var total = 0L
@@ -916,11 +943,12 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val totalWithoutDiscount = fxPlan?.let{checkedAdd(it.total,it.discount)} ?: validTotal(items,externalId!=null) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val afterDiscount = totalWithoutDiscount - discount
-        val rate = if (fxPlan == null) taxRateBp else 0L
-        val tax = if (rate <= 0L) 0L else if (taxInclusive) prorate(afterDiscount, rate, 10_000L + rate) ?: return false
-            else prorate(afterDiscount, rate, 10_000L) ?: return false
-        val total = if (rate <= 0L || taxInclusive) afterDiscount else afterDiscount + tax
-        val netSales = if (taxInclusive) total - tax else afterDiscount
+        // OYO-TAX-02: same helper the screens call, so the shown total is the posted total.
+        val breakdown = if (fxPlan == null) taxBreakdown(afterDiscount, discount, totalWithoutDiscount) ?: return false
+            else InvoiceTotals(totalWithoutDiscount, discount, afterDiscount, 0L, afterDiscount, afterDiscount)
+        val tax = breakdown.tax
+        val total = breakdown.total
+        val netSales = breakdown.netOfTax
         if (total < 0L || netSales < 0L) return false
         if (paidAmount < 0L || paidAmount > total) return false
         val customer = contactId?.let { id -> contacts.find { it.id == id && it.type == Contact.ContactType.CUSTOMER } }
@@ -998,11 +1026,12 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (costCenterId != null && costCenterRows.none { it.id == costCenterId }) return false
         if (warehouseId != "MAIN" && warehouseRows.none { it.id == warehouseId }) return false
         val base = fxPlan?.total ?: validTotal(items,externalId!=null) ?: return false
-        val rate = if (fxPlan == null) taxRateBp else 0L
-        val tax = if (rate <= 0L) 0L else if (taxInclusive) prorate(base, rate, 10_000L + rate) ?: return false
-            else prorate(base, rate, 10_000L) ?: return false
-        val total = if (rate <= 0L || taxInclusive) base else base + tax
-        val netCost = if (taxInclusive) base - tax else base
+        // OYO-TAX-02: same helper the screens call, so the shown total is the posted total.
+        val breakdown = if (fxPlan == null) taxBreakdown(base, 0L, base) ?: return false
+            else InvoiceTotals(base, 0L, base, 0L, base, base)
+        val tax = breakdown.tax
+        val total = breakdown.total
+        val netCost = breakdown.netOfTax
         if (total < 0L || netCost < 0L) return false
         if (paidAmount < 0L || paidAmount > total) return false
         if (fxPlan==null && paidAmount > 0L && paidAmount > fundsBalance(funds)) return false

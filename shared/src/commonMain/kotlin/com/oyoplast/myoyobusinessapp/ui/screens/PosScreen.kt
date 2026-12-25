@@ -52,7 +52,10 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
 
     val totalBeforeDiscount = cartItems.sumOf { it.total }
     val discount = (discountText.toLongOrNull() ?: 0L) * 100 // Convert to minor units
-    val totalAmount = kotlin.math.max(0L, totalBeforeDiscount - discount)
+    // OYO-TAX-02: the checkout amount is the posted total (VAT included), not subtotal - discount.
+    val salePreview = repository.previewSaleTotals(cartItems.toList(), discount)
+    val totalAmount = salePreview?.total ?: 0L
+    val saleTax = salePreview?.tax ?: 0L
 
     Row(
         modifier = Modifier
@@ -229,6 +232,10 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                 ) {
                     Text("الإجمالي النهائي:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(totalAmount.toFormattedMoney(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = OyoPrimary)
+                }
+                if (saleTax > 0L) Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("منها ضريبة القيمة المضافة:", fontSize = 13.sp)
+                    Text(saleTax.toFormattedMoney(), fontSize = 13.sp)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
