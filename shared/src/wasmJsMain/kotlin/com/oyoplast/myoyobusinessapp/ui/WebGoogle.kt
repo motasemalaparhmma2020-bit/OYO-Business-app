@@ -384,8 +384,9 @@ private class WebGoogleDriveBackup(private val config: WebDriveConfig) : GoogleD
                 if (link == null || link.password.length < 12 || !book.canUpload() || !book.canManage()) {
                     delay(60_000); continue
                 }
-                // Daily schedule: upload once per day (or when the data changed), silently.
-                if (link.day != driveDayKey(Clock.System.now().toEpochMilliseconds())) {
+                // Upload as soon as the data changes (and at least once a day), silently.
+                val changed = runCatching { sha(book.snapshot()) }.getOrNull().orEmpty().let { it.isNotEmpty() && it != link.hash }
+                if (changed || link.day != driveDayKey(Clock.System.now().toEpochMilliseconds())) {
                     try {
                         work.withLock { upload(book, link) }
                     } catch (e: CancellationException) { throw e }
