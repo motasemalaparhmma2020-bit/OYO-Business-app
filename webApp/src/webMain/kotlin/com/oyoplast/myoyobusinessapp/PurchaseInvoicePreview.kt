@@ -10,6 +10,7 @@ import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.screens.PurchaseInvoiceScreen
 import com.oyoplast.myoyobusinessapp.ui.screens.PurchaseLine
 import com.oyoplast.myoyobusinessapp.ui.screens.PurchaseUi
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoTheme
 
 /** OYO-PREVIEW-01: sample data for static screenshots only. Totals come from previewPurchaseTotals. */
 @Composable
@@ -32,11 +33,16 @@ fun PurchaseInvoicePreview() {
     }
     val items = remember {
         listOf(
-            InvoiceItem("p1", "شاي", 10.0, 50_000L, 500_000L),
-            InvoiceItem("p2", "سكر", 4.0, 20_000L, 80_000L)
+            InvoiceItem("p1", "شاي", 10.0, 500_000L, 5_000_000L),
+            InvoiceItem("p2", "سكر", 4.0, 200_000L, 800_000L)
         )
     }
-    fun fmt(minor: Long): String = minor.toFormattedMoney().substringBefore(" ")
+    fun fmt(minor: Long): String {
+        val text = minor.toFormattedMoney().substringBefore(" ")
+        val whole = text.substringBefore(".")
+        val grouped = whole.reversed().chunked(3).joinToString(",").reversed()
+        return if (text.contains(".")) grouped + "." + text.substringAfter(".") else grouped
+    }
     val preview = repository.previewPurchaseTotals(items)
     val lines = items.mapIndexed { index, item ->
         PurchaseLine(
@@ -57,5 +63,5 @@ fun PurchaseInvoicePreview() {
         remaining = preview?.total?.let { fmt(it) } ?: "—",
         canSave = lines.isNotEmpty(), error = null
     )
-    PurchaseInvoiceScreen(ui = ui, onChange = {}, onAction = {}, onLineClick = {})
+    OyoTheme { PurchaseInvoiceScreen(ui = ui, onChange = {}, onAction = {}, onLineClick = {}) }
 }

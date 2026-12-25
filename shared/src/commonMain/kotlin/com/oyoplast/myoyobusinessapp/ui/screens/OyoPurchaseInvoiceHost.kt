@@ -30,7 +30,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
     val total = preview?.total
     // parsePersonalMoney returns minor units (1 rial = 100), the same unit Money uses.
     val paidMinor = parsePersonalMoney(paid) ?: 0L
-    val remaining = if (total != null && paidMinor <= total) (total - paidMinor).rials() else "—"
+    val remaining = if (total != null && paidMinor <= total) (total - paidMinor).rials().substringBefore(" ") else "—"
     val taxText = if (repository.taxRateBp % 100L == 0L) (repository.taxRateBp / 100L).toString()
         else (repository.taxRateBp / 100.0).toString()
 
@@ -50,7 +50,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
         tax = taxText,
         otherCosts = "0",
         paid = paid,
-        net = total?.rials() ?: "—",
+        net = total?.rials()?.substringBefore(" ") ?: "—",
         remaining = remaining,
         canSave = false,
         error = error
