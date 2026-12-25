@@ -1687,6 +1687,29 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         month.length == 7 && month[4] == '-' && month.take(4).all { it.isDigit() } &&
             month.drop(5).all { it.isDigit() } && (month.substring(5).toIntOrNull() ?: 0) in 1..12
 
+    /** OYO-BRANCH-02 (B12 step 3): record money moved from one branch to another.
+     *  One entry: the receiving branch owes the sending branch (Dr 126 / Cr 226). Both sides
+     *  are eliminated against each other in the consolidated report, so the group is unaffected. */
+    fun transferBetweenBranches(fromBranchId: String, toBranchId: String, amount: Money, note: String): Boolean =
+        transact(BusinessAction.BRANCH) {
+            val from = branches.firstOrNull { it.id == fromBranchId } ?: return@transact false
+            val to = branches.firstOrNull { it.id == toBranchId } ?: return@transact false
+            if (from.id == to.id || amount <= 0L) return@transact false
+            val clean = note.trim().take(200)
+            val timestamp = nowMillis()
+            var id = "IBT-" + timestamp
+            var next = 1
+            while (ledger.getJournalEntries().any { it.id == "JE-" + id }) id = "IBT-" + timestamp + "-" + (next++)
+            val entry = JournalEntry("JE-" + id, timestamp,
+                "تحويل بين الفروع: " + from.name + " ← " + to.name + (if (clean.isEmpty()) "" else " — " + clean),
+                listOf(
+                    JournalLine(AccountingEngine.ACC_BRANCH_RECEIVABLE, "تسوية بين الفروع — مستحق لفرع", amount, 0L),
+                    JournalLine(AccountingEngine.ACC_BRANCH_PAYABLE, "تسوية بين الفروع — مستحق على فرع", 0L, amount)
+                ))
+            if (!ledger.postEntry(entry)) return@transact false
+            true
+        }
+
     /** OYO-BRANCH-01 (B12 step 2): register an extra branch. MAIN is built in and never stored. */
     fun addBranch(name: String): Boolean = transact(BusinessAction.BRANCH) {
         val clean = name.trim()

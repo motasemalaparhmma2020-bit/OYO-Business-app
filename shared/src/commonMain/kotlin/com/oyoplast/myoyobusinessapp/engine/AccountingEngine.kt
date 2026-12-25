@@ -50,6 +50,8 @@ class AccountingEngine(
         // OYO-ADV-01 (B8): money a party paid before any document existed.
         const val ACC_ADVANCE_SUPPLIER = "125" // دفعات مقدمة لدى الموردين (أصل)
         const val ACC_ADVANCE_CUSTOMER = "215" // دفعات مقدمة من العملاء (التزام)
+        const val ACC_BRANCH_RECEIVABLE = "126" // تسوية بين الفروع — مستحق لفرع (أصل)
+        const val ACC_BRANCH_PAYABLE = "226" // تسوية بين الفروع — مستحق على فرع (التزام)
         const val ACC_DEDUCTIONS_PAYABLE = "218" // استقطاعات من الرواتب مستحقة (التزام)
         const val ACC_ACCUM_DEPRECIATION = "149" // مجمع إهلاك الأصول الثابتة (حساب مقابل للأصل)
         const val ACC_FIXED_ASSETS = "150" // أصول ثابتة بالتكلفة
@@ -92,6 +94,8 @@ class AccountingEngine(
             Account(ACC_TAX_INPUT, "ضريبة مدخلات (مشتريات)", Account.AccountType.ASSET, 0L),
             Account(ACC_DISCOUNT_ALLOWED, "خصم مسموح به", Account.AccountType.REVENUE, 0L),
             Account(ACC_ADVANCE_SUPPLIER, "دفعات مقدمة لدى الموردين", Account.AccountType.ASSET, 0L),
+            Account(ACC_BRANCH_RECEIVABLE, "تسوية بين الفروع — مستحق لفرع", Account.AccountType.ASSET, 0L),
+            Account(ACC_BRANCH_PAYABLE, "تسوية بين الفروع — مستحق على فرع", Account.AccountType.LIABILITY, 0L),
             Account(ACC_ADVANCE_CUSTOMER, "دفعات مقدمة من العملاء", Account.AccountType.LIABILITY, 0L),
             Account(ACC_DEDUCTIONS_PAYABLE, "استقطاعات مستحقة", Account.AccountType.LIABILITY, 0L),
             Account(ACC_SALARIES_PAYABLE, "رواتب مستحقة", Account.AccountType.LIABILITY, 0L),
