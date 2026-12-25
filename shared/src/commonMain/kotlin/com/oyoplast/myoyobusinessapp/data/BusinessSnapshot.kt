@@ -211,6 +211,8 @@ internal object BusinessSnapshotCodec {
      *  the result does not decode back to exactly the same state, so the caller falls back to a full write. */
     fun appendSegment(base: String?, prev: BusinessSnapshot, next: BusinessSnapshot): String? {
         if (base.isNullOrEmpty()) return null
+        // An upgraded book is rewritten in full once, so the base text always carries the current header.
+        if (!base.startsWith("15:OYO-BUSINESS-20")) return null
         if (prev.products.size != next.products.size || prev.contacts.size != next.contacts.size) return null
         if (next.invoices.size < prev.invoices.size || next.vouchers.size < prev.vouchers.size || next.journal.size < prev.journal.size) return null
         if (next.invoices.take(prev.invoices.size) != prev.invoices) return null
