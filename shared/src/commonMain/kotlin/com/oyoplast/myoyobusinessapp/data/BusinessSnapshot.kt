@@ -220,8 +220,9 @@ internal object BusinessSnapshotCodec {
         if (base.isNullOrEmpty()) return null
         // An upgraded book is rewritten in full once, so the base text always carries the current header.
         if (!base.startsWith("15:OYO-BUSINESS-21")) return null
-        if (next.products.size < prev.products.size || next.products.take(prev.products.size) != prev.products) return null
-        if (next.contacts.size < prev.contacts.size || next.contacts.take(prev.contacts.size) != prev.contacts) return null
+        // Rows may change in place (stock, balances); only their identity and order must be stable.
+        if (next.products.size < prev.products.size || next.products.take(prev.products.size).map { it.id } != prev.products.map { it.id }) return null
+        if (next.contacts.size < prev.contacts.size || next.contacts.take(prev.contacts.size).map { it.id } != prev.contacts.map { it.id }) return null
         if (next.invoices.size < prev.invoices.size || next.vouchers.size < prev.vouchers.size || next.journal.size < prev.journal.size) return null
         if (next.invoices.take(prev.invoices.size) != prev.invoices) return null
         if (next.vouchers.take(prev.vouchers.size) != prev.vouchers) return null
