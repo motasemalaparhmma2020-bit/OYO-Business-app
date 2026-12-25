@@ -29,170 +29,269 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.put
 import kotlin.time.Clock
 
-/** OYO-VCH-01: the six-screen voucher journey — choose type, enter data, review, execute, receipt.
- *  Nothing is posted before the review step confirms it, and the voucher goes through the same
- *  addVoucher path as before so existing books and balances are untouched. */
+/** OYO-VCH-02: the home tile opens this form directly (no type screen). Three taps:
+ *  tile → «استمرار» → «تنفيذ». The voucher still posts through addVoucher, so books and
+ *  balances are untouched, and an in-app notice leaves automatically to the party's phone. */
 @Composable
-internal fun OyoVoucherFlow(repository: BusinessRepository, call: (suspend (String) -> String)? = null, onBack: () -> Unit) {
+internal fun OyoVoucherFlow(
+    repository: BusinessRepository,
+    call: (suspend (String) -> String)? = null,
+    initialKind: Int = 0,
+    onBack: () -> Unit
+) {
     val scope = rememberCoroutineScope()
-    var sent by remember { mutableStateOf("") }
-    var step by remember { mutableStateOf(0) }              // 0 النوع، 1 البيانات، 2 المراجعة، 3 الإيصال
-    var kind by remember { mutableStateOf(0) }              // 0 قبض، 1 صرف، 2 تحصيل
+    var step by remember { mutableStateOf(1) }              // 1 البيانات، 2 تأكيد، 3 الإيصال
+    var kind by remember { mutableStateOf(if (initialKind == 1) 1 else 0) }
     val receipt = kind != 1
-    var search by remember { mutableStateOf("") }
+    var currency by remember { mutableStateOf(0) }
+    var showCurrency by remember { mutableStateOf(false) }
+    var rateText by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
     var partyId by remember { mutableStateOf<String?>(null) }
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var attach by remember { mutableStateOf(false) }
     var funds by remember { mutableStateOf(BusinessRepository.FundsAccount.CASH) }
-    var wa by remember { mutableStateOf(true) }
+    var wa by remember { mutableStateOf(false) }
     var sms by remember { mutableStateOf(false) }
-    var pdf by remember { mutableStateOf(true) }
     var savedId by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf("") }
     var failed by remember { mutableStateOf("") }
 
-    val parties = repository.contacts.filter { it.type == if (receipt) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER }
-        .filter { search.isBlank() || it.name.contains(search) || it.phone.contains(search) }
-    val party = parties.firstOrNull { it.id == partyId }
-    val amount = (parsePersonalMoney(amountText) ?: 0L) * 10L
-    val label = if (kind == 0) "سند قبض" else if (kind == 1) "سند صرف" else "تحصيل"
+    val digits = phone.filter { it.isDigit() }
+    val wanted = if (receipt) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER
+    fun matches(c: Contact): Boolean {
+        if (c.type != wanted) return false
+        val p = c.phone.filter { it.isDigit() }
+        if (digits.isEmpty()) return false
+        return p.endsWith(digits) || digits.endsWith(p) && p.length >= 9 || c.name.contains(digits)
+    }
+    val hits = repository.contacts.filter { matches(it) }.take(4)
+    val party = repository.contacts.firstOrNull { it.id == partyId }
+    val units = parsePersonalMoney(amountText) ?: 0L
+    val rate = rateText.toDoubleOrNull() ?: 0.0
+    val entered = if (currency == 0) units else (units * rate).toLong()
+    val amount = entered * 10L
+    val title = if (kind == 0) "سند قبض" else "سند صرف"
+    val currencyName = listOf("ريال يمني", "ريال سعودي", "دولار أمريكي")[currency]
+    val ready = phone.filter { it.isDigit() }.length >= 6 && units > 0L && (currency == 0 || rate > 0.0)
 
-    Column(Modifier.fillMaxSize().background(OyoCss.background)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                if (step == 0) onBack() else { step -= 1; failed = "" }
-            }.padding(6.dp)) { Glyph("back", OyoCss.foreground, Modifier.height(22.dp)) }
-            Text(if (step == 0) "سند جديد" else if (step == 3) "إيصال العملية" else label, fontSize = 17.sp,
-                fontWeight = FontWeight.Bold, color = OyoCss.foreground, modifier = Modifier.padding(start = 6.dp))
-        }
-        Column(Modifier.padding(horizontal = 14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            when (step) {
-                0 -> {
-                    listOf("سند قبض" to "استلام نقدية من عميل", "سند صرف" to "دفع نقدية لمورد", "تحصيل" to "تحصيل مستحق من عميل").forEachIndexed { i, (t, sub) ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(OyoCss.card)
-                            .border(if (kind == i) 1.5.dp else 1.dp, if (kind == i) OyoCss.primary else OyoCss.border, RoundedCornerShape(16.dp))
-                            .clickable { kind = i }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(t, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
-                                Text(sub, fontSize = 12.sp, color = OyoCss.mutedForeground)
-                            }
-                            Text(if (kind == i) "✓" else "", fontSize = 16.sp, color = OyoCss.primary, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    VBtn("متابعة") { step = 1 }
-                }
-                1 -> {
-                    VField("العملة", "ريال يمني")
-                    VField("البحث أو رقم الموبايل", search, { search = it }, hint = "اكتب الاسم أو الرقم")
-                    if (party == null) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (parties.isEmpty()) Text("لا يوجد " + (if (receipt) "عملاء" else "موردون") + " مطابق — أضفهم من «العملاء والموردون».",
-                            fontSize = 12.5.sp, color = OyoCss.mutedForeground)
-                        parties.take(6).forEach { c ->
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.card)
-                                .clickable { partyId = c.id }.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(c.name, fontSize = 14.sp, color = OyoCss.foreground)
-                                Text(c.phone.ifBlank { (c.balance / 10L).rials() }, fontSize = 12.5.sp, color = OyoCss.mutedForeground)
-                            }
-                        }
-                    } else {
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.primarySoft)
-                            .clickable { partyId = null }.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column { Text(party.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
-                                Text(party.phone, fontSize = 12.sp, color = OyoCss.mutedForeground) }
-                            Text("تغيير", fontSize = 12.5.sp, color = OyoCss.primary)
-                        }
-                    }
-                    VField("المبلغ", amountText, { amountText = it.filter { ch -> ch.isDigit() || ch == '.' } }, hint = "0")
-                    if (amount > 0L) Text("الإجمالي: " + (amount / 10L).rials(), fontSize = 12.5.sp, color = OyoCss.mutedForeground)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BusinessRepository.FundsAccount.entries.forEach { f -> OyoChip(f.title, funds == f) { funds = f } }
-                    }
-                    VField("البيان", note, { note = it }, hint = if (receipt) "سداد دفعة" else "سداد مورد")
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OyoChip("واتساب", wa) { wa = !wa }
-                        OyoChip("رسالة", sms) { sms = !sms }
-                        OyoChip("PDF", pdf) { pdf = !pdf }
-                    }
-                    VBtn("مراجعة السند", enabled = party != null && amount > 0L) { step = 2; failed = "" }
-                }
-                2 -> {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OyoCss.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("بيانات الحركة", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
-                            modifier = Modifier.align(Alignment.CenterHorizontally))
-                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.secondary).padding(14.dp), contentAlignment = Alignment.Center) {
-                            Text((amount / 10L).rials() + "  ريال يمني", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
-                        }
-                        KV("العملية", label)
-                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, OyoCss.border, RoundedCornerShape(14.dp)).padding(12.dp)) {
-                            Text(party?.name ?: "", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
-                            Text(party?.phone ?: "", fontSize = 12.5.sp, color = OyoCss.mutedForeground)
-                        }
-                        KV("الصندوق", funds.title)
-                        KV("ملاحظات", note.ifBlank { "—" })
-                        Text("يرجى التحقق من البيانات كون العملية لا يمكن إلغاؤها بعد التنفيذ", fontSize = 12.sp, color = OyoCss.destructive)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            VSecondary("إلغاء", Modifier.weight(1f)) { step = 1 }
-                            VBtn("تنفيذ", Modifier.weight(1f)) {
-                                val clock = Clock.System.now().toEpochMilliseconds()
-                                var index = repository.vouchers.size + 1000
-                                while (repository.vouchers.any { it.id == "V-" + index }) index++
-                                val id = "V-" + index
-                                val voucher = Voucher(id, if (receipt) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT,
-                                    party?.id, party?.name, amount, clock, note.trim().ifEmpty { label })
-                                if (repository.addVoucher(voucher, funds)) {
-                                    savedId = id; step = 3
-                                    // OYO-NOTICE-02: tell the other device by phone (in-app bell + external push).
-                                    val phone = party?.phone.orEmpty()
-                                    val c = call
-                                    if (c != null && phone.length >= 9) scope.launch {
-                                        val payload = kotlinx.serialization.json.buildJsonObject {
-                                            put("label", label); put("amount", amount / 10L)
-                                            put("note", note); put("party", party?.name ?: "")
-                                            put("receipt", receipt); put("from", repository.contacts.size.toString())
-                                        }.toString()
-                                        sent = runCatching {
-                                            api(c, req("noticeSend") { put("id", "NV-" + id); put("toPhone", phone); put("payload", payload) })
-                                            "أُرسل الإشعار إلى " + (party?.name ?: phone)
-                                        }.getOrElse { "لم يُرسل الإشعار: " + (it.message ?: "تحقق من الرقم") }
-                                    } else sent = "لم يُرسل إشعار: لا يوجد رقم هاتف للطرف"
-                                }
-                                else failed = "تعذر التنفيذ: تحقق من رصيد الصندوق أو المبلغ."
-                            }
-                        }
-                        if (failed.isNotBlank()) Text(failed, fontSize = 12.5.sp, color = OyoCss.destructive)
-                    }
-                }
-                else -> {
-                    val saved = repository.vouchers.firstOrNull { it.id == savedId }
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OyoCss.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.secondary).padding(14.dp), contentAlignment = Alignment.Center) {
-                            Text((amount / 10L).rials() + "  ريال يمني", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
-                        }
-                        KV("رقم مرجع العملية", savedId)
-                        KV("العملية", label)
-                        KV("التاريخ", personalDate(saved?.timestamp ?: Clock.System.now().toEpochMilliseconds()))
-                        KV("الطرف", party?.name ?: "—")
-                        KV("الصندوق", funds.title)
-                        KV("ملاحظات", note.ifBlank { "—" })
-                        KV("الإشعارات", listOfNotNull("واتساب".takeIf { wa }, "رسالة".takeIf { sms }, "PDF".takeIf { pdf }).joinToString(" · ").ifBlank { "بلا إشعار" })
-                        if (sent.isNotBlank()) Text(sent, fontSize = 12.5.sp, color = OyoCss.mutedForeground)
-                        Text("سُجّل السند في الدفاتر، ورصيد ${party?.name ?: "الطرف"} الآن " +
-                            ((repository.contacts.firstOrNull { it.id == party?.id }?.balance ?: 0L) / 10L).rials(), fontSize = 12.5.sp, color = OyoCss.success)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            VSecondary("الرئيسية", Modifier.weight(1f)) { onBack() }
-                            VBtn("سند جديد", Modifier.weight(1f)) {
-                                step = 0; partyId = null; amountText = ""; note = ""; search = ""; savedId = ""; sent = ""
-                            }
-                        }
-                    }
-                }
+    Box(Modifier.fillMaxSize().background(OyoCss.background)) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable {
+                    if (step == 1) onBack() else { step -= 1; failed = "" ; sent = "" }
+                }.padding(6.dp)) { Glyph("back", OyoCss.foreground, Modifier.height(22.dp)) }
+                Text(if (step == 3) "إيصال العملية" else title, fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold, color = OyoCss.foreground, modifier = Modifier.padding(start = 6.dp))
             }
-            Spacer(Modifier.height(18.dp))
+            Column(Modifier.padding(horizontal = 14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when (step) {
+                    1 -> {
+                        // OYO-VCH-03: one tap flips the voucher type; the tile decides the opening type.
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.card).padding(4.dp)) {
+                            listOf("قبض", "صرف").forEachIndexed { i, t ->
+                                Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
+                                    .background(if (kind == i) OyoCss.primary else OyoCss.card)
+                                    .clickable { if (kind != i) { kind = i; partyId = null; failed = "" } }
+                                    .padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                    Text(t, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold,
+                                        color = if (kind == i) OyoCss.primaryForeground else OyoCss.foreground)
+                                }
+                            }
+                        }
+                        VField("العملة", currencyName, onClick = { showCurrency = true })
+                        if (currency != 0) VField("سعر الصرف (ريال يمني للوحدة)", rateText, { rateText = it.filter { ch -> ch.isDigit() || ch == '.' } }, hint = "0")
+                        VField("رقم الهاتف", phone, { phone = it.filter { ch -> ch.isDigit() }; partyId = null }, hint = "7xxxxxxxx")
+                        if (hits.isNotEmpty() && party == null) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            hits.forEach { c ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.card)
+                                    .clickable { phone = c.phone; partyId = c.id }.padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(c.name, fontSize = 14.sp, color = OyoCss.foreground)
+                                    Text(c.phone, fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+                                }
+                            }
+                        }
+                        if (party != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.primarySoft).padding(12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(party.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
+                            Text("✓", fontSize = 14.sp, color = OyoCss.primary, fontWeight = FontWeight.Bold)
+                        }
+                        VField("المبلغ", amountText, { amountText = it.filter { ch -> ch.isDigit() } }, hint = "0")
+                        if (units > 0L) Text(
+                            arabicAmount(if (currency == 0) units else entered) + " " + currencyName,
+                            fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.card)
+                            .clickable { attach = !attach }.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(if (attach) "إشعار مرفق ✓" else "إرفاق إشعار", fontSize = 13.5.sp, color = OyoCss.foreground)
+                            Text(if (attach) "إزالة" else "إضافة", fontSize = 12.5.sp, color = OyoCss.primary)
+                        }
+                        VField("ملاحظة", note, { note = it }, hint = if (receipt) "سداد دفعة" else "سداد مورد")
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // The in-app notice is always on: it is what carries the voucher to the other device.
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(OyoCss.primary).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text("إشعار تلقائي", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.primaryForeground)
+                            }
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { OyoChip("واتساب", wa) { wa = !wa } }
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { OyoChip("رسالة", sms) { sms = !sms } }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            BusinessRepository.FundsAccount.entries.forEach { f -> OyoChip(f.title.substringBefore(" "), funds == f) { funds = f } }
+                        }
+                        VBtn("استمرار", enabled = ready) { step = 2; failed = "" }
+                        if (digits.length in 1..5) Text("أكمل رقم الهاتف", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                    }
+                    2 -> {
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OyoCss.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("بيانات الحركة", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+                                modifier = Modifier.align(Alignment.CenterHorizontally))
+                            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.secondary).padding(14.dp), contentAlignment = Alignment.Center) {
+                                Text(entered.toString() + "  " + currencyName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                            }
+                            KV("العملية", title)
+                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, OyoCss.border, RoundedCornerShape(14.dp)).padding(12.dp)) {
+                                Text(party?.name ?: ("طرف غير مسجَّل — " + phone), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
+                                Text(phone, fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+                            }
+                            if (currency != 0) KV("ما يعادله بالريال", (amount / 10L).rials())
+                            KV("الصندوق", funds.title)
+                            KV("ملاحظات", note.ifBlank { "—" })
+                            if (attach) KV("المرفق", "إشعار مرفق")
+                            Text("يرجى التحقق من البيانات كون العملية لا يمكن إلغاؤها بعد التنفيذ", fontSize = 12.sp, color = OyoCss.destructive)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                VSecondary("إلغاء", Modifier.weight(1f)) { step = 1 }
+                                VBtn("تنفيذ", Modifier.weight(1f)) {
+                                    val clock = Clock.System.now().toEpochMilliseconds()
+                                    // OYO-VCH-04: a number that is not in the book yet becomes a party on the spot.
+                                    var target = party
+                                    if (target == null) {
+                                        var n = repository.contacts.size + 1000
+                                        while (repository.contacts.any { it.id == "C-$n" }) n++
+                                        val fresh = Contact("C-$n", "عميل " + phone, phone, wanted, 0)
+                                        if (repository.addContact(fresh)) target = fresh
+                                    }
+                                    var index = repository.vouchers.size + 1000
+                                    while (repository.vouchers.any { it.id == "V-$index" }) index++
+                                    val id = "V-$index"
+                                    val memo = listOf(note.trim(), rateText.takeIf { currency != 0 }?.let { currencyName + " × " + it },
+                                        "إشعار مرفق".takeIf { attach }).filterNotNull().filter { it.isNotBlank() }.joinToString(" · ")
+                                    val voucher = Voucher(id, if (receipt) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT,
+                                        target?.id, target?.name, amount, clock, memo.ifEmpty { title })
+                                    if (target != null && repository.addVoucher(voucher, funds)) {
+                                        savedId = id; step = 3
+                                        // OYO-NOTICE-02: the auto notice leaves to the party's phone.
+                                        val c = call
+                                        if (c != null && phone.filter { it.isDigit() }.length >= 9) scope.launch {
+                                            val payload = kotlinx.serialization.json.buildJsonObject {
+                                                put("label", title); put("amount", entered)
+                                                put("currency", currencyName)
+                                                put("note", note); put("party", target.name)
+                                                put("receipt", receipt); put("attach", attach)
+                                            }.toString()
+                                            sent = runCatching {
+                                                api(c, req("noticeSend") { put("id", "NV-" + id); put("toPhone", phone); put("payload", payload) })
+                                                "أُرسل إشعار تلقائي إلى " + target.name
+                                            }.getOrElse { "لم يُرسل الإشعار: " + (it.message ?: "تحقق من الرقم") }
+                                        } else sent = "لم يُرسل إشعار: الرقم غير صالح للإرسال"
+                                    } else failed = "تعذر التنفيذ: تحقق من رصيد الصندوق أو المبلغ."
+                                }
+                            }
+                            if (failed.isNotBlank()) Text(failed, fontSize = 12.5.sp, color = OyoCss.destructive)
+                        }
+                    }
+                    else -> {
+                        val saved = repository.vouchers.firstOrNull { it.id == savedId }
+                        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(OyoCss.card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.align(Alignment.CenterHorizontally).size(64.dp).clip(RoundedCornerShape(32.dp)).background(OyoCss.success), contentAlignment = Alignment.Center) {
+                                Text("✓", fontSize = 32.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
+                            }
+                            Text("تم إنشاء السند", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+                                modifier = Modifier.align(Alignment.CenterHorizontally))
+                            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.secondary).padding(14.dp), contentAlignment = Alignment.Center) {
+                                Text(entered.toString() + "  " + currencyName, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                            }
+                            KV("العملية", title)
+                            KV("إلى", party?.name ?: "—")
+                            KV("رقم الهاتف", phone)
+                            KV("الصندوق", funds.title)
+                            KV("رقم المرجع", savedId)
+                            KV("التاريخ", personalDate(saved?.timestamp ?: Clock.System.now().toEpochMilliseconds()))
+                            KV("ملاحظات", note.ifBlank { "—" })
+                            Text(sent.ifBlank { "الإشعار التلقائي: جارٍ الإرسال…" }, fontSize = 12.5.sp, color = OyoCss.success)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                VSecondary("الرئيسية", Modifier.weight(1f)) { onBack() }
+                                VBtn("سند جديد", Modifier.weight(1f)) {
+                                    step = 1; phone = ""; partyId = null; amountText = ""; note = ""; savedId = ""; sent = ""; attach = false
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(18.dp))
+            }
+        }
+        if (showCurrency) {
+            Box(Modifier.fillMaxSize().background(OyoCss.foreground.copy(alpha = 0.45f)).clickable { showCurrency = false })
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
+                .background(OyoCss.card).clickable(enabled = false) {}.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("العملة", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp))
+                listOf("ريال يمني", "ريال سعودي", "دولار أمريكي").forEachIndexed { i, name ->
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { currency = i; showCurrency = false }.padding(vertical = 13.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(name, fontSize = 15.sp, color = OyoCss.foreground)
+                        Text(if (currency == i) "◉" else "○", fontSize = 16.sp, color = if (currency == i) OyoCss.primary else OyoCss.border)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
         }
     }
 }
 
-@Composable private fun VField(label: String, value: String, onChange: ((String) -> Unit)? = null, hint: String = "") {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.card).padding(horizontal = 12.dp, vertical = 8.dp)) {
+/** Money in words for the hint under the amount field (up to millions, no diacritics). */
+internal fun arabicAmount(units: Long): String {
+    if (units <= 0L) return ""
+    if (units >= 1_000_000_000L) return units.toString()
+    val ones = listOf("", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة")
+    val teens = listOf("عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر", "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر")
+    val tens = listOf("", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون")
+    val hundreds = listOf("", "مئة", "مئتان", "ثلاثمئة", "أربعمئة", "خمسمئة", "ستمئة", "سبعمئة", "ثمانمئة", "تسعمئة")
+    fun underThousand(v: Int): String {
+        val parts = mutableListOf<String>()
+        val h = v / 100; val r = v % 100
+        if (h > 0) parts.add(hundreds[h])
+        if (r in 10..19) parts.add(teens[r - 10])
+        else {
+            val t = r / 10; val o = r % 10
+            if (o > 0) parts.add(ones[o])
+            if (t > 0) parts.add(tens[t])
+        }
+        return parts.joinToString(" و")
+    }
+    val out = mutableListOf<String>()
+    val millions = (units / 1_000_000L).toInt()
+    val thousands = ((units / 1000L) % 1000L).toInt()
+    val rest = (units % 1000L).toInt()
+    if (millions > 0) out.add(when (millions) {
+        1 -> "مليون"; 2 -> "مليونان"
+        in 3..10 -> underThousand(millions) + " ملايين"
+        else -> underThousand(millions) + " مليون"
+    })
+    if (thousands > 0) out.add(when (thousands) {
+        1 -> "ألف"; 2 -> "ألفان"
+        in 3..10 -> underThousand(thousands) + " آلاف"
+        else -> underThousand(thousands) + " ألف"
+    })
+    if (rest > 0) out.add(underThousand(rest))
+    return out.joinToString(" و")
+}
+
+@Composable private fun VField(label: String, value: String, onChange: ((String) -> Unit)? = null, hint: String = "", onClick: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(OyoCss.card)
+        .let { if (onClick != null) it.clickable { onClick() } else it }.padding(horizontal = 12.dp, vertical = 8.dp)) {
         Text(label, fontSize = 11.5.sp, color = OyoCss.mutedForeground)
         if (onChange == null) Text(value, fontSize = 14.sp, color = OyoCss.foreground)
         else androidx.compose.foundation.text.BasicTextField(value, onChange, Modifier.fillMaxWidth(), singleLine = true,

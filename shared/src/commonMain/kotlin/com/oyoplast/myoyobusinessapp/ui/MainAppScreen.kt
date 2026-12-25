@@ -485,12 +485,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         2 -> InventoryScreen(repository)
                                         3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
                                         4 -> CustomersSuppliersScreen(repository)
-                                        13,14 -> Column(Modifier.fillMaxSize()){
-                                            if(!staff && !demoShowcase && additional==null && binding=="none"){
-                                                
-                                            }
-                                            Box(Modifier.weight(1f)){CustomersSuppliersScreen(repository,if(tab==13)1 else 2)}
-                                        }
+                                        13 -> OyoVoucherFlow(repository, call, 0) { open(0) }
+                                        14 -> OyoVoucherFlow(repository, call, 1) { open(0) }
                                         6 -> AccountTabScreen(
                                             shopName = shopName,
                                             profile = ShopProfileStore.load(books, "business"),
