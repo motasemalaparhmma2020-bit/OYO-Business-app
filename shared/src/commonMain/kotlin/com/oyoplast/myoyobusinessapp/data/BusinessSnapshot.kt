@@ -113,7 +113,13 @@ internal object BusinessSnapshotCodec {
         }
     }.finish()
 
-    fun decode(text: String): BusinessSnapshot = Reader(text).run {
+    /** OYO-STORE-04: one build wrote v21 with the actor inside each journal row, then the field
+     *  moved to a side table. Books saved by that build must still open, so a failed strict read is
+     *  retried once with the old row layout; the next write stores them in the current layout. */
+    fun decode(text: String): BusinessSnapshot =
+        try { decodeCore(text, false) } catch (_: Exception) { decodeCore(text, true) }
+
+    private fun decodeCore(text: String, legacyActor: Boolean): BusinessSnapshot = Reader(text).run {
         val version = get()
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
@@ -138,7 +144,7 @@ internal object BusinessSnapshotCodec {
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
         val invoices = list { invoiceRow(v) }
         val vouchers = list { voucherRow(v) }
-        val journal = list { journalRow() }
+        val journal = list { journalRow(legacyActor) }
         val closedThrough = if (v > 1) long() else -1L
         require(closedThrough >= -1L)
         val warehouses = if (v >= 3) list { Warehouse(get(), get()) } else emptyList()
@@ -175,14 +181,14 @@ internal object BusinessSnapshotCodec {
         } else emptyList()
         val branches = if (v >= 18) list { Branch(get(), get()) } else emptyList()
         val costCenters = if (v >= 20) list { CostCenter(get(), get()) } else emptyList()
-        val journalActors = if (v >= 21) list { ActorMark(get(), get()) } else emptyList()
+        val journalActors = if (v >= 21 && !legacyActor) list { ActorMark(get(), get()) } else emptyList()
         val quotes = if (v >= 19) list {
             Quote(get(), long() == 1L, nullable(), nullable(),
                 list { InvoiceItem(get(), get(), double(), long(), long(), null) },
                 long(), get(), long(), get(), nullable()?.toLongOrNull(), get())
         } else emptyList()
         var merged = BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters,journalActors)
-        while (more()) merged = applySegment(merged)
+        while (more()) merged = applySegment(merged, legacyActor)
         require(done()) { "Trailing snapshot data" }
         merged
     }
@@ -190,16 +196,16 @@ internal object BusinessSnapshotCodec {
     private const val SEGMENT = "OYO-SEGMENT-1"
 
     /** OYO-STORE-02 (B14 step 2): apply one incremental segment on top of the base book. */
-    private fun Reader.applySegment(state: BusinessSnapshot): BusinessSnapshot {
+    private fun Reader.applySegment(state: BusinessSnapshot, legacyActor: Boolean): BusinessSnapshot {
         require(get() == SEGMENT) { "Unknown storage segment" }
         val stock = list { Triple(get(), double(), long()) }
         val balances = list { get() to long() }
         val newInvoices = list { invoiceRow(20) }
         val newVouchers = list { voucherRow(20) }
-        val newJournal = list { journalRow() }
-        val newActors = list { ActorMark(get(), get()) }
-        val newProducts = list { productRow() }
-        val newContacts = list { contactRow() }
+        val newJournal = list { journalRow(legacyActor) }
+        val newActors = if (legacyActor) emptyList() else list { ActorMark(get(), get()) }
+        val newProducts = if (legacyActor) emptyList() else list { productRow() }
+        val newContacts = if (legacyActor) emptyList() else list { contactRow() }
         val products = state.products.map { p ->
             val row = stock.firstOrNull { it.first == p.id }
             if (row == null) p else p.copy(stockQuantity = row.second, inventoryValue = row.third)
@@ -344,9 +350,11 @@ internal object BusinessSnapshotCodec {
             if (v >= 20) vch = vch.copy(costCenterId = nullable())
             return vch
         }
-        fun journalRow(): JournalEntry {
+        fun journalRow(legacyActor: Boolean = false): JournalEntry {
             val id = get(); val timestamp = long(); val description = get()
-            return JournalEntry(id, timestamp, description, list { JournalLine(get(), get(), long(), long()) })
+            val lines = list { JournalLine(get(), get(), long(), long()) }
+            if (legacyActor) get()
+            return JournalEntry(id, timestamp, description, lines)
         }
         fun more() = offset < text.length
         fun done() = offset == text.length
