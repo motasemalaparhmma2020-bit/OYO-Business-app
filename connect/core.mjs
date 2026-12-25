@@ -37,7 +37,7 @@ export async function verifyGoogleIdentity(idToken,audience,nonce,fetchKeys=fetc
   check(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,Buffer.from(parts[2],'base64url'),Buffer.from(parts[0]+'.'+parts[1])),'توقيع Google غير صالح',401)
   return claims.sub
 }
-export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient='',push,legacyEnrollment=false}){
+export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient='',push,legacyEnrollment=false,ai=null}){
   const dev=/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
   check(dev||new URL(origin).protocol==='https:')
 
@@ -554,6 +554,23 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       check(b&&typeof b.op==='string')
       const ok=v=>res.end(JSON.stringify(v))
       if(b.op==='pushKey')return ok({key:(await getVapid(db)).pub})
+      if(b.op==='assistantChat'){
+        // OYO-AI-01: optional cloud wording help. The offline assistant stays the primary path.
+        check(u,'سجّل الدخول',401)
+        limit('assistantChat:'+(u.id||u.id),30,60000)
+        const question=String(b.q||'').trim().slice(0,500)
+        check(question.length>1,'اكتب سؤالك أولًا',400)
+        if(!ai)check(false,'المساعد الذكي السحابي غير مهيأ على هذا الخادم',503)
+        let out
+        try{
+          out=await ai.run('@cf/meta/llama-3.1-8b-instruct',{messages:[
+            {role:'system',content:'أنت مساعد محاسبي عربي مختصر اسمه مساعد أويو. أجب بجملتين على الأكثر، ولا تخترع أرقاماً ولا تعطِ أرقام حسابات. إن سئلت عن بيانات المحل فقل إن الأرقام تظهر من الشاشة المختصة.'},
+            {role:'user',content:question}],max_tokens:220})
+        }catch{check(false,'تعذر الوصول إلى المساعد الذكي. حاول مجددًا',503)}
+        const answer=typeof out==='string'?out.trim():String(out&&out.response||'').trim()
+        check(answer,'لم أفهم سؤالك. حاول بصيغة أخرى',422)
+        return ok({text:answer.slice(0,1200)})
+      }
       if(b.op==='googleChallenge'){
         check(driveClient.endsWith('.apps.googleusercontent.com'),'مصادقة Google غير مهيأة',503)
         limit('googleChallenge',120,60000)

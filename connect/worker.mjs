@@ -54,6 +54,7 @@ export class OyoLedger extends DurableObject {
       this.origin=url.origin
       this.handle=handler({db:this.db,origin:this.origin,
         edge:true,driveClient:this.env.GOOGLE_CLIENT_ID||'',
+        ai:this.env.AI||null,
         push:()=>this.ctx.waitUntil(this.queuePush()),
         listen:(uid,token)=>{
           const pair=new WebSocketPair()
