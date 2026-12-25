@@ -68,6 +68,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val employeeRows = mutableStateListOf<Employee>()
     private val payrollRows = mutableStateListOf<PayrollRun>()
     private val assetRows = mutableStateListOf<FixedAsset>()
+    private val chequeRows = mutableStateListOf<Cheque>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows.toList()
@@ -78,6 +79,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     val employees: List<Employee> get() = employeeRows.toList()
     val payrollRuns: List<PayrollRun> get() = payrollRows.toList()
     val fixedAssets: List<FixedAsset> get() = assetRows.toList()
+    val cheques: List<Cheque> get() = chequeRows.toList()
 
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
@@ -186,7 +188,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
         fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value,
-        employeeRows.toList(),payrollRows.toList(),assetRows.toList())
+        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -209,6 +211,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.employees.map { it.id }.distinct().size == state.employees.size)
         require(state.payrollRuns.map { it.id }.distinct().size == state.payrollRuns.size)
         require(state.assets.map { it.id }.distinct().size == state.assets.size)
+        require(state.cheques.map { it.id }.distinct().size == state.cheques.size)
         require(state.assets.all { it.cost > 0L && it.lifeMonths > 0 && it.salvage >= 0L && it.salvage < it.cost })
         require(state.employees.all { it.baseSalary >= 0L && it.allowances >= 0L && it.deductions >= 0L })
         validateStoreOrders(state)
@@ -247,6 +250,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             employeeRows.clear(); employeeRows.addAll(state.employees)
             payrollRows.clear(); payrollRows.addAll(state.payrollRuns)
             assetRows.clear(); assetRows.addAll(state.assets)
+            chequeRows.clear(); chequeRows.addAll(state.cheques)
         }
     }
 
@@ -1612,6 +1616,65 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (!ledger.postEntry(JournalEntry("JE-DISP-" + asset.id, timestamp, "استبعاد أصل " + asset.name, lines))) return@transact false
         assetRows[index] = asset.copy(disposedAt = timestamp, proceeds = proceeds)
         true
+    }
+
+    /** OYO-BANK-01 (B11): register a cheque without moving money. */
+    fun registerCheque(cheque: Cheque): Boolean = transact(BusinessAction.BANK) {
+        val number = cheque.number.trim()
+        if (cheque.id.isBlank() || cheque.id.length > 60 || number.isEmpty() || number.length > 40) return@transact false
+        if (cheque.amount <= 0L || cheques.any { it.id == cheque.id }) return@transact false
+        val funds = FundsAccount.entries.firstOrNull { it.accountId == cheque.bankAccount } ?: return@transact false
+        if (funds == FundsAccount.CASH) return@transact false      // a cheque clears through a bank or wallet
+        val contact = cheque.contactId?.let { id -> contacts.find { it.id == id } } ?: return@transact false
+        if (cheque.incoming && contact.type != Contact.ContactType.CUSTOMER) return@transact false
+        if (!cheque.incoming && contact.type != Contact.ContactType.SUPPLIER) return@transact false
+        chequeRows.add(cheque.copy(number = number))
+        true
+    }
+
+    /** OYO-BANK-01 (B11): the bank cleared the cheque, so the money finally moves. */
+    fun clearCheque(chequeId: String): Boolean = transact(BusinessAction.BANK) {
+        val index = chequeRows.indexOfFirst { it.id == chequeId && it.open }
+        if (index < 0) return@transact false
+        val cheque = chequeRows[index]
+        val funds = FundsAccount.entries.firstOrNull { it.accountId == cheque.bankAccount } ?: return@transact false
+        val contact = cheque.contactId?.let { id -> contacts.find { it.id == id } } ?: return@transact false
+        val lines = mutableListOf<JournalLine>()
+        if (cheque.incoming) {
+            if (contact.balance < cheque.amount) return@transact false
+            lines.add(JournalLine(funds.accountId, funds.title, cheque.amount, 0L))
+            lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "", 0L, cheque.amount))
+        } else {
+            if (fundsBalance(funds) < cheque.amount) return@transact false
+            lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "", cheque.amount, 0L))
+            lines.add(JournalLine(funds.accountId, funds.title, 0L, cheque.amount))
+        }
+        val timestamp = nowMillis()
+        if (!ledger.postEntry(JournalEntry("JE-CHQ-" + cheque.id, timestamp,
+                (if (cheque.incoming) "تحصيل شيك " else "صرف شيك ") + cheque.number, lines))) return@transact false
+        contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - cheque.amount)
+        chequeRows[index] = cheque.copy(clearedAt = timestamp)
+        true
+    }
+
+    /** OYO-BANK-01 (B11): a bounced cheque was never money, so it only closes the record. */
+    fun returnCheque(chequeId: String, reason: String): Boolean = transact(BusinessAction.BANK) {
+        val index = chequeRows.indexOfFirst { it.id == chequeId && it.open }
+        if (index < 0) return@transact false
+        val clean = reason.trim()
+        if (clean.isEmpty() || clean.length > 200) return@transact false
+        chequeRows[index] = chequeRows[index].copy(returnedAt = nowMillis(), returnReason = clean)
+        true
+    }
+
+    /** OYO-BANK-01 (B11): compares the book balance with a statement, explained by open cheques. */
+    fun reconcileBank(bankAccount: String, statementBalance: Money): BankReconciliation? {
+        val funds = FundsAccount.entries.firstOrNull { it.accountId == bankAccount } ?: return null
+        if (funds == FundsAccount.CASH || statementBalance < 0L) return null
+        val open = cheques.filter { it.open && it.bankAccount == bankAccount }
+        val outgoing = open.filter { !it.incoming }.fold(0L) { sum, c -> checkedAdd(sum, c.amount) }
+        val incoming = open.filter { it.incoming }.fold(0L) { sum, c -> checkedAdd(sum, c.amount) }
+        return BankReconciliation(bankAccount, fundsBalance(funds), statementBalance, outgoing, incoming)
     }
 
     private fun validPayrollMonth(month: String): Boolean =

@@ -144,6 +144,38 @@ data class FixedAsset(
     val monthly: Money get() = if (lifeMonths <= 0) 0L else depreciable / lifeMonths
 }
 
+/** OYO-BANK-01 (B11): a cheque is registered when received or issued, and only moves money
+ *  when the bank clears it. A returned cheque leaves no trace in the ledger. */
+data class Cheque(
+    val id: String,
+    val incoming: Boolean,
+    val contactId: String? = null,
+    val contactName: String? = null,
+    val amount: Money,
+    val number: String,
+    val dueDate: Long,
+    val bankAccount: String,
+    val timestamp: Long,
+    val clearedAt: Long? = null,
+    val returnedAt: Long? = null,
+    val returnReason: String = ""
+) {
+    val open: Boolean get() = clearedAt == null && returnedAt == null
+}
+
+/** OYO-BANK-01 (B11): book balance against the bank statement, explained by open cheques. */
+data class BankReconciliation(
+    val bankAccount: String,
+    val bookBalance: Money,
+    val statementBalance: Money,
+    val pendingOutgoing: Money,
+    val pendingIncoming: Money
+) {
+    val difference: Money get() = statementBalance - bookBalance
+    val explainedByCheques: Money get() = pendingOutgoing - pendingIncoming
+    val balanced: Boolean get() = difference == explainedByCheques
+}
+
 data class Voucher(
     val id: String,
     val type: VoucherType,
