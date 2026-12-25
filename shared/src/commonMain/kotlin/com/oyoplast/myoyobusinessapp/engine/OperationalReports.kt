@@ -132,12 +132,12 @@ fun costCenterResults(invoices: List<Invoice>, centers: List<CostCenter>): List<
 }
 
 /** OYO-AUDIT-01 (B15 step 1): the most recent posted movements, newest first. */
-data class ActivityLine(val timestamp: Long, val entryId: String, val description: String, val amount: Money)
+data class ActivityLine(val timestamp: Long, val entryId: String, val description: String, val amount: Money, val actor: String = "")
 
-fun LedgerReadView.recentActivity(limit: Int = 50): List<ActivityLine> {
+fun LedgerReadView.recentActivity(limit: Int = 50, actorOf: (String) -> String = { "" }): List<ActivityLine> {
     if (limit <= 0) return emptyList()
     return getJournalEntries().asReversed().take(limit).map { entry ->
         val amount = entry.lines.fold(0L) { sum, line -> sum + line.debit }
-        ActivityLine(entry.timestamp, entry.id, entry.description, amount)
+        ActivityLine(entry.timestamp, entry.id, entry.description, amount, actorOf(entry.id))
     }
 }

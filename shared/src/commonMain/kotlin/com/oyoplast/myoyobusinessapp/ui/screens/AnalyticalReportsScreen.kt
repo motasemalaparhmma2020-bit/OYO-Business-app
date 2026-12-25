@@ -200,6 +200,7 @@ internal fun AnalyticalReportsScreen(repository: BusinessRepository, onBack: () 
                 }
             }
             CostCenterPanel(repository)
+            ActivityPanel(repository)
             Spacer(Modifier.height(14.dp))
         }
     }
