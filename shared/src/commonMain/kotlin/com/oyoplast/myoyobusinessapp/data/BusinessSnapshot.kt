@@ -214,7 +214,19 @@ internal object BusinessSnapshotCodec {
     private const val SEGMENT = "OYO-SEGMENT-1"
 
     /** OYO-STORE-02 (B14 step 2): apply one incremental segment on top of the base book. */
+    /** OYO-STORE-06: segments written by the old build carry the actor inside each journal row.
+     *  A segment is read strictly first and, if that misreads, the reader rewinds and retries it
+     *  with the old row layout. */
     private fun Reader.applySegment(state: BusinessSnapshot, legacyActor: Boolean, version: Int): BusinessSnapshot {
+        val start = mark()
+        return try { applySegmentOnce(state, legacyActor, version) } catch (e: Exception) {
+            if (legacyActor) throw e
+            reset(start)
+            applySegmentOnce(state, true, version)
+        }
+    }
+
+    private fun Reader.applySegmentOnce(state: BusinessSnapshot, legacyActor: Boolean, version: Int): BusinessSnapshot {
         require(get() == SEGMENT) { "Unknown storage segment" }
         val stock = list { Triple(get(), double(), long()) }
         val balances = list { get() to long() }
@@ -375,6 +387,8 @@ internal object BusinessSnapshotCodec {
             if (legacyActor) get()
             return JournalEntry(id, timestamp, description, lines)
         }
+        fun mark() = offset
+        fun reset(value: Int) { offset = value }
         fun more() = offset < text.length
         fun done() = offset == text.length
     }
