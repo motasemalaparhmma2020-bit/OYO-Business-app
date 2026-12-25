@@ -79,7 +79,9 @@ class ReturnsAndControlsTest {
         assertEquals(0L, repo.fundsBalance(FundsAccount.CASH))
         assertTrue(repo.processSale(null, null, listOf(item(1.0, 300)), 300, 0))
         val cashSale = repo.invoices.last().id
-        assertTrue(repo.postCash("a", BusinessRepository.CashKind.EXPENSE, 400, "مصروف"))
+        // The drawer now holds only this sale's 300; spending it leaves nothing to refund from.
+        assertTrue(repo.postCash("a", BusinessRepository.CashKind.EXPENSE, 300, "مصروف"))
+        assertEquals(0L, repo.fundsBalance(FundsAccount.CASH))
         assertFalse(repo.returnInvoice(cashSale))
     }
 
