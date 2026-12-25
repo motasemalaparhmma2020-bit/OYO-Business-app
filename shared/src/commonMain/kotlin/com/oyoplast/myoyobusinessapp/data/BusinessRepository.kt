@@ -91,6 +91,11 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
 
+    /** Bumped on every publish. Screens key their derived work on it instead of on list sizes,
+     *  because a cancellation or an acceptance changes a row without changing any count. */
+    var revision by mutableStateOf(0L)
+        private set
+
     var demoRole by androidx.compose.runtime.mutableStateOf(DemoRole.OWNER)
         private set
 
@@ -239,11 +244,6 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
         publish(state, restored)
     }
-
-    /** Bumped on every publish. Screens key their derived work on it instead of on list sizes,
-     *  because a cancellation or an acceptance changes a row without changing any count. */
-    var revision by mutableStateOf(0L)
-        private set
 
     private fun publish(state: BusinessSnapshot, restored: AccountingEngine) {
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
