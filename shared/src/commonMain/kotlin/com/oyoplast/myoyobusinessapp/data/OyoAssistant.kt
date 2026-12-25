@@ -413,3 +413,23 @@ object OyoAssistant {
         )
     }
 }
+
+
+/** OYO-ACT-01: a spoken sale order, ready to preview before anything is posted. */
+data class SaleDraft(val productId: String, val productName: String, val quantity: Double, val price: Money, val cash: Boolean, val party: String?) {
+    val total: Money get() = (quantity * price).toLong()
+}
+
+/** Recognises «سجّل بيع صنف شاي 3 × 200 لعميل أحمد نقدًا». Returns null when the sentence is not an order. */
+fun draftSale(q: String, products: List<Product>): SaleDraft? {
+    val words = "٠١٢٣٤٥٦٧٨٩".map { it }.toTypedArray()
+    val normal = q.map { ch -> val i = words.indexOf(ch.toString()); if (i >= 0) ('0' + i) else ch }.joinToString("")
+    if (!normal.contains("بيع")) return null
+    if (!(normal.contains("سجل") || normal.contains("سجّل") || normal.contains("انشئ") || normal.contains("أنشئ"))) return null
+    val numbers = Regex("\\d+(\\.\\d+)?").findAll(normal).mapNotNull { it.value.toDoubleOrNull() }.toList()
+    if (numbers.size < 2) return null
+    val product = products.filter { it.name.isNotBlank() && normal.contains(it.name) }.maxByOrNull { it.name.length } ?: return null
+    val party = Regex("لعميل\\s+(\\S+)|للعميل\\s+(\\S+)|لـ\\s*(\\S+)").find(normal)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
+    val cash = normal.contains("نقد") || normal.contains("كاش")
+    return SaleDraft(product.id, product.name, numbers[0], numbers[1].toLong(), cash, party)
+}

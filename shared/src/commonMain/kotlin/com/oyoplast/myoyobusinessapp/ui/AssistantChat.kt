@@ -46,6 +46,7 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
     val store = if (individual) null else business
     var sessionId by remember { mutableStateOf("") }
     var showChats by remember { mutableStateOf(false) }
+    var draft by remember { mutableStateOf<SaleDraft?>(null) }
     fun persist() {
         val repo = store ?: return
         if (messages.isEmpty()) return
@@ -85,9 +86,20 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
         suggestions = greet.suggestions
     }
     LaunchedEffect(Unit) { if (messages.isEmpty()) reset(agent) }
+    fun confirmDraft(d: SaleDraft) {
+        val repo = store ?: return
+        val contact = d.party?.let { name -> repo.contacts.firstOrNull { it.name.contains(name) } }
+        val item = com.oyoplast.myoyobusinessapp.model.InvoiceItem(d.productId, d.productName, d.quantity, d.price, d.total)
+        val paid = if (d.cash) d.total else 0L
+        val ok = repo.processSale(contact?.id, contact?.name ?: d.party, listOf(item), paid, 0L)
+        messages.add(ChatLine(false, if (ok) "تم ترحيل فاتورة البيع: ${d.productName} × ${d.quantity} بمبلغ ${d.total.rials()} (${if (d.cash) "نقدي" else "آجل"})." else "تعذر الترحيل: تحقق من الكمية أو السعر أو رصيد المخزون."))
+        draft = null
+        persist()
+    }
     fun send(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
+        draft = null
         if(trimmed.contains("الإبلاغ عن مشكلة")||trimmed.contains("إبلاغ عن مشكلة")){
             showReport=true;input="";return
         }
@@ -96,6 +108,7 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
         val reply = OyoAssistant.ask(agent, trimmed, context)
         messages.add(ChatLine(false, reply.text))
         suggestions = reply.suggestions
+        store?.let { repo -> OyoAssistant.draftSale(trimmed, repo.products)?.let { draft = it } }
         input = ""
         persist()
     }
@@ -159,6 +172,16 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 suggestions.take(4).forEach { suggestion ->
                     AssistChip(onClick = { send(suggestion) }, label = { Text(suggestion, fontSize = 11.sp, maxLines = 1) })
+                }
+            }
+            draft?.let { d ->
+                Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(14.dp)).background(OyoMuted).padding(12.dp)) {
+                    Text("مسودة فاتورة بيع — للمراجعة قبل الترحيل", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoTextPrimary)
+                    Text("${d.productName} × ${d.quantity} بسعر ${d.price.rials()} = ${d.total.rials()} · ${if (d.cash) "نقدي" else "آجل"}" + (d.party?.let { " · لعميل $it" } ?: ""), fontSize = 12.5.sp, color = OyoTextPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton({ confirmDraft(d) }) { Text("تأكيد الترحيل", fontWeight = FontWeight.Bold) }
+                        TextButton({ draft = null; messages.add(ChatLine(false, "أُلغيت المسودة ولم يُرحّل شيء.")) }) { Text("إلغاء") }
+                    }
                 }
             }
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
