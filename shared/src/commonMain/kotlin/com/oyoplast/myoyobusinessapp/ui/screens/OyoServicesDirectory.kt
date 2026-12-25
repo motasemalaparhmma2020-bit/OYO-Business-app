@@ -67,7 +67,7 @@ internal val OyoDirectoryServices = listOf(
     OyoHomeService("analytics", "التقارير التحليلية", "chart", 40),
     OyoHomeService("payroll", "الرواتب", "people", 41),
     OyoHomeService("assets", "الأصول الثابتة", "building", 42),
-    OyoHomeService("reconcile", "التسوية البنكية", "bank", -1),
+    OyoHomeService("reconcile", "التسوية البنكية", "bank", 43),
 )
 
 private val serviceGroups = listOf(

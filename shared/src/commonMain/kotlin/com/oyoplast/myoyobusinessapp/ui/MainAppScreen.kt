@@ -312,10 +312,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             DemoRole.CASHIER -> listOf(1)
                             DemoRole.PURCHASER -> listOf(3)
                             DemoRole.OBSERVER -> listOf(5)
-                            else -> (0..42).toList()
+                            else -> (0..43).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","الإشعارات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي","دليل الحسابات","الضريبة","أعمار الديون","التدفقات النقدية","التقارير التحليلية","الرواتب","الأصول الثابتة")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","الإشعارات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي","دليل الحسابات","الضريبة","أعمار الديون","التدفقات النقدية","التقارير التحليلية","الرواتب","الأصول الثابتة","التسوية البنكية")
                         var directoryOrigin by remember { mutableStateOf(6) }
                         // Compose mirrors Row order in RTL, so keep the reference's semantic order here.
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),
@@ -594,6 +594,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         40 -> AnalyticalReportsScreen(repository) { open(directoryOrigin) }
                                         41 -> PayrollScreen(repository) { open(directoryOrigin) }
                                         42 -> AssetsScreen(repository) { open(directoryOrigin) }
+                                        43 -> BankScreen(repository) { open(directoryOrigin) }
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8,11,12 -> Column(Modifier.fillMaxSize()){
                                             if(!staff && !demoShowcase && additional==null && binding=="none"){
