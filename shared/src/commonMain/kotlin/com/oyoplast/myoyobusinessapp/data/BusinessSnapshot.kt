@@ -219,11 +219,12 @@ internal object BusinessSnapshotCodec {
      *  with the old row layout. */
     private fun Reader.applySegment(state: BusinessSnapshot, legacyActor: Boolean, version: Int): BusinessSnapshot {
         val start = mark()
-        return try { applySegmentOnce(state, legacyActor, version) } catch (e: Exception) {
-            if (legacyActor) throw e
+        var last: Exception? = null
+        for ((ver, legacy) in listOf(version to legacyActor, (version - 1) to legacyActor, version to true, (version - 1) to true).distinct()) {
             reset(start)
-            applySegmentOnce(state, true, version)
+            try { return applySegmentOnce(state, legacy, ver) } catch (e: Exception) { last = e }
         }
+        throw last ?: IllegalStateException("Unknown storage segment")
     }
 
     private fun Reader.applySegmentOnce(state: BusinessSnapshot, legacyActor: Boolean, version: Int): BusinessSnapshot {
