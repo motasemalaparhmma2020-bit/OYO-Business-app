@@ -28,6 +28,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.model.ChatMessage
 import com.oyoplast.myoyobusinessapp.model.ChatSession
+import com.oyoplast.myoyobusinessapp.ui.screens.rials
 import kotlinx.coroutines.launch
 import com.oyoplast.myoyobusinessapp.ui.screens.Glyph
 import com.oyoplast.myoyobusinessapp.ui.screens.OyoChip
@@ -110,7 +111,7 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
         val reply = OyoAssistant.ask(agent, trimmed, context)
         messages.add(ChatLine(false, reply.text))
         suggestions = reply.suggestions
-        store?.let { repo -> OyoAssistant.draftSale(trimmed, repo.products)?.let { draft = it } }
+        store?.let { repo -> draftSale(trimmed, repo.products)?.let { draft = it } }
         input = ""
         persist()
         // OYO-AI-01 (B): when the offline templates do not recognise the wording and the server

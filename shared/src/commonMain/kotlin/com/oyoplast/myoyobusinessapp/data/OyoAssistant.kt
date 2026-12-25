@@ -425,8 +425,10 @@ data class SaleDraft(val productId: String, val productName: String, val quantit
 
 /** Recognises «سجّل بيع صنف شاي 3 × 200 لعميل أحمد نقدًا». Returns null when the sentence is not an order. */
 fun draftSale(q: String, products: List<Product>): SaleDraft? {
-    val words = "٠١٢٣٤٥٦٧٨٩".map { it }.toTypedArray()
-    val normal = q.map { ch -> val i = words.indexOf(ch.toString()); if (i >= 0) ('0' + i) else ch }.joinToString("")
+    val normal = q.map { ch ->
+        val i = "٠١٢٣٤٥٦٧٨٩".indexOf(ch)
+        if (i >= 0) ('0' + i) else ch
+    }.joinToString("")
     if (!normal.contains("بيع")) return null
     if (!(normal.contains("سجل") || normal.contains("سجّل") || normal.contains("انشئ") || normal.contains("أنشئ"))) return null
     val numbers = Regex("\\d+(\\.\\d+)?").findAll(normal).mapNotNull { it.value.toDoubleOrNull() }.toList()
