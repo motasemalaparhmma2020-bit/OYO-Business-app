@@ -161,12 +161,10 @@ private fun PurchaseCard(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun Pick(label: String, modifier: Modifier, height: Int = 40, caption: String? = null, onClick: () -> Unit) {
-    Column(modifier.height(height.dp).clickable(onClick = onClick), verticalArrangement = Arrangement.Center) {
-        if (caption != null) Text(caption, fontSize = 10.sp, color = Muted, maxLines = 1)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f, fill = false), color = Ink, maxLines = 1, fontSize = 15.sp)
-            Text(" ▾", color = Muted, fontSize = 12.sp)
-        }
+    Row(modifier.height(height.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
+        if (caption != null) Text(caption, fontSize = 12.sp, color = Muted, maxLines = 1)
+        Text(label, Modifier.padding(start = 4.dp).weight(1f, fill = false), color = Ink, maxLines = 1, fontSize = 15.sp)
+        Text(" ▾", color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -179,10 +177,12 @@ private fun Field(value: String, hint: String, modifier: Modifier, number: Boole
         modifier = modifier.height(height.dp).padding(horizontal = 4.dp),
         decorationBox = { inner ->
             Column(verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxHeight()) {
-                if (label != null) Text(label, fontSize = 10.sp, color = Muted, maxLines = 1)
-                Box {
-                    if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Muted, fontSize = 14.sp, maxLines = 1)
-                    inner()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (label != null) Text(label, fontSize = 12.sp, color = Muted, maxLines = 1, modifier = Modifier.padding(end = 4.dp))
+                    Box(Modifier.weight(1f)) {
+                        if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Muted, fontSize = 14.sp, maxLines = 1)
+                        inner()
+                    }
                 }
                 HorizontalDivider(Modifier.padding(top = 2.dp), color = if (enabled) Line else Line.copy(alpha = 0.5f))
             }
