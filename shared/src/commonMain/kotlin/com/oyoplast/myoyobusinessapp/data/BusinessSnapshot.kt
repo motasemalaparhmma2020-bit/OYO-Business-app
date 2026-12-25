@@ -206,7 +206,7 @@ internal object BusinessSnapshotCodec {
                 long(), get(), long(), get(), nullable()?.toLongOrNull(), get())
         } else emptyList()
         var merged = BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters,journalActors)
-        while (more()) merged = applySegment(merged, legacyActor)
+        while (more()) merged = applySegment(merged, legacyActor, v)
         require(done()) { "Trailing snapshot data" }
         merged
     }
@@ -214,11 +214,11 @@ internal object BusinessSnapshotCodec {
     private const val SEGMENT = "OYO-SEGMENT-1"
 
     /** OYO-STORE-02 (B14 step 2): apply one incremental segment on top of the base book. */
-    private fun Reader.applySegment(state: BusinessSnapshot, legacyActor: Boolean): BusinessSnapshot {
+    private fun Reader.applySegment(state: BusinessSnapshot, legacyActor: Boolean, version: Int): BusinessSnapshot {
         require(get() == SEGMENT) { "Unknown storage segment" }
         val stock = list { Triple(get(), double(), long()) }
         val balances = list { get() to long() }
-        val newInvoices = list { invoiceRow(22) }
+        val newInvoices = list { invoiceRow(version) }
         val newVouchers = list { voucherRow(20) }
         val newJournal = list { journalRow(legacyActor) }
         val newActors = if (legacyActor) emptyList() else list { ActorMark(get(), get()) }
