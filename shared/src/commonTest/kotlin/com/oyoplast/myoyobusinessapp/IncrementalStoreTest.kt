@@ -25,7 +25,8 @@ class IncrementalStoreTest {
         assertTrue(repo.addProduct(Product("p", "صنف", "1", 100, 300, 10.0, "عام", "قطعة")))
         assertTrue(repo.addContact(Contact("c", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
         val base = store.data!!
-        assertFalse(base.contains("OYO-SEGMENT-1"))
+        // Even the first product and contact are appended as records on top of the empty book.
+        assertTrue(base.contains("OYO-SEGMENT-1"))
 
         assertTrue(repo.processSale("c", "عميل", listOf(InvoiceItem("p", "صنف", 2.0, 300, 600)), 0, 0))
         val afterSale = store.data!!
