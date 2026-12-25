@@ -45,6 +45,7 @@ jobs:
           node connect/statement-test.mjs
           node connect/pilot-test.mjs
           node connect/fcm-test.mjs
+          node connect/notice-audit-test.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: zulu

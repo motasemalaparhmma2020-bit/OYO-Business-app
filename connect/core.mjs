@@ -720,11 +720,12 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         return ok({sales:rows})
       }
       if(b.op==='search'){
-        const raw=String(b.q||'').trim().slice(0,60)
-        check(raw.length>=2,'أدخل حرفين على الأقل للبحث في الدليل')
+        // OYO-PRIV-01: the directory is not browsable. A full phone number returns that one
+        // matching identity; any name/city/partial text returns nothing.
         limit('search'+u.id,60,60000)
-        const like='%'+raw.replace(/[%_]/g,' ')+'%'
-        const people=q("SELECT id,name,phone,kind,shop_name,activity,activity_type,governorate,district,azla,area,market FROM users WHERE id<>? AND (name LIKE ? OR shop_name LIKE ? OR activity LIKE ? OR governorate LIKE ? OR market LIKE ?) ORDER BY name LIMIT 12").all(u.id,like,like,like,like,like)
+        const digits=String(b.q||'').replace(/[^0-9]/g,'').slice(-9)
+        if(!/^7[0-9]{8}$/.test(digits))return ok({people:[]})
+        const people=q("SELECT id,name,phone,kind,shop_name,activity,activity_type,governorate FROM users WHERE id<>? AND phone=? LIMIT 1").all(u.id,'+967'+digits)
         return ok({people})
       }
       if(b.op==='logout'){
@@ -881,7 +882,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         // accounts. Only identity fields are returned; balances, vouchers and catalog
         // pricing never leave this endpoint.
         limit('find'+u.id,20,60000);check(phone(b.phone),'أدخل رقمًا يمنيًا من ٩ أرقام مع +967')
-        const peer=q('SELECT id,name,kind,activity,activity_type,shop_name,owner_name,shop_phone,governorate,district,azla,area,market FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
+        // OYO-PRIV-02: only the shop identity the counterpart needs; no owner name or street-level address.
+        const peer=q('SELECT id,name,kind,activity,activity_type,shop_name,shop_phone,governorate,market FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
         check(peer,'لا يوجد حساب مطابق',404)
         const store=q('SELECT revision FROM store_catalogs WHERE owner=?').get(peer.id)
         const favourite=!!q('SELECT 1 FROM favourites WHERE uid=? AND phone=?').get(u.id,b.phone)
@@ -922,8 +924,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       }
       if(b.op==='noticeInbox'){
         limit('noticeInbox'+u.id,120,60000)
-        const rows=q('SELECT n.id,n.fromUid,n.toUid,n.toPhone,n.payload,n.status,n.reason,n.created,n.changed,f.name AS fromName FROM notices n LEFT JOIN users f ON f.id=n.fromUid WHERE n.toUid=? OR n.fromUid=? ORDER BY n.changed DESC LIMIT 50').all(u.id,u.id)
-        return ok(rows.map(r=>({id:r.id,fromName:r.fromName||'',toPhone:r.toPhone,status:r.status,reason:r.reason,created:r.created,changed:r.changed,incoming:r.toUid===u.id,payload:JSON.parse(r.payload)})))
+        const rows=q('SELECT n.id,n.fromUid,n.toUid,n.fromPhone,n.toPhone,n.payload,n.status,n.reason,n.created,n.changed,f.name AS fromName FROM notices n LEFT JOIN users f ON f.id=n.fromUid WHERE n.toUid=? OR n.fromUid=? ORDER BY n.changed DESC LIMIT 50').all(u.id,u.id)
+        return ok(rows.map(r=>({id:r.id,fromName:r.fromName||'',fromPhone:r.fromPhone||'',toPhone:r.toPhone,status:r.status,reason:r.reason,created:r.created,changed:r.changed,incoming:r.toUid===u.id,payload:JSON.parse(r.payload)})))
       }
       if(b.op==='noticeDecide'){
         const row=tx(()=>{

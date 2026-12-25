@@ -229,8 +229,8 @@ internal fun OyoVoucherFlow(
                                             sent = runCatching {
                                                 api(c, req("noticeSend") { put("id", "NV-" + id); put("toPhone", phone); put("payload", payload) })
                                                 "أُرسل إشعار تلقائي إلى " + target.name
-                                            }.getOrElse { "لم يُرسل الإشعار: " + (it.message ?: "تحقق من الرقم") }
-                                        } else sent = "لم يُرسل إشعار: الرقم غير صالح للإرسال"
+                                            }.getOrElse { "تم حفظ السند، لكن الإشعار لم يُرسل: " + (it.message ?: "تحقق من الاتصال والرقم") }
+                                        } else sent = "تم حفظ السند، لكن لم يُرسل إشعار: رقم الهاتف غير صالح أو لا يوجد اتصال"
                                     } else failed = "تعذر التنفيذ: تحقق من رصيد الصندوق أو المبلغ."
                                 }
                             }

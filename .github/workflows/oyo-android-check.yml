@@ -31,6 +31,8 @@ jobs:
           node connect/staff-rights-test.mjs
           node connect/google-verify-test.mjs
           node connect/notice-test.mjs
+          node connect/stage0-test.mjs
+          node connect/notice-audit-test.mjs
           node connect/staff-order-test.mjs
           node connect/statement-test.mjs
           node connect/pilot-test.mjs

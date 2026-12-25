@@ -1,0 +1,57 @@
+name: OYO staging (manual)
+
+# OYO-STAGE-01: builds the branch and publishes it as a separate Worker
+# (oyo-business-staging, workers.dev only) for two-device trials. It never deploys the
+# production worker and never pushes to main. workflow_dispatch needs the file on the default
+# branch, so a pull request is the second trigger (draft PRs run it too).
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run server tests
+        run: |
+          node connect/test.mjs
+          node connect/notice-test.mjs
+          node connect/stage0-test.mjs
+          node connect/notice-audit-test.mjs
+          node connect/statement-test.mjs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+      - name: Build wasm distribution
+        run: ./gradlew --no-daemon --max-workers=2 :webApp:wasmJsBrowserDistribution
+      - name: Package offline release and Connect service assets
+        run: |
+          dist=webApp/build/dist/wasmJs/productionExecutable
+          find "$dist" -type f -name '*.map' -delete
+          node scripts/generate-offline-shell.cjs "$dist" "$GITHUB_SHA" scripts/offline-shell-template.js
+          bash scripts/stage-connect-assets.sh "$dist"
+      - name: Stage Cloudflare assets (staging)
+        run: |
+          rm -rf web-dist
+          mkdir -p web-dist
+          cp -r webApp/build/dist/wasmJs/productionExecutable/. web-dist/
+          find web-dist/release -type f \( -name '*.wasm' -o -name '*.js' -o -name '*.ttf' \) -size +100k -exec gzip -9 -k {} +
+      - name: Deploy staging worker
+        id: deploy
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          command: deploy --config wrangler.staging.jsonc
+      - name: Show staging URL
+        run: echo "${{ steps.deploy.outputs.command-output }}" | tail -20
