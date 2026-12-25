@@ -76,7 +76,9 @@ data class Invoice(
     /** OYO-LIFECYCLE-01 (B6): when the reversal was posted, null unless CANCELLED. */
     val cancelledAt: Long? = null,
     /** OYO-BRANCH-01 (B12): owning branch. Legacy documents and single-branch books use MAIN. */
-    val branchId: String = "MAIN"
+    val branchId: String = "MAIN",
+    /** OYO-COST-01 (B13): optional cost centre. Null means unassigned. */
+    val costCenterId: String? = null
 ) {
     enum class InvoiceType { SALE, PURCHASE, SALE_RETURN, PURCHASE_RETURN }
     enum class InvoiceStatus { COMPLETED, CANCELLED }
@@ -146,6 +148,9 @@ data class FixedAsset(
     val monthly: Money get() = if (lifeMonths <= 0) 0L else depreciable / lifeMonths
 }
 
+/** OYO-COST-01 (B13): a cost centre / activity that documents can be charged to. */
+data class CostCenter(val id: String, val name: String)
+
 /** OYO-QUOTE-01 (B13): an offer or purchase order. It becomes an invoice only on acceptance. */
 data class Quote(
     val id: String,
@@ -205,7 +210,9 @@ data class Voucher(
     val timestamp: Long,
     val notes: String,
     /** OYO-BRANCH-01 (B12): owning branch. Legacy rows default to MAIN. */
-    val branchId: String = "MAIN"
+    val branchId: String = "MAIN",
+    /** OYO-COST-01 (B13): optional cost centre. Null means unassigned. */
+    val costCenterId: String? = null
 ) {
     enum class VoucherType { RECEIPT, PAYMENT }
 }

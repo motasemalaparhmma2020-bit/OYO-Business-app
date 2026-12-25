@@ -103,3 +103,30 @@ fun stockAlerts(products: List<Product>, invoices: List<Invoice>, asOfMillis: Lo
     }.sortedByDescending { it.inventoryValue }
     return StockAlerts(belowMinimum, idle)
 }
+
+/** OYO-COST-02 (B13): revenue, cost and margin for each cost centre, from its own documents. */
+data class CostCenterResult(val id: String, val name: String, val revenue: Money, val cost: Money) {
+    val margin: Money get() = revenue - cost
+}
+
+fun costCenterResults(invoices: List<Invoice>, centers: List<CostCenter>): List<CostCenterResult> {
+    val revenue = HashMap<String, Long>()
+    val cost = HashMap<String, Long>()
+    for (invoice in invoices) {
+        val key = invoice.costCenterId ?: continue
+        if (invoice.status != Invoice.InvoiceStatus.COMPLETED) continue
+        when (invoice.type) {
+            Invoice.InvoiceType.SALE -> {
+                revenue[key] = (revenue[key] ?: 0L) + invoice.totalAmount
+                cost[key] = (cost[key] ?: 0L) + invoice.items.fold(0L) { s, it -> s + (it.postedCost ?: 0L) }
+            }
+            Invoice.InvoiceType.SALE_RETURN -> {
+                revenue[key] = (revenue[key] ?: 0L) - invoice.totalAmount
+                cost[key] = (cost[key] ?: 0L) - invoice.items.fold(0L) { s, it -> s + (it.postedCost ?: 0L) }
+            }
+            Invoice.InvoiceType.PURCHASE -> cost[key] = (cost[key] ?: 0L) + invoice.totalAmount
+            Invoice.InvoiceType.PURCHASE_RETURN -> cost[key] = (cost[key] ?: 0L) - invoice.totalAmount
+        }
+    }
+    return centers.map { c -> CostCenterResult(c.id, c.name, revenue[c.id] ?: 0L, cost[c.id] ?: 0L) }
+}

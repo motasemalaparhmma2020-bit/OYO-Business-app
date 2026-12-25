@@ -24,7 +24,8 @@ internal data class BusinessSnapshot(
     val assets: List<FixedAsset> = emptyList(),
     val cheques: List<Cheque> = emptyList(),
     val branches: List<Branch> = emptyList(),
-    val quotes: List<Quote> = emptyList()
+    val quotes: List<Quote> = emptyList(),
+    val costCenters: List<CostCenter> = emptyList()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -33,7 +34,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-19")
+        put("OYO-BUSINESS-20")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -54,11 +55,11 @@ internal object BusinessSnapshotCodec {
             }
             put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name); put(i.taxAmount); put(i.notes); nullable(i.dueDate?.toString())
             put(i.cancelReason); nullable(i.cancelledAt?.toString())
-            put(i.branchId)
+            put(i.branchId); nullable(i.costCenterId)
         }
         list(state.vouchers) { v ->
             put(v.id); put(v.type.name); nullable(v.contactId); nullable(v.contactName)
-            put(v.amount); put(v.timestamp); put(v.notes); put(v.branchId)
+            put(v.amount); put(v.timestamp); put(v.notes); put(v.branchId); nullable(v.costCenterId)
         }
         list(state.journal) { e ->
             put(e.id); put(e.timestamp); put(e.description)
@@ -101,6 +102,7 @@ internal object BusinessSnapshotCodec {
             nullable(c.clearedAt?.toString()); nullable(c.returnedAt?.toString()); put(c.returnReason)
         }
         list(state.branches) { b -> put(b.id); put(b.name) }
+        list(state.costCenters) { k -> put(k.id); put(k.name) }
         list(state.quotes) { q ->
             put(q.id); put(if (q.purchase) 1L else 0L); nullable(q.contactId); nullable(q.contactName)
             list(q.items) { it -> put(it.productId); put(it.productName); put(it.quantity); put(it.unitPrice); put(it.total) }
@@ -114,7 +116,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..19) { "Unsupported business snapshot schema" }
+        require(v in 1..20) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -142,11 +144,13 @@ internal object BusinessSnapshotCodec {
             if (v >= 12) { val note = get(); created = created.copy(notes = note, dueDate = nullable()?.toLongOrNull()) }
             if (v >= 13) { val reason = get(); created = created.copy(cancelReason = reason, cancelledAt = nullable()?.toLongOrNull()) }
             if (v >= 17) created = created.copy(branchId = get())
+            if (v >= 20) created = created.copy(costCenterId = nullable())
             created
         }
         val vouchers = list {
             var vch = Voucher(get(), Voucher.VoucherType.valueOf(get()), nullable(), nullable(), long(), long(), get())
             if (v >= 17) vch = vch.copy(branchId = get())
+            if (v >= 20) vch = vch.copy(costCenterId = nullable())
             vch
         }
         val journal = list {
@@ -193,8 +197,9 @@ internal object BusinessSnapshotCodec {
                 list { InvoiceItem(get(), get(), double(), long(), long(), null) },
                 long(), get(), long(), get(), nullable()?.toLongOrNull(), get())
         } else emptyList()
+        val costCenters = if (v >= 20) list { CostCenter(get(), get()) } else emptyList()
         require(done()) { "Trailing snapshot data" }
-        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes)
+        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters)
     }
 
     private class Writer {

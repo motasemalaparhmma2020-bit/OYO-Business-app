@@ -71,6 +71,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val chequeRows = mutableStateListOf<Cheque>()
     private val branchRows = mutableStateListOf<Branch>()
     private val quoteRows = mutableStateListOf<Quote>()
+    private val costCenterRows = mutableStateListOf<CostCenter>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows.toList()
@@ -84,6 +85,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     val cheques: List<Cheque> get() = chequeRows.toList()
     val branches: List<Branch> get() = listOf(Branch("MAIN", "الفرع الرئيسي")) + branchRows.toList()
     val quotes: List<Quote> get() = quoteRows.toList()
+    val costCenters: List<CostCenter> get() = costCenterRows.toList()
 
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
@@ -192,7 +194,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
         fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value,
-        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList(),branchRows.toList(),quoteRows.toList())
+        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList(),branchRows.toList(),quoteRows.toList(),costCenterRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -224,6 +226,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null && validProductProfile(it) })
         require(state.contacts.all { it.balance >= 0 })
         require(state.quotes.map { it.id }.distinct().size == state.quotes.size) { "Duplicate quote" }
+        require(state.costCenters.map { it.id }.distinct().size == state.costCenters.size) { "Duplicate cost centre" }
         require(state.branches.map { it.id }.distinct().size == state.branches.size && state.branches.none { it.id.isBlank() || it.id == "MAIN" || it.name.isBlank() }) { "Invalid branch" }
         validateWarehouseState(state)
         require(state.products.fold(0L) { acc, p -> checkedAdd(acc, p.inventoryValue) } ==
@@ -259,6 +262,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             chequeRows.clear(); chequeRows.addAll(state.cheques)
             branchRows.clear(); branchRows.addAll(state.branches)
             quoteRows.clear(); quoteRows.addAll(state.quotes)
+            costCenterRows.clear(); costCenterRows.addAll(state.costCenters)
         }
     }
 
@@ -845,10 +849,11 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return total
     }
 
-    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH, atMillis: Long? = null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN"): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds, atMillis = atMillis, notes = notes, dueDate = dueDate, branchId = branchId) }
+    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH, atMillis: Long? = null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds, atMillis = atMillis, notes = notes, dueDate = dueDate, branchId = branchId, costCenterId = costCenterId) }
 
-    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, atMillis: Long? = null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN"): Boolean {
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, atMillis: Long? = null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null): Boolean {
         if (branchId != "MAIN" && branchRows.none { it.id == branchId }) return false
+        if (costCenterId != null && costCenterRows.none { it.id == costCenterId }) return false
         val totalWithoutDiscount = fxPlan?.let{checkedAdd(it.total,it.discount)} ?: validTotal(items,externalId!=null) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val afterDiscount = totalWithoutDiscount - discount
@@ -910,7 +915,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         )
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.SALE,contactId,contactName?:"عميل نقدي",
-            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate,branchId = branchId)
+            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate,branchId = branchId, costCenterId = costCenterId)
         val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.SALE_INVOICE,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مبيعات رقم $invoiceId",lines)
@@ -927,10 +932,11 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 
-    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN"): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds, notes = notes, dueDate = dueDate, branchId = branchId) }
+    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds, notes = notes, dueDate = dueDate, branchId = branchId, costCenterId = costCenterId) }
 
-    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN"): Boolean {
+    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null): Boolean {
         if (branchId != "MAIN" && branchRows.none { it.id == branchId }) return false
+        if (costCenterId != null && costCenterRows.none { it.id == costCenterId }) return false
         val base = fxPlan?.total ?: validTotal(items,externalId!=null) ?: return false
         val rate = if (fxPlan == null) taxRateBp else 0L
         val tax = if (rate <= 0L) 0L else if (taxInclusive) prorate(base, rate, 10_000L + rate) ?: return false
@@ -980,7 +986,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.PURCHASE,supplierId,supplierName,
-            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate,branchId = branchId)
+            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate,branchId = branchId, costCenterId = costCenterId)
         val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.PURCHASE_INVOICE,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مشريات رقم $invoiceId",lines)
@@ -1713,6 +1719,16 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             if (!ledger.postEntry(entry)) return@transact false
             true
         }
+
+    /** OYO-COST-01 (B13): register a cost centre / activity. Names are unique, ids are CC1, CC2... */
+    fun addCostCenter(name: String): Boolean = transact(BusinessAction.CHART) {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean.length > 60 || costCenterRows.any { it.name == clean }) return@transact false
+        var next = costCenterRows.size + 1
+        while (costCenterRows.any { it.id == "CC" + next }) next++
+        costCenterRows.add(CostCenter("CC" + next, clean))
+        true
+    }
 
     /** OYO-QUOTE-01 (B13): record an offer or a purchase order. No stock, no ledger, no money yet. */
     fun createQuote(purchase: Boolean, contactId: String?, contactName: String?, items: List<InvoiceItem>,

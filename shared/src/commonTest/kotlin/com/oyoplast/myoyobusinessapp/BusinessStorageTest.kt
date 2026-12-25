@@ -164,7 +164,7 @@ class BusinessStorageTest {
 
     @Test fun versionTwelveBackupStillOpens() {
         val current = setup(MemoryStore()).exportBusinessBackup()
-        assertTrue(current.startsWith("15:OYO-BUSINESS-19"))
+        assertTrue(current.startsWith("15:OYO-BUSINESS-20"))
         val reopened = BusinessRepository(MemoryStore().apply { value = current })
         assertEquals(1, reopened.products.size)
         assertTrue(reopened.customAccounts.isEmpty())
