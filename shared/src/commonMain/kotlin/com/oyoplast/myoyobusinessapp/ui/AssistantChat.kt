@@ -26,6 +26,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.oyoplast.myoyobusinessapp.data.*
+import com.oyoplast.myoyobusinessapp.model.ChatMessage
+import com.oyoplast.myoyobusinessapp.model.ChatSession
 import com.oyoplast.myoyobusinessapp.ui.screens.Glyph
 import com.oyoplast.myoyobusinessapp.ui.screens.OyoChip
 import com.oyoplast.myoyobusinessapp.ui.theme.*
