@@ -103,6 +103,32 @@ data class JournalEntry(
     val lines: List<JournalLine>
 )
 
+/** OYO-PAY-01 (B9): an employee and the pay terms that drive the monthly accrual. */
+data class Employee(
+    val id: String,
+    val name: String,
+    val phone: String = "",
+    val baseSalary: Money = 0L,
+    val allowances: Money = 0L,
+    val deductions: Money = 0L,
+    val active: Boolean = true
+)
+
+/** OYO-PAY-01 (B9): one accrued month for one employee. Gross is expensed when accrued,
+ *  deductions stay a liability, and net is paid out of a fund later. */
+data class PayrollRun(
+    val id: String,
+    val employeeId: String,
+    val employeeName: String,
+    val month: String,
+    val gross: Money,
+    val deductions: Money,
+    val net: Money,
+    val timestamp: Long,
+    val paid: Boolean = false,
+    val paidAt: Long = 0L
+)
+
 data class Voucher(
     val id: String,
     val type: VoucherType,

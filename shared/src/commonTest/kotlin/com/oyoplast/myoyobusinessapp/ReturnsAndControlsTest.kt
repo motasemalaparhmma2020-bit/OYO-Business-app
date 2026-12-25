@@ -130,7 +130,7 @@ class ReturnsAndControlsTest {
         assertEquals(-1L, repo.closedThrough)
         assertTrue(repo.products.isEmpty())
         assertTrue(repo.postCash("1", BusinessRepository.CashKind.CAPITAL_DEPOSIT, 100, "opening"))
-        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-13"))
+        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-14"))
         assertEquals(100L, BusinessRepository(store).cashBalance)
     }
 }

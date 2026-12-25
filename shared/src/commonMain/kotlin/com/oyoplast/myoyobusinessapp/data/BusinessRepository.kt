@@ -65,6 +65,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val warehouseRows = mutableStateListOf<Warehouse>()
     private val transferRows = mutableStateListOf<StockTransfer>()
     private val storeOrderRows = mutableStateListOf<StoreOrder>()
+    private val employeeRows = mutableStateListOf<Employee>()
+    private val payrollRows = mutableStateListOf<PayrollRun>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows.toList()
@@ -72,6 +74,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     val invoices: List<Invoice> get() = invoiceRows.toList()
     val vouchers: List<Voucher> get() = voucherRows.toList()
     val storeOrders: List<StoreOrder> get() = storeOrderRows.toList()
+    val employees: List<Employee> get() = employeeRows.toList()
+    val payrollRuns: List<PayrollRun> get() = payrollRows.toList()
 
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
@@ -179,7 +183,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
-        fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value)
+        fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value,
+        employeeRows.toList(),payrollRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -199,6 +204,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.contacts.map { it.id }.distinct().size == state.contacts.size)
         require(state.invoices.map { it.id }.distinct().size == state.invoices.size)
         require(state.vouchers.map { it.id }.distinct().size == state.vouchers.size)
+        require(state.employees.map { it.id }.distinct().size == state.employees.size)
+        require(state.payrollRuns.map { it.id }.distinct().size == state.payrollRuns.size)
+        require(state.employees.all { it.baseSalary >= 0L && it.allowances >= 0L && it.deductions >= 0L })
         validateStoreOrders(state)
         require(state.closedThrough >= -1L)
         require(state.invoices.all { invoice -> invoice.items.all { it.postedCost == null || it.postedCost >= 0L } })
@@ -232,6 +240,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             cashFx = state.currencyCash
             invoiceFxRows=state.fxInvoices
             storeOrderRows.clear(); storeOrderRows.addAll(state.storeOrders)
+            employeeRows.clear(); employeeRows.addAll(state.employees)
+            payrollRows.clear(); payrollRows.addAll(state.payrollRuns)
         }
     }
 
@@ -1477,6 +1487,65 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             true
         }
     }
+
+    /** OYO-PAY-01 (B9): staff records. Salary terms are money, never derived from history. */
+    fun addEmployee(employee: Employee): Boolean = transact(BusinessAction.PAYROLL) {
+        val name = employee.name.trim()
+        if (employee.id.isBlank() || employee.id.length > 60 || name.isEmpty() || name.length > 120) return@transact false
+        if (employee.phone.length > 30 || employee.baseSalary <= 0L || employee.allowances < 0L || employee.deductions < 0L) return@transact false
+        if (employees.any { it.id == employee.id }) return@transact false
+        if (employee.baseSalary > 1_000_000_000_000L || employee.allowances > 1_000_000_000_000L || employee.deductions > employee.baseSalary + employee.allowances) return@transact false
+        employeeRows.add(employee.copy(name = name))
+        true
+    }
+
+    fun updateEmployee(employee: Employee): Boolean = transact(BusinessAction.PAYROLL) {
+        val index = employees.indexOfFirst { it.id == employee.id }
+        if (index < 0) return@transact false
+        val name = employee.name.trim()
+        if (name.isEmpty() || name.length > 120 || employee.phone.length > 30) return@transact false
+        if (employee.baseSalary <= 0L || employee.allowances < 0L || employee.deductions < 0L) return@transact false
+        if (employee.deductions > employee.baseSalary + employee.allowances) return@transact false
+        employeeRows[index] = employee.copy(name = name)
+        true
+    }
+
+    /** Accrues one month for one employee: expense the gross, hold net and deductions as liabilities.
+     *  The id is the month plus the employee, so the same month can never be accrued twice. */
+    fun accruePayroll(employeeId: String, month: String): Boolean = transact(BusinessAction.PAYROLL) {
+        val employee = employees.find { it.id == employeeId && it.active } ?: return@transact false
+        if (!validPayrollMonth(month)) return@transact false
+        val id = "PAY-" + month + "-" + employee.id
+        if (payrollRuns.any { it.id == id }) return@transact false
+        val gross = try { checkedAdd(employee.baseSalary, employee.allowances) } catch (_: ArithmeticException) { return@transact false }
+        val deductions = employee.deductions
+        if (gross <= 0L || deductions > gross) return@transact false
+        val net = gross - deductions
+        val lines = mutableListOf(JournalLine(AccountingEngine.ACC_SALARIES, "رواتب وأجور", gross, 0L))
+        if (net > 0L) lines.add(JournalLine(AccountingEngine.ACC_SALARIES_PAYABLE, "رواتب مستحقة", 0L, net))
+        if (deductions > 0L) lines.add(JournalLine(AccountingEngine.ACC_DEDUCTIONS_PAYABLE, "استقطاعات مستحقة", 0L, deductions))
+        val timestamp = nowMillis()
+        if (!ledger.postEntry(JournalEntry("JE-" + id, timestamp, "استحقاق راتب " + employee.name + " لشهر " + month, lines))) return@transact false
+        payrollRows.add(PayrollRun(id, employee.id, employee.name, month, gross, deductions, net, timestamp))
+        true
+    }
+
+    /** Pays an accrued month out of one fund. Paying twice is refused by the run flag. */
+    fun payPayrollRun(runId: String, funds: FundsAccount = FundsAccount.CASH): Boolean = transact(BusinessAction.PAYROLL) {
+        val run = payrollRuns.find { it.id == runId } ?: return@transact false
+        if (run.paid || run.net <= 0L) return@transact false
+        if (fundsBalance(funds) < run.net) return@transact false
+        val timestamp = nowMillis()
+        if (!ledger.postEntry(JournalEntry("JE-PAYF-" + run.id, timestamp, "صرف راتب " + run.employeeName + " لشهر " + run.month,
+                listOf(JournalLine(AccountingEngine.ACC_SALARIES_PAYABLE, "رواتب مستحقة", run.net, 0L),
+                    JournalLine(funds.accountId, funds.title, 0L, run.net))))) return@transact false
+        payrollRows[payrollRows.indexOf(run)] = run.copy(paid = true, paidAt = timestamp)
+        true
+    }
+
+    private fun validPayrollMonth(month: String): Boolean =
+        month.length == 7 && month[4] == '-' && month.take(4).all { it.isDigit() } &&
+            month.drop(5).all { it.isDigit() } && (month.substring(5).toIntOrNull() ?: 0) in 1..12
 
     fun addVoucher(voucher: Voucher, funds: FundsAccount = FundsAccount.CASH, allowAdvance: Boolean = true): Boolean = transact(if (voucher.type == Voucher.VoucherType.RECEIPT) BusinessAction.RECEIPT else BusinessAction.PAYMENT) { addVoucherInternal(voucher, funds, allowAdvance) }
 

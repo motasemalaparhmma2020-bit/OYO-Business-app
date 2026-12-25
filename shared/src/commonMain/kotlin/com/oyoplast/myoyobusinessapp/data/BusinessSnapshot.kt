@@ -18,7 +18,9 @@ internal data class BusinessSnapshot(
     val storeOrders: List<StoreOrder> = emptyList(),
     val accounts: List<ChartAccount> = emptyList(),
     val taxRateBp: Long = 0L,
-    val taxInclusive: Boolean = false
+    val taxInclusive: Boolean = false,
+    val employees: List<Employee> = emptyList(),
+    val payrollRuns: List<PayrollRun> = emptyList()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -27,7 +29,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-13")
+        put("OYO-BUSINESS-14")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -76,6 +78,14 @@ internal object BusinessSnapshotCodec {
             put(a.code); put(a.name); put(a.type.name); put(a.parent.orEmpty()); put(if (a.postable) 1L else 0L)
         }
         put(state.taxRateBp); put(if (state.taxInclusive) 1L else 0L)
+        list(state.employees) { e ->
+            put(e.id); put(e.name); put(e.phone); put(e.baseSalary); put(e.allowances); put(e.deductions)
+            put(if (e.active) 1L else 0L)
+        }
+        list(state.payrollRuns) { r ->
+            put(r.id); put(r.employeeId); put(r.employeeName); put(r.month); put(r.gross); put(r.deductions)
+            put(r.net); put(r.timestamp); put(if (r.paid) 1L else 0L); put(r.paidAt)
+        }
     }.finish()
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
@@ -83,7 +93,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..13) { "Unsupported business snapshot schema" }
+        require(v in 1..14) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -140,8 +150,14 @@ internal object BusinessSnapshotCodec {
         } else emptyList()
         val taxRate = if (v >= 11) long() else 0L
         val taxIncl = if (v >= 11) long() == 1L else false
+        val employees = if (v >= 14) list {
+            Employee(get(), get(), get(), long(), long(), long(), long() == 1L)
+        } else emptyList()
+        val payrollRuns = if (v >= 14) list {
+            PayrollRun(get(), get(), get(), get(), long(), long(), long(), long(), long() == 1L, long())
+        } else emptyList()
         require(done()) { "Trailing snapshot data" }
-        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl)
+        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns)
     }
 
     private class Writer {
