@@ -148,7 +148,7 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
             text = { Text("سيُحذف المحل وبياناته المحفوظة على هذا الجهاز نهائيًا، ولا يمكن التراجع. بقية المحلات لا تتأثر.") },
             confirmButton = {
                 TextButton(onClick = {
-                    val ok = runCatching { books?.removeShop(id) }.getOrDefault(false)
+                    val ok = runCatching { books?.removeShop(id) == true }.getOrDefault(false)
                     deleting = null
                     if (ok) { refresh++ } else { error = true }
                 }) { Text("حذف نهائي", color = MaterialTheme.colorScheme.error) }
