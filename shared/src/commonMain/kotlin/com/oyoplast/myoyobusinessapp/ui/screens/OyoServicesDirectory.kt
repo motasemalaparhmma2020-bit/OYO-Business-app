@@ -54,7 +54,7 @@ internal val OyoDirectoryServices = listOf(
     OyoHomeService("expenses", "المصروفات", "wallet", 32),
     OyoHomeService("journal", "القيود", "edit", 9),
     OyoHomeService("customers", "العملاء", "people", 33),
-    OyoHomeService("employees", "الموظفون", "person", -1),
+    OyoHomeService("employees", "الموظفون", "person", 41),
     OyoHomeService("branches", "الفروع", "building", 25),
     OyoHomeService("reports", "التقارير", "report", 5),
     OyoHomeService("backup", "النسخ الاحتياطي", "backup", 34),
