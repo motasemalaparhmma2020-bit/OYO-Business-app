@@ -42,7 +42,11 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.ContactLedger
 import com.oyoplast.myoyobusinessapp.data.ContactLedgerRow
+import com.oyoplast.myoyobusinessapp.data.DocShareTemplate
+import com.oyoplast.myoyobusinessapp.data.ShopLetterhead
 import com.oyoplast.myoyobusinessapp.data.personalDate
+import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
+import com.oyoplast.myoyobusinessapp.ui.platformDocShareActions
 import com.oyoplast.myoyobusinessapp.ui.platformDocumentAction
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
@@ -85,6 +89,9 @@ internal fun ContactAccountScreen(
     onNativeDebts: (() -> Unit)? = null,
 ) {
     val documentAction = platformDocumentAction()
+    val shareActions = platformDocShareActions()
+    val books = LocalDeviceBooks.current
+    val letterhead = remember(books) { ShopLetterhead.load(books) }
     val uriHandler = LocalUriHandler.current
     val customer = contact.type == Contact.ContactType.CUSTOMER
     val rows = remember(repository.invoices, repository.vouchers, contact.id) { ContactLedger.rows(repository, contact) }
@@ -201,40 +208,47 @@ internal fun ContactAccountScreen(
             }
 
             item {
+                val (stmtCard, stmtMsg) = remember(letterhead, contact, rows) {
+                    DocShareTemplate.forStatement(letterhead, contact, rows, personalDate(Clock.System.now().toEpochMilliseconds()))
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (documentAction != null) {
-                        BigButton(onClick = { documentAction("print", shareTitle(), statementText()) },
-                            variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                    if (shareActions != null || documentAction != null) {
+                        BigButton(onClick = {
+                            if (shareActions != null) shareActions.print(stmtCard)
+                            else documentAction?.invoke("print", shareTitle(), statementText())
+                        }, variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
                             Glyph("print", OyoCss.primaryDeep, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("طباعة", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                         }
-                        BigButton(onClick = { documentAction("share", shareTitle(), statementText()) },
-                            variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                        BigButton(onClick = {
+                            if (shareActions != null) shareActions.sharePdf(stmtCard)
+                            else documentAction?.invoke("share", shareTitle(), statementText())
+                        }, variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
                             Glyph("share", OyoCss.primaryDeep, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("مشاركة PDF", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-            }
-
-            item {
+                Spacer(Modifier.height(8.dp))
                 val wa = oyoWhatsAppPhone(contact.phone)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton(onClick = {
-                        if (wa.isNotEmpty()) uriHandler.openUri("https://wa.me/$wa?text=" + oyoUrlEncode(whatsappText()))
+                        if (shareActions != null) shareActions.sendWhatsApp(contact.phone, stmtMsg, stmtCard)
+                        else if (wa.isNotEmpty()) uriHandler.openUri("https://wa.me/$wa?text=" + oyoUrlEncode(stmtMsg))
                     }, variant = OyoButtonVariant.Outline, enabled = wa.isNotEmpty(), modifier = Modifier.weight(1f)) {
                         Glyph("share", OyoCss.success, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("واتساب", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                        Text("إشعار واتساب", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                     BigButton(onClick = {
-                        if (wa.isNotEmpty()) uriHandler.openUri("sms:$wa?body=" + oyoUrlEncode(whatsappText()))
+                        if (shareActions != null) shareActions.sendSms(contact.phone, stmtMsg)
+                        else if (wa.isNotEmpty()) uriHandler.openUri("sms:$wa?body=" + oyoUrlEncode(stmtMsg))
                     }, variant = OyoButtonVariant.Outline, enabled = wa.isNotEmpty(), modifier = Modifier.weight(1f)) {
                         Glyph("doc", OyoCss.primary, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("رسالة SMS", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                        Text("إشعار رسالة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

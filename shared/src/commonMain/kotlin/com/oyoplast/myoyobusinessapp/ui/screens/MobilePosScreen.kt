@@ -1,5 +1,9 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
+import com.oyoplast.myoyobusinessapp.data.DocShareTemplate
+import com.oyoplast.myoyobusinessapp.data.ShopLetterhead
+import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
+import com.oyoplast.myoyobusinessapp.ui.platformDocShareActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -57,6 +61,9 @@ private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("
 @Composable
 internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}, onBack: (() -> Unit)? = null, onMulti: (() -> Unit)? = null) {
     val documentAction=platformDocumentAction()
+    val shareActions=platformDocShareActions()
+    val books=LocalDeviceBooks.current
+    val letterhead=remember(books){ShopLetterhead.load(books)}
     var step by remember { mutableStateOf(PosStep.CATALOG) }
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("") }
@@ -872,6 +879,17 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             appendLine("يرجى مراجعة الفاتورة خلال 3 أيام من استلامها؛ ما لم نكن غير مسؤولين.")
                         }
                     }
+                    val customerObj = invoice?.contactId?.let { id -> repository.contacts.firstOrNull { it.id == id } }
+                    val customerPhone = customerObj?.phone.orEmpty()
+                    val waPhone = oyoWhatsAppPhone(customerPhone)
+                    val saleCardPair = invoice?.let { inv ->
+                        DocShareTemplate.forInvoice(
+                            letterhead = letterhead,
+                            invoice = inv,
+                            date = com.oyoplast.myoyobusinessapp.data.personalDate(inv.timestamp),
+                            balanceMinor = customerObj?.balance ?: 0L,
+                        )
+                    }
                     // Reference 3-button footer (receipt.tsx:78-91): [1.3fr 1fr 1fr].
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BigButton(onClick = { reset() }, modifier = Modifier.weight(1.3f)) {
@@ -879,35 +897,43 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             Spacer(Modifier.width(4.dp))
                             Text("بيع جديد", fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
-                        BigButton(onClick = { if(export!=null)runCatching{documentAction?.invoke("print","فاتورة بيع",export)}.onFailure{message="تعذر فتح الطباعة"} },enabled=export!=null&&documentAction!=null,
+                        BigButton(onClick = {
+                            if (saleCardPair != null && shareActions != null) runCatching { shareActions.print(saleCardPair.first) }.onFailure { message = "تعذر فتح الطباعة" }
+                            else if (export != null) runCatching { documentAction?.invoke("print", "فاتورة بيع", export) }.onFailure { message = "تعذر فتح الطباعة" }
+                        }, enabled = (saleCardPair != null && shareActions != null) || (export != null && documentAction != null),
                             variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
                             Glyph("print", OyoCss.primary, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text("طباعة", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
-                        BigButton(onClick = { if(export!=null)runCatching{documentAction?.invoke("share","فاتورة بيع",export)}.onFailure{message="تعذر فتح المشاركة"} },enabled=export!=null&&documentAction!=null,
+                        BigButton(onClick = {
+                            if (saleCardPair != null && shareActions != null) runCatching { shareActions.sharePdf(saleCardPair.first) }.onFailure { message = "تعذر فتح المشاركة" }
+                            else if (export != null) runCatching { documentAction?.invoke("share", "فاتورة بيع", export) }.onFailure { message = "تعذر فتح المشاركة" }
+                        }, enabled = (saleCardPair != null && shareActions != null) || (export != null && documentAction != null),
                             variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
                             Glyph("share", OyoCss.primary, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("مشاركة", fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text("مشاركة PDF", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
                     }
-                    val customerPhone = invoice?.contactId?.let { id -> repository.contacts.firstOrNull { it.id == id }?.phone }.orEmpty()
-                    val waPhone = oyoWhatsAppPhone(customerPhone)
-                    if (export != null && waPhone.isNotEmpty()) {
+                    if (saleCardPair != null && waPhone.isNotEmpty()) {
                         val handler = androidx.compose.ui.platform.LocalUriHandler.current
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BigButton({ runCatching { handler.openUri("https://wa.me/$waPhone?text=" + oyoUrlEncode(export)) }.onFailure { message = "تعذر فتح واتساب" } },
-                                variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                            BigButton({
+                                if (shareActions != null) runCatching { shareActions.sendWhatsApp(customerPhone, saleCardPair.second, saleCardPair.first) }.onFailure { message = "تعذر فتح واتساب" }
+                                else runCatching { handler.openUri("https://wa.me/$waPhone?text=" + oyoUrlEncode(saleCardPair.second)) }.onFailure { message = "تعذر فتح واتساب" }
+                            }, variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
                                 Glyph("share", OyoCss.success, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("واتساب", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                Text("إشعار واتساب", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
-                            BigButton({ runCatching { handler.openUri("sms:$waPhone?body=" + oyoUrlEncode(export)) }.onFailure { message = "تعذر فتح الرسائل" } },
-                                variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                            BigButton({
+                                if (shareActions != null) runCatching { shareActions.sendSms(customerPhone, saleCardPair.second) }.onFailure { message = "تعذر فتح الرسائل" }
+                                else runCatching { handler.openUri("sms:$waPhone?body=" + oyoUrlEncode(saleCardPair.second)) }.onFailure { message = "تعذر فتح الرسائل" }
+                            }, variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
                                 Glyph("doc", OyoCss.primary, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("رسالة SMS", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                                Text("إشعار رسالة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }

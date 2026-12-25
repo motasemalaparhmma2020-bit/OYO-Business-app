@@ -14,6 +14,8 @@ import com.oyoplast.myoyobusinessapp.data.*
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.model.Invoice
 import kotlin.time.Instant
+import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
+import com.oyoplast.myoyobusinessapp.ui.platformDocShareActions
 import com.oyoplast.myoyobusinessapp.ui.platformDocumentAction
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
@@ -32,6 +34,9 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
     var cancelReason by remember { mutableStateOf("") }
     var partial by remember { mutableStateOf<Invoice?>(null) }
     val documentAction = platformDocumentAction()
+    val shareActions = platformDocShareActions()
+    val books = LocalDeviceBooks.current
+    val letterhead = remember(books) { ShopLetterhead.load(books) }
     var showLock by remember { mutableStateOf(false) }
     var lockCutoff by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
@@ -92,10 +97,26 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                             if(debt.native>0)TextButton({nativeVoucher=invoice.id}){Text("تسوية الفاتورة")}
                             Text("مرتجع العملة الأجنبية غير متاح بعد",fontSize=12.sp,color=OyoCss.mutedForeground)
                         }
-                        if (documentAction != null) {
-                            TextButton(onClick = {
-                                runCatching { documentAction("print", "فاتورة " + invoice.id, invoiceDocument(invoice)) }
-                            }) { Text("طباعة / PDF") }
+                        if (shareActions != null || documentAction != null) {
+                            val party = invoice.contactId?.let { id -> repository.contacts.firstOrNull { it.id == id } }
+                            val partyPhone = party?.phone.orEmpty()
+                            val (invCard, invMsg) = DocShareTemplate.forInvoice(
+                                letterhead = letterhead,
+                                invoice = invoice,
+                                date = personalDate(invoice.timestamp),
+                                balanceMinor = party?.balance ?: 0L,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = {
+                                    if (shareActions != null) shareActions.print(invCard)
+                                    else documentAction?.invoke("print", "فاتورة " + invoice.id, invoiceDocument(invoice))
+                                }) { Text("طباعة") }
+                                if (shareActions != null) {
+                                    TextButton(onClick = { shareActions.sharePdf(invCard) }) { Text("مشاركة PDF") }
+                                    TextButton(onClick = { shareActions.sendWhatsApp(partyPhone, invMsg, invCard) }) { Text("واتساب") }
+                                    TextButton(onClick = { shareActions.sendSms(partyPhone, invMsg) }) { Text("رسالة") }
+                                }
+                            }
                         }
                         if (invoice.status == Invoice.InvoiceStatus.CANCELLED) {
                             Text("ملغاة" + (if (invoice.cancelReason.isNotBlank()) " — " + invoice.cancelReason else ""),

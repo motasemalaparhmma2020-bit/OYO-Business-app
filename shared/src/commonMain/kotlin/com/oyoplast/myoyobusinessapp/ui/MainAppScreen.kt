@@ -226,6 +226,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
         val inbox=rememberOyoInbox(!demoShowcase && binding=="none" && appMode!=AppMode.NONE,books)
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl,
             LocalOyoInbox provides inbox,
+            LocalDeviceBooks provides books,
             LocalExchangeNavigation provides openExchange.takeIf { !demoShowcase && binding == "none" }) {
             Surface(
                 modifier = Modifier.fillMaxSize(),

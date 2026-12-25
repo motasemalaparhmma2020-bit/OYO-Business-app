@@ -20,7 +20,9 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.DeviceBooks
 import com.oyoplast.myoyobusinessapp.data.DocOutbox
+import com.oyoplast.myoyobusinessapp.data.DocShareTemplate
 import com.oyoplast.myoyobusinessapp.data.QueuedDoc
+import com.oyoplast.myoyobusinessapp.data.ShopLetterhead
 import com.oyoplast.myoyobusinessapp.data.cleanDocReference
 import com.oyoplast.myoyobusinessapp.data.newDocUuid
 import com.oyoplast.myoyobusinessapp.data.normalizeYemeniPhone
@@ -32,6 +34,7 @@ import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Voucher
 import com.oyoplast.myoyobusinessapp.ui.ExchangeException
 import com.oyoplast.myoyobusinessapp.ui.api
+import com.oyoplast.myoyobusinessapp.ui.platformDocShareActions
 import com.oyoplast.myoyobusinessapp.ui.req
 import com.oyoplast.myoyobusinessapp.ui.str
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
@@ -54,6 +57,8 @@ internal fun OyoVoucherFlow(
     onBack: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val shareActions = platformDocShareActions()
+    val letterhead = remember(books) { ShopLetterhead.load(books) }
     val outbox = remember(books) { books?.let { DocOutbox(it) } }
     var queuedDocs by remember { mutableStateOf(outbox?.list().orEmpty()) }
     var step by remember { mutableStateOf(1) }              // 1 البيانات، 2 تأكيد، 3 الإيصال
@@ -425,6 +430,30 @@ internal fun OyoVoucherFlow(
                             KV("التاريخ", personalDate(saved?.timestamp ?: Clock.System.now().toEpochMilliseconds()))
                             KV("ملاحظات", note.ifBlank { "—" })
                             Text(sent.ifBlank { "جارٍ المعالجة…" }, fontSize = 12.5.sp, color = OyoCss.success)
+                            if (shareActions != null) {
+                                val docDate = personalDate(saved?.timestamp ?: Clock.System.now().toEpochMilliseconds())
+                                val vType = if (receipt) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT
+                                val targetBal = saved?.contactId?.let { id -> repository.contacts.firstOrNull { it.id == id }?.balance }
+                                    ?: party?.balance ?: 0L
+                                val (card, msg) = DocShareTemplate.forVoucher(
+                                    letterhead = letterhead,
+                                    voucherType = vType,
+                                    number = savedId.take(18),
+                                    date = docDate,
+                                    partyName = savedPartyName.ifBlank { party?.name ?: phone },
+                                    isCustomer = receipt,
+                                    fundTitle = funds.title,
+                                    note = note,
+                                    amountMinor = amount,
+                                    balanceMinor = targetBal,
+                                    currencyName = if (currency == 0) "ريال" else currencyName,
+                                )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    VSecondary("واتساب", Modifier.weight(1f)) { shareActions.sendWhatsApp(phone, msg, card) }
+                                    VSecondary("رسالة", Modifier.weight(1f)) { shareActions.sendSms(phone, msg) }
+                                    VSecondary("مشاركة PDF", Modifier.weight(1f)) { shareActions.sharePdf(card) }
+                                }
+                            }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 VSecondary("الرئيسية", Modifier.weight(1f)) { onBack() }
                                 VBtn("سند جديد", Modifier.weight(1f)) {
