@@ -47,6 +47,6 @@ class CostCenterTest {
         val reopened = BusinessRepository(store)
         assertEquals(listOf("قسم التوصيل", "القسم العام"), reopened.costCenters.map { it.name })
         assertEquals("CC1", reopened.invoices.first { it.type == Invoice.InvoiceType.SALE && it.paidAmount == 600L }.costCenterId)
-        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-21"))
+        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-20"))
     }
 }

@@ -34,7 +34,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-21")
+        put("OYO-BUSINESS-20")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -64,7 +64,6 @@ internal object BusinessSnapshotCodec {
         list(state.journal) { e ->
             put(e.id); put(e.timestamp); put(e.description)
             list(e.lines) { l -> put(l.accountId); put(l.accountName); put(l.debit); put(l.credit) }
-            put(e.actor)
         }
         put(state.closedThrough)
         list(state.warehouses) { w -> put(w.id); put(w.name) }
@@ -117,7 +116,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..21) { "Unsupported business snapshot schema" }
+        require(v in 1..20) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -137,7 +136,7 @@ internal object BusinessSnapshotCodec {
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
         val invoices = list { invoiceRow(v) }
         val vouchers = list { voucherRow(v) }
-        val journal = list { journalRow(v) }
+        val journal = list { journalRow() }
         val closedThrough = if (v > 1) long() else -1L
         require(closedThrough >= -1L)
         val warehouses = if (v >= 3) list { Warehouse(get(), get()) } else emptyList()
@@ -194,7 +193,7 @@ internal object BusinessSnapshotCodec {
         val balances = list { get() to long() }
         val newInvoices = list { invoiceRow(20) }
         val newVouchers = list { voucherRow(20) }
-        val newJournal = list { journalRow(21) }
+        val newJournal = list { journalRow() }
         val products = state.products.map { p ->
             val row = stock.firstOrNull { it.first == p.id }
             if (row == null) p else p.copy(stockQuantity = row.second, inventoryValue = row.third)
@@ -264,7 +263,6 @@ internal object BusinessSnapshotCodec {
         fun journalRow(e: JournalEntry) {
             put(e.id); put(e.timestamp); put(e.description)
             list(e.lines) { l -> put(l.accountId); put(l.accountName); put(l.debit); put(l.credit) }
-            put(e.actor)
         }
         fun finish(): String = out.toString()
     }
@@ -305,10 +303,9 @@ internal object BusinessSnapshotCodec {
             if (v >= 20) vch = vch.copy(costCenterId = nullable())
             return vch
         }
-        fun journalRow(v: Int): JournalEntry {
+        fun journalRow(): JournalEntry {
             val id = get(); val timestamp = long(); val description = get()
-            val lines = list { JournalLine(get(), get(), long(), long()) }
-            return JournalEntry(id, timestamp, description, lines, if (v >= 21) get() else "")
+            return JournalEntry(id, timestamp, description, list { JournalLine(get(), get(), long(), long()) })
         }
         fun more() = offset < text.length
         fun done() = offset == text.length

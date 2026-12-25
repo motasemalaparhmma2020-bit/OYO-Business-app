@@ -104,9 +104,7 @@ data class JournalEntry(
     val id: String,
     val timestamp: Long,
     val description: String,
-    val lines: List<JournalLine>,
-    /** OYO-AUDIT-02 (B15): who posted it. Empty for entries written before the field existed. */
-    val actor: String = ""
+    val lines: List<JournalLine>
 )
 
 /** OYO-PAY-01 (B9): an employee and the pay terms that drive the monthly accrual. */
