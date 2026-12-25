@@ -197,10 +197,10 @@ class SettlementReturnTest {
         val receipt = Voucher("v1", Voucher.VoucherType.RECEIPT, "c", "عميل", 300, 20L, "")
         // No journal entry means no identifiable till: allocation stays empty rather than guessing.
         val allocated = com.oyoplast.myoyobusinessapp.engine.SettlementAllocation
-            .byInvoice(invoices, listOf(receipt), sale = true) { _ -> null }
+            .byInvoice(invoices, listOf(receipt), sale = true, fundsOf = { _ -> null })
         assertTrue(allocated.isEmpty())
         val traced = com.oyoplast.myoyobusinessapp.engine.SettlementAllocation
-            .byInvoice(invoices, listOf(receipt), sale = true) { FundsAccount.CASH.accountId }
+            .byInvoice(invoices, listOf(receipt), sale = true, fundsOf = { FundsAccount.CASH.accountId })
         assertEquals(listOf(300L), traced.getValue("A").map { it.amount })
         assertEquals(FundsAccount.CASH.accountId, traced.getValue("A").single().fundsAccountId)
     }
