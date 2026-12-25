@@ -793,6 +793,23 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         )
                                     }
+                                    if (invoice.taxAmount > 0L) PosRow("ضريبة القيمة المضافة", invoice.taxAmount)
+                                    invoice.dueDate?.let { due ->
+                                        Row(Modifier.fillMaxWidth().padding(top = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Glyph("calendar", OyoCss.foreground, Modifier.size(16.dp))
+                                            Text("تاريخ الاستحقاق: " + com.oyoplast.myoyobusinessapp.data.personalDate(due),
+                                                fontSize = 13.sp, color = OyoCss.foreground)
+                                        }
+                                    }
+                                    if (invoice.notes.isNotBlank()) {
+                                        Column(Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(8.dp))
+                                            .background(OyoCss.muted).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                            Text("ملاحظات", fontSize = 11.5.sp, color = OyoCss.mutedForeground)
+                                            Text(invoice.notes, fontSize = 13.sp, color = OyoCss.foreground)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -819,6 +836,11 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             appendLine("الإجمالي: " + inv.totalAmount.rials())
                             appendLine("المدفوع: " + inv.paidAmount.rials())
                             appendLine("المتبقي: " + (inv.totalAmount - inv.paidAmount).rials())
+                            if (inv.taxAmount > 0L) appendLine("ضريبة القيمة المضافة: " + inv.taxAmount.rials())
+                            inv.dueDate?.let { due ->
+                                appendLine("تاريخ الاستحقاق: " + com.oyoplast.myoyobusinessapp.data.personalDate(due))
+                            }
+                            if (inv.notes.isNotBlank()) appendLine("ملاحظات: " + inv.notes)
                             if (balance != null) appendLine("رصيد " + customer + " الحالي: " + balance.rials())
                             appendLine()
                             appendLine("يرجى مراجعة الفاتورة خلال 3 أيام من استلامها؛ ما لم نكن غير مسؤولين.")

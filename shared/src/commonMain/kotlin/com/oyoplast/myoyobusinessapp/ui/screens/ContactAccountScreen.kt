@@ -18,10 +18,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -83,6 +90,7 @@ internal fun ContactAccountScreen(
     val rows = remember(repository.invoices, repository.vouchers, contact.id) { ContactLedger.rows(repository, contact) }
     val summary = remember(rows) { ContactLedger.summary(rows) }
     val balanceLabel = if (customer) "مستحق على العميل" else "مستحق للمورد"
+    var editing by remember(contact.id) { mutableStateOf(false) }
 
     fun statementText(): String = buildString {
         appendLine("كشف حساب — ${contact.name}")
@@ -136,6 +144,11 @@ internal fun ContactAccountScreen(
                     ) { Glyph("chevronLeft", OyoCss.foreground, Modifier.size(20.dp)) }
                     Text("حساب ${if (customer) "العميل" else "المورد"}", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                         color = OyoCss.foreground, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(OyoCss.card)
+                            .clickable(role = Role.Button, onClick = { editing = true }),
+                        contentAlignment = Alignment.Center,
+                    ) { Glyph("edit", OyoCss.foreground, Modifier.size(19.dp)) }
                 }
             }
 
@@ -251,6 +264,37 @@ internal fun ContactAccountScreen(
             }
         }
     }
+    if (editing) ContactEditDialog(contact, repository) { editing = false }
+}
+
+/** OYO-CRM-01: rename or re-phone a party without touching its balance or history. */
+@Composable
+private fun ContactEditDialog(contact: Contact, repository: BusinessRepository, onClose: () -> Unit) {
+    var name by remember(contact.id) { mutableStateOf(contact.name) }
+    var phone by remember(contact.id) { mutableStateOf(contact.phone) }
+    var message by remember(contact.id) { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("تعديل بيانات الحساب") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("يتغير الاسم ورقم الهاتف فقط. الرصيد والفواتير والسندات تبقى كما هي.",
+                    fontSize = 12.5.sp, color = OyoCss.mutedForeground)
+                OutlinedTextField(name, { name = it.take(120) }, label = { Text("الاسم") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(phone, { phone = it.take(30) }, label = { Text("رقم الهاتف") },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.5.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = name.isNotBlank(), onClick = {
+                if (repository.updateContact(contact.id, name, phone)) onClose()
+                else message = "تعذر الحفظ: الاسم مطلوب، أو الرقم مستخدم لحساب آخر."
+            }) { Text("حفظ") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("إلغاء") } },
+    )
 }
 
 @Composable
