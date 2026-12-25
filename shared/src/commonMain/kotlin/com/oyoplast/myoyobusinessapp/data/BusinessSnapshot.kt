@@ -25,7 +25,8 @@ internal data class BusinessSnapshot(
     val cheques: List<Cheque> = emptyList(),
     val branches: List<Branch> = emptyList(),
     val quotes: List<Quote> = emptyList(),
-    val costCenters: List<CostCenter> = emptyList()
+    val costCenters: List<CostCenter> = emptyList(),
+    val journalActors: List<ActorMark> = emptyList()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -34,7 +35,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-20")
+        put("OYO-BUSINESS-21")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -103,6 +104,7 @@ internal object BusinessSnapshotCodec {
         }
         list(state.branches) { b -> put(b.id); put(b.name) }
         list(state.costCenters) { k -> put(k.id); put(k.name) }
+        list(state.journalActors) { m -> put(m.entryId); put(m.actor) }
         list(state.quotes) { q ->
             put(q.id); put(if (q.purchase) 1L else 0L); nullable(q.contactId); nullable(q.contactName)
             list(q.items) { it -> put(it.productId); put(it.productName); put(it.quantity); put(it.unitPrice); put(it.total) }
@@ -116,7 +118,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..20) { "Unsupported business snapshot schema" }
+        require(v in 1..21) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -173,12 +175,13 @@ internal object BusinessSnapshotCodec {
         } else emptyList()
         val branches = if (v >= 18) list { Branch(get(), get()) } else emptyList()
         val costCenters = if (v >= 20) list { CostCenter(get(), get()) } else emptyList()
+        val journalActors = if (v >= 21) list { ActorMark(get(), get()) } else emptyList()
         val quotes = if (v >= 19) list {
             Quote(get(), long() == 1L, nullable(), nullable(),
                 list { InvoiceItem(get(), get(), double(), long(), long(), null) },
                 long(), get(), long(), get(), nullable()?.toLongOrNull(), get())
         } else emptyList()
-        var merged = BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters)
+        var merged = BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters,journalActors)
         while (more()) merged = applySegment(merged)
         require(done()) { "Trailing snapshot data" }
         merged

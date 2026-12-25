@@ -148,6 +148,10 @@ data class FixedAsset(
     val monthly: Money get() = if (lifeMonths <= 0) 0L else depreciable / lifeMonths
 }
 
+/** OYO-AUDIT-02 (B15): who posted a journal entry. Kept beside the entry so the entry itself
+ *  stays exactly what the engine compares. */
+data class ActorMark(val entryId: String, val actor: String)
+
 /** OYO-COST-01 (B13): a cost centre / activity that documents can be charged to. */
 data class CostCenter(val id: String, val name: String)
 

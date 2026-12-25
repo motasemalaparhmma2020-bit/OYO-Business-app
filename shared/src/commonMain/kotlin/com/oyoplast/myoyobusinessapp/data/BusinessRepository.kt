@@ -73,6 +73,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val branchRows = mutableStateListOf<Branch>()
     private val quoteRows = mutableStateListOf<Quote>()
     private val costCenterRows = mutableStateListOf<CostCenter>()
+    private val actorRows = mutableStateListOf<ActorMark>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows.toList()
@@ -88,8 +89,25 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     val quotes: List<Quote> get() = quoteRows.toList()
     val costCenters: List<CostCenter> get() = costCenterRows.toList()
 
+    /** OYO-AUDIT-02 (B15 step 2): the role that posted an entry, or empty for older entries. */
+    fun actorOf(entryId: String): String = actorRows.firstOrNull { it.entryId == entryId }?.actor.orEmpty()
+
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
+
+    /** OYO-AUDIT-02: every entry posted from now on records the role that posted it. Entries
+     *  restored from a backup keep the mark they were saved with. */
+    private fun postAs(entry: JournalEntry): Boolean {
+        val ok = ledger.postEntry(entry)
+        if (ok) actorRows.add(ActorMark(entry.id, demoRole.name))
+        return ok
+    }
+
+    private fun postAsAll(entries: List<JournalEntry>): Boolean {
+        val ok = ledger.postEntries(entries)
+        if (ok) entries.forEach { actorRows.add(ActorMark(it.id, demoRole.name)) }
+        return ok
+    }
 
     /** Bumped on every publish. Screens key their derived work on it instead of on list sizes,
      *  because a cancellation or an acceptance changes a row without changing any count. */
@@ -124,7 +142,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val target=fx.rate("YER")!!
             val settlement=CurrencySettlement(party.id,applied,target.revision,target.scaled,invoiceId)
             val next=cashFx.append(fx,"YER",id,debt.terms.code,if(receipt)CurrencyCashKind.RECEIPT else CurrencyCashKind.PAYMENT,amount,nowMillis(),note,true,settlement,rate)?:return@transact false
-            if(party.balance<applied || !ledger.postEntry(next.movements.last().businessJournal()))return@transact false
+            if(party.balance<applied || !postAs(next.movements.last().businessJournal()))return@transact false
             contactRows[contacts.indexOf(party)]=party.copy(balance=party.balance-applied);cashFx=next;true
         }
     }
@@ -153,7 +171,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if(!hasDurableStore)return false
         return transact(BusinessAction.FUNDS) {
             val next=cashFx.append(fx,"YER",id,code,kind,amount,nowMillis(),note,true)?:return@transact false
-            if(!ledger.postEntry(next.movements.last().businessJournal()))return@transact false
+            if(!postAs(next.movements.last().businessJournal()))return@transact false
             cashFx=next
             true
         }
@@ -166,7 +184,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val next=cashFx.settle(fx,"YER",id,code,receipt,amount,rate,partyId,nowMillis(),note,true)?:return@transact false
             val move=next.movements.last()
             val applied=move.settlement!!.baseAmount
-            if(applied>baseContactBalance(party.id) || !ledger.postEntry(move.businessJournal()))return@transact false
+            if(applied>baseContactBalance(party.id) || !postAs(move.businessJournal()))return@transact false
             contactRows[contacts.indexOf(party)]=party.copy(balance=party.balance-applied)
             cashFx=next
             true
@@ -200,7 +218,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
         fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value,
-        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList(),branchRows.toList(),quoteRows.toList(),costCenterRows.toList())
+        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList(),branchRows.toList(),quoteRows.toList(),costCenterRows.toList(),actorRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -270,6 +288,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             branchRows.clear(); branchRows.addAll(state.branches)
             quoteRows.clear(); quoteRows.addAll(state.quotes)
             costCenterRows.clear(); costCenterRows.addAll(state.costCenters)
+            actorRows.clear(); actorRows.addAll(state.journalActors)
         }
     }
 
@@ -426,7 +445,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             JournalLine(AccountingEngine.ACC_CAPITAL, "", amount, 0L),
             JournalLine(account, "", 0L, amount)
         )
-        return ledger.postEntry(JournalEntry(id, nowMillis(), "رصيد افتتاحي", lines))
+        return postAs(JournalEntry(id, nowMillis(), "رصيد افتتاحي", lines))
     }
 
     fun addProduct(product: Product): Boolean = transact(BusinessAction.PRODUCT) { addProductInternal(product) }
@@ -512,7 +531,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val total = units(product.stockQuantity) ?: return@transact false
         if (total > 0L) {
             if (product.inventoryValue <= 0L) return@transact false
-            val ok = ledger.postEntry(JournalEntry("DEL-" + product.id, nowMillis(),
+            val ok = postAs(JournalEntry("DEL-" + product.id, nowMillis(),
                 "إتلاف مخزون عند حذف الصنف: " + product.id + " — " + product.name,
                 listOf(JournalLine(AccountingEngine.ACC_EXPENSES, "", product.inventoryValue, 0L),
                     JournalLine(AccountingEngine.ACC_INVENTORY, "", 0L, product.inventoryValue))))
@@ -826,7 +845,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val debit = accounts.firstOrNull { it.id == debitAccount } ?: return@transact false
             val credit = accounts.firstOrNull { it.id == creditAccount } ?: return@transact false
             val serial = ledger.getJournalEntries().count { it.id.startsWith("JV-") } + 1
-            ledger.postEntry(JournalEntry("JV-$timestamp-$serial", timestamp, description.trim().take(120), listOf(
+            postAs(JournalEntry("JV-$timestamp-$serial", timestamp, description.trim().take(120), listOf(
                 JournalLine(debit.id, debit.name, amount, 0L),
                 JournalLine(credit.id, credit.name, 0L, amount),
             )))
@@ -929,7 +948,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مبيعات رقم $invoiceId",lines)
             else invoiceFxJournal(doc,fxPlan.terms,if(paidAmount>0)nextCash.movements.last()else null)
         val batch=if(totalCost>0L)listOf(entry,JournalEntry("JE-COGS-$invoiceId",timestamp,"إثبات تكلفة مبيعات $invoiceId",cogsLines))else listOf(entry)
-        val success=ledger.postEntries(batch)
+        val success=postAsAll(batch)
         if(success){
             if(customer!=null&&newBalance!=null)contactRows[contacts.indexOf(customer)]=customer.copy(balance=newBalance)
             for((index,product) in changedProducts)productRows[index]=product
@@ -999,7 +1018,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مشريات رقم $invoiceId",lines)
             else invoiceFxJournal(doc,fxPlan.terms,if(paidAmount>0)nextCash.movements.last()else null)
-        val success=ledger.postEntry(entry)
+        val success=postAs(entry)
         if(success){
             contactRows[contacts.indexOf(supplier)]=supplier.copy(balance=newBalance)
             for((index,product) in changedProducts)productRows[index]=product
@@ -1039,7 +1058,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (debit > credit) lines.add(JournalLine(AccountingEngine.ACC_RETAINED_EARNINGS, "", 0L, debit - credit))
         if (credit > debit) lines.add(JournalLine(AccountingEngine.ACC_RETAINED_EARNINGS, "", credit - debit, 0L))
         if (lines.isEmpty()) return@transact false
-        if (!ledger.postEntry(JournalEntry("CLOSE-" + cutoffMillis, cutoffMillis,
+        if (!postAs(JournalEntry("CLOSE-" + cutoffMillis, cutoffMillis,
                 "إقفال حسابات الإيرادات والمصروفات", lines))) return@transact false
         closedThrough = cutoffMillis
         true
@@ -1308,7 +1327,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (sale && returnedCost > 0L) entries.add(JournalEntry("JE-" + id + "-COGS", timestamp, description,
             listOf(JournalLine(AccountingEngine.ACC_INVENTORY, "", returnedCost, 0L),
                 JournalLine(AccountingEngine.ACC_PURCHASES, "", 0L, returnedCost))))
-        if (!ledger.postEntries(entries)) return false
+        if (!postAsAll(entries)) return false
         changed.forEach { (index, product) -> productRows[index] = product }
         if (contact != null && debt > 0L) contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - debt)
         if (cancelReason != null) {
@@ -1347,7 +1366,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val credit = if (increase) AccountingEngine.ACC_OTHER_INCOME else AccountingEngine.ACC_INVENTORY
         val description = "تسوية جرد: " + product.id + " — " + product.name +
             " (" + expectedQuantity + " إلى " + countedQuantity + ") — " + reason.trim()
-        if (!ledger.postEntry(JournalEntry("COUNT-" + requestId, nowMillis(),
+        if (!postAs(JournalEntry("COUNT-" + requestId, nowMillis(),
                 description, listOf(JournalLine(debit, "", value, 0L), JournalLine(credit, "", 0L, value))))) return@transact false
         productRows[index] = product.copy(stockQuantity = newTotal / 1000.0, inventoryValue = newValue, buyPrice = average)
         true
@@ -1492,7 +1511,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             note.isNotBlank() && note.length <= 240
 
     private fun postFundsEntry(id: String, description: String, debit: String, credit: String, amount: Money): Boolean {
-        val posted = ledger.postEntry(JournalEntry(id, nowMillis(),
+        val posted = postAs(JournalEntry(id, nowMillis(),
             description, listOf(JournalLine(debit, "", amount, 0L), JournalLine(credit, "", 0L, amount))))
         if (posted) {
             val refreshed = AccountingEngine(ledger.getAccounts().map { it.copy(balance = 0L) })
@@ -1514,7 +1533,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val fund=FundsAccount.entries.singleOrNull { f -> entry.lines.any { it.accountId==f.accountId } } ?: return@transact false
             if(old.type==Voucher.VoucherType.RECEIPT && fundsBalance(fund)<old.amount)return@transact false
             val reverse=JournalEntry(id,nowMillis(),"عكس $original • $reversal",entry.lines.map { it.copy(debit=it.credit,credit=it.debit) })
-            if(!ledger.postEntry(reverse))return@transact false
+            if(!postAs(reverse))return@transact false
             val party=contacts[index]
             contactRows[index]=party.copy(balance=checkedAdd(party.balance,old.amount))
             true
@@ -1558,7 +1577,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (net > 0L) lines.add(JournalLine(AccountingEngine.ACC_SALARIES_PAYABLE, "رواتب مستحقة", 0L, net))
         if (deductions > 0L) lines.add(JournalLine(AccountingEngine.ACC_DEDUCTIONS_PAYABLE, "استقطاعات مستحقة", 0L, deductions))
         val timestamp = nowMillis()
-        if (!ledger.postEntry(JournalEntry("JE-" + id, timestamp, "استحقاق راتب " + employee.name + " لشهر " + month, lines))) return@transact false
+        if (!postAs(JournalEntry("JE-" + id, timestamp, "استحقاق راتب " + employee.name + " لشهر " + month, lines))) return@transact false
         payrollRows.add(PayrollRun(id, employee.id, employee.name, month, gross, deductions, net, timestamp))
         true
     }
@@ -1569,7 +1588,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (run.paid || run.net <= 0L) return@transact false
         if (fundsBalance(funds) < run.net) return@transact false
         val timestamp = nowMillis()
-        if (!ledger.postEntry(JournalEntry("JE-PAYF-" + run.id, timestamp, "صرف راتب " + run.employeeName + " لشهر " + run.month,
+        if (!postAs(JournalEntry("JE-PAYF-" + run.id, timestamp, "صرف راتب " + run.employeeName + " لشهر " + run.month,
                 listOf(JournalLine(AccountingEngine.ACC_SALARIES_PAYABLE, "رواتب مستحقة", run.net, 0L),
                     JournalLine(funds.accountId, funds.title, 0L, run.net))))) return@transact false
         payrollRows[payrollRows.indexOf(run)] = run.copy(paid = true, paidAt = timestamp)
@@ -1585,7 +1604,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (fixedAssets.any { it.id == asset.id }) return@transact false
         if (fundsBalance(funds) < asset.cost) return@transact false
         val clean = asset.copy(name = name, purchaseDate = if (asset.purchaseDate <= 0L) nowMillis() else asset.purchaseDate)
-        if (!ledger.postEntry(JournalEntry("JE-ASSET-" + clean.id, clean.purchaseDate, "شراء أصل " + name,
+        if (!postAs(JournalEntry("JE-ASSET-" + clean.id, clean.purchaseDate, "شراء أصل " + name,
                 listOf(JournalLine(AccountingEngine.ACC_FIXED_ASSETS, "أصول ثابتة", asset.cost, 0L),
                     JournalLine(funds.accountId, funds.title, 0L, asset.cost))))) return@transact false
         assetRows.add(clean)
@@ -1628,7 +1647,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val remaining = asset.depreciable - accumulatedDepreciation(asset.id)
         if (remaining <= 0L) return@transact false
         val amount = minOf(asset.monthly, remaining)
-        if (!ledger.postEntry(JournalEntry(entryId, nowMillis(), "إهلاك " + asset.name + " لشهر " + month,
+        if (!postAs(JournalEntry(entryId, nowMillis(), "إهلاك " + asset.name + " لشهر " + month,
                 listOf(JournalLine(AccountingEngine.ACC_DEPRECIATION, "إهلاك", amount, 0L),
                     JournalLine(AccountingEngine.ACC_ACCUM_DEPRECIATION, "مجمع إهلاك الأصول", 0L, amount)))))
             return@transact false
@@ -1651,7 +1670,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val loss = bookValue - proceeds
         if (loss > 0L) lines.add(JournalLine(AccountingEngine.ACC_EXPENSES, "مصروفات عامة", loss, 0L))
         val timestamp = nowMillis()
-        if (!ledger.postEntry(JournalEntry("JE-DISP-" + asset.id, timestamp, "استبعاد أصل " + asset.name, lines))) return@transact false
+        if (!postAs(JournalEntry("JE-DISP-" + asset.id, timestamp, "استبعاد أصل " + asset.name, lines))) return@transact false
         assetRows[index] = asset.copy(disposedAt = timestamp, proceeds = proceeds)
         true
     }
@@ -1688,7 +1707,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             lines.add(JournalLine(funds.accountId, funds.title, 0L, cheque.amount))
         }
         val timestamp = nowMillis()
-        if (!ledger.postEntry(JournalEntry("JE-CHQ-" + cheque.id, timestamp,
+        if (!postAs(JournalEntry("JE-CHQ-" + cheque.id, timestamp,
                 (if (cheque.incoming) "تحصيل شيك " else "صرف شيك ") + cheque.number, lines))) return@transact false
         contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - cheque.amount)
         chequeRows[index] = cheque.copy(clearedAt = timestamp)
@@ -1738,7 +1757,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                     JournalLine(AccountingEngine.ACC_BRANCH_RECEIVABLE, "تسوية بين الفروع — مستحق لفرع", amount, 0L),
                     JournalLine(AccountingEngine.ACC_BRANCH_PAYABLE, "تسوية بين الفروع — مستحق على فرع", 0L, amount)
                 ))
-            if (!ledger.postEntry(entry)) return@transact false
+            if (!postAs(entry)) return@transact false
             true
         }
 
@@ -1846,7 +1865,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             lines = lines
         )
 
-        val success = ledger.postEntry(entry)
+        val success = postAs(entry)
         if (success) {
             contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - applied)
             voucherRows.add(voucher.copy(timestamp = timestamp))
