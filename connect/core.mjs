@@ -882,8 +882,8 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         // accounts. Only identity fields are returned; balances, vouchers and catalog
         // pricing never leave this endpoint.
         limit('find'+u.id,20,60000);check(phone(b.phone),'أدخل رقمًا يمنيًا من ٩ أرقام مع +967')
-        // OYO-PRIV-02: only what the counterpart needs to be recognised; no address or owner data.
-        const peer=q('SELECT id,name,kind,activity,activity_type,shop_name,governorate FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
+        // OYO-PRIV-02: only the shop identity the counterpart needs; no owner name or street-level address.
+        const peer=q('SELECT id,name,kind,activity,activity_type,shop_name,shop_phone,governorate,market FROM users WHERE phone=? AND id<>?').get(b.phone,u.id)
         check(peer,'لا يوجد حساب مطابق',404)
         const store=q('SELECT revision FROM store_catalogs WHERE owner=?').get(peer.id)
         const favourite=!!q('SELECT 1 FROM favourites WHERE uid=? AND phone=?').get(u.id,b.phone)

@@ -38,7 +38,7 @@ try{
   const peer=await buyer('lookup',{phone:'+967700000511'})
   assert.equal(peer.name,'تاجر أ'); assert.equal(peer.phone,'+967700000511'); assert.equal(peer.kind,'shop')
   assert.ok(Array.isArray(peer.books))
-  for(const k of ['district','azla','area','market','owner_name','shop_phone'])assert.equal(peer[k],undefined,k)
+  for(const k of ['district','azla','area','owner_name'])assert.equal(peer[k],undefined,k)
 
   // 4. The receiver can see who sent a notice, by phone.
   const payload=JSON.stringify({amount:30000,label:'سند قبض',party:'مشتري ب',receipt:true})
