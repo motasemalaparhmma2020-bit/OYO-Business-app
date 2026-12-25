@@ -104,7 +104,7 @@ internal object BusinessSnapshotCodec {
                 if (version != "OYO-BUSINESS-1") nullable()?.toLong() else null) }
             var created = Invoice(id, type, contactId, contactName, items, long(), long(), long(), long(), Invoice.InvoiceStatus.valueOf(get()))
             if (version in listOf("OYO-BUSINESS-11","OYO-BUSINESS-12")) created = created.copy(taxAmount = long())
-            if (version == "OYO-BUSINESS-12") { val note = get(); created = created.copy(notes = note, dueDate = nullable()) }
+            if (version == "OYO-BUSINESS-12") { val note = get(); created = created.copy(notes = note, dueDate = nullable()?.toLongOrNull()) }
             created
         }
         val vouchers = list {
@@ -133,8 +133,8 @@ internal object BusinessSnapshotCodec {
         val accounts = if (version in listOf("OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) list {
             ChartAccount(get(), get(), Account.AccountType.valueOf(get()), get().ifBlank { null }, long() == 1L)
         } else emptyList()
-        val taxRate = if (version in listOf("OYO-BUSINESS-11","OYO-BUSINESS-12") long() else 0L
-        val taxIncl = if (version in listOf("OYO-BUSINESS-11","OYO-BUSINESS-12") long() == 1L else false
+        val taxRate = if (version in listOf("OYO-BUSINESS-11","OYO-BUSINESS-12")) long() else 0L
+        val taxIncl = if (version in listOf("OYO-BUSINESS-11","OYO-BUSINESS-12")) long() == 1L else false
         require(done()) { "Trailing snapshot data" }
         BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl)
     }
