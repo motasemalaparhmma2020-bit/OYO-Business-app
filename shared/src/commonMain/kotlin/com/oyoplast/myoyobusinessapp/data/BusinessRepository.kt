@@ -239,8 +239,14 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         publish(state, restored)
     }
 
+    /** Bumped on every publish. Screens key their derived work on it instead of on list sizes,
+     *  because a cancellation or an acceptance changes a row without changing any count. */
+    var revision by mutableStateOf(0L)
+        private set
+
     private fun publish(state: BusinessSnapshot, restored: AccountingEngine) {
         androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
+            revision++
             productRows.clear(); productRows.addAll(state.products)
             contactRows.clear(); contactRows.addAll(state.contacts)
             invoiceRows.clear(); invoiceRows.addAll(state.invoices)

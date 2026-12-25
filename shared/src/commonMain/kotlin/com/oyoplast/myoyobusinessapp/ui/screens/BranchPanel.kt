@@ -30,13 +30,13 @@ internal fun BranchPanel(repository: BusinessRepository) {
     var transferring by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val branches = repository.branches
-    val report = remember(repository.invoices.size, repository.vouchers.size, branches.size) {
+    val report = remember(repository.revision, branches.size) {
         runCatching { repository.accountingEngine.financialReport() }.getOrNull()
     }
-    val elimination = remember(repository.invoices.size, repository.vouchers.size) {
+    val elimination = remember(repository.revision) {
         runCatching { repository.accountingEngine.interBranchElimination() }.getOrNull() ?: 0L
     }
-    val activity = remember(repository.invoices.size, repository.vouchers.size, branches.size) {
+    val activity = remember(repository.revision, branches.size) {
         branches.map { b ->
             val docs = repository.invoices.filter { it.branchId == b.id && it.status == Invoice.InvoiceStatus.COMPLETED }
             val sales = docs.filter { it.type == Invoice.InvoiceType.SALE }.fold(0L) { s, i -> s + i.totalAmount }

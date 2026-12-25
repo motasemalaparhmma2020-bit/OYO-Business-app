@@ -24,7 +24,7 @@ internal fun CostCenterPanel(repository: BusinessRepository) {
     var name by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     val centers = repository.costCenters
-    val results = remember(repository.invoices.size, centers.size) {
+    val results = remember(repository.revision, centers.size) {
         runCatching { costCenterResults(repository.invoices, centers) }.getOrNull().orEmpty()
     }
 
