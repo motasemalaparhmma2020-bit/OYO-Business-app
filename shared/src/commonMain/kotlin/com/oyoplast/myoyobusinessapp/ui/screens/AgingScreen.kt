@@ -33,7 +33,8 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 @Composable
 internal fun AgingScreen(repository: BusinessRepository, onBack: () -> Unit) {
     val asOf = remember { kotlin.time.Clock.System.now().toEpochMilliseconds() }
-    val rows = receivableAging(repository.invoices, repository.vouchers, asOf)
+    val rows = receivableAging(repository.invoices, repository.vouchers, asOf,
+        repository.accountingEngine.getJournalEntries())
     val totalCurrent = rows.sumOf { it.current }
     val total31 = rows.sumOf { it.days31 }
     val total61 = rows.sumOf { it.days61 }

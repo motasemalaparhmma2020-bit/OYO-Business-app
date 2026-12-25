@@ -25,18 +25,35 @@ data class AgingBucket(
 private const val DAY_MILLIS = 86_400_000L
 private const val MONTH_MILLIS = 30L * DAY_MILLIS
 
+/**
+ * OYO-ADV-01 (B8): how much of a document a party's advance already settled. The amount lives on
+ * the document's own journal entry (215/125), so nothing extra has to be stored.
+ */
+fun advanceConsumed(invoice: Invoice, journal: List<com.oyoplast.myoyobusinessapp.model.JournalEntry>): Money {
+    val entry = journal.firstOrNull { it.id == "JE-" + invoice.id } ?: return 0L
+    return when (invoice.type) {
+        Invoice.InvoiceType.SALE -> entry.lines.filter { it.accountId == AccountingEngine.ACC_ADVANCE_CUSTOMER }
+            .sumOf { it.debit - it.credit }
+        Invoice.InvoiceType.PURCHASE -> entry.lines.filter { it.accountId == AccountingEngine.ACC_ADVANCE_SUPPLIER }
+            .sumOf { it.credit - it.debit }
+        else -> 0L
+    }.coerceAtLeast(0L)
+}
+
 fun linkedReturnInvoices(invoices: List<Invoice>, invoiceId: String): List<Invoice> = invoices.filter {
     (it.type == Invoice.InvoiceType.SALE_RETURN || it.type == Invoice.InvoiceType.PURCHASE_RETURN) &&
         (it.id == "RET-" + invoiceId || it.id.startsWith("RET-P-" + invoiceId + "-"))
 }
 
-fun receivableAging(invoices: List<Invoice>, vouchers: List<Voucher>, asOfMillis: Long): List<AgingBucket> {
+fun receivableAging(invoices: List<Invoice>, vouchers: List<Voucher>, asOfMillis: Long,
+                     journal: List<com.oyoplast.myoyobusinessapp.model.JournalEntry> = emptyList()): List<AgingBucket> {
     val sales = invoices.filter {
         it.type == Invoice.InvoiceType.SALE && it.contactId != null && it.status == Invoice.InvoiceStatus.COMPLETED
     }
     val open = sales.associate { invoice ->
         val returned = linkedReturnInvoices(invoices, invoice.id).sumOf { it.totalAmount - it.paidAmount }
-        invoice.id to (invoice.totalAmount - invoice.paidAmount - returned).coerceAtLeast(0L)
+        invoice.id to (invoice.totalAmount - invoice.paidAmount - advanceConsumed(invoice, journal) - returned)
+            .coerceAtLeast(0L)
     }.toMutableMap()
     val order = sales.sortedWith(compareBy({ it.timestamp }, { it.id }))
     vouchers.filter { it.type == Voucher.VoucherType.RECEIPT && it.contactId != null }

@@ -47,6 +47,9 @@ class AccountingEngine(
         const val ACC_TAX_PAYABLE = "214"  // ضريبة مستحقة
         const val ACC_TAX_INPUT = "124"    // ضريبة مدخلات
         const val ACC_DISCOUNT_ALLOWED = "405" // خصم مسموح به (حساب مقابل للإيراد)
+        // OYO-ADV-01 (B8): money a party paid before any document existed.
+        const val ACC_ADVANCE_SUPPLIER = "125" // دفعات مقدمة لدى الموردين (أصل)
+        const val ACC_ADVANCE_CUSTOMER = "215" // دفعات مقدمة من العملاء (التزام)
         const val ACC_OTHER_INCOME = "402" // إيرادات أخرى
         const val ACC_SALES = "401"        // إيرادات المبيعات
         const val ACC_PURCHASES = "501"    // تكلفة المشتريات والمبيعات
@@ -83,7 +86,9 @@ class AccountingEngine(
             Account(ACC_BANK_FEES, "عمولات وخدمات بنكية", Account.AccountType.EXPENSE, 0L),
             Account(ACC_TAX_PAYABLE, "ضريبة القيمة المضافة المستحقة", Account.AccountType.LIABILITY, 0L),
             Account(ACC_TAX_INPUT, "ضريبة مدخلات (مشتريات)", Account.AccountType.ASSET, 0L),
-            Account(ACC_DISCOUNT_ALLOWED, "خصم مسموح به", Account.AccountType.REVENUE, 0L)
+            Account(ACC_DISCOUNT_ALLOWED, "خصم مسموح به", Account.AccountType.REVENUE, 0L),
+            Account(ACC_ADVANCE_SUPPLIER, "دفعات مقدمة لدى الموردين", Account.AccountType.ASSET, 0L),
+            Account(ACC_ADVANCE_CUSTOMER, "دفعات مقدمة من العملاء", Account.AccountType.LIABILITY, 0L)
         )
     }
 

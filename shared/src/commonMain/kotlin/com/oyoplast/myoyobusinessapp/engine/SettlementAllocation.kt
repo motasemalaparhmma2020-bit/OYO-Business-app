@@ -26,6 +26,7 @@ object SettlementAllocation {
         vouchers: List<Voucher>,
         sale: Boolean,
         fundsOf: (Voucher) -> String?,
+        journal: List<com.oyoplast.myoyobusinessapp.model.JournalEntry> = emptyList(),
     ): Map<String, List<SettlementLine>> {
         val documentType = if (sale) Invoice.InvoiceType.SALE else Invoice.InvoiceType.PURCHASE
         val voucherType = if (sale) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT
@@ -35,7 +36,10 @@ object SettlementAllocation {
         }.sortedWith(compareBy({ it.timestamp }, { it.id }))
         if (documents.isEmpty()) return emptyMap()
         val open = HashMap<String, Long>()
-        for (document in documents) open[document.id] = document.totalAmount - document.paidAmount
+        for (document in documents) {
+            open[document.id] = (document.totalAmount - document.paidAmount - advanceConsumed(document, journal))
+                .coerceAtLeast(0L)
+        }
         val out = LinkedHashMap<String, MutableList<SettlementLine>>()
         val rows = vouchers.filter { it.type == voucherType && it.contactId != null && it.amount > 0L }
             .sortedWith(compareBy({ it.timestamp }, { it.id }))

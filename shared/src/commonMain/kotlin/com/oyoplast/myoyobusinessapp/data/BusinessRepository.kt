@@ -343,17 +343,21 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         for (voucher in state.vouchers) {
             require(voucher.id.isNotBlank() && voucher.amount > 0L)
             val entry = entries.getValue("JE-VCH-" + voucher.id)
-            require(entry.timestamp == voucher.timestamp && entry.lines.size == 2)
+            require(entry.timestamp == voucher.timestamp)
             val receipt = voucher.type == Voucher.VoucherType.RECEIPT
             val party = contacts.getValue(requireNotNull(voucher.contactId))
             require(party.type == if (receipt) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER)
-            val debit = entry.lines.single { it.debit == voucher.amount && it.credit == 0L }
-            val credit = entry.lines.single { it.credit == voucher.amount && it.debit == 0L }
-            if (receipt) {
-                require(debit.accountId in funds && credit.accountId == AccountingEngine.ACC_CUSTOMERS)
-            } else {
-                require(debit.accountId == AccountingEngine.ACC_SUPPLIERS && credit.accountId in funds)
-            }
+            // OYO-ADV-01: the cash line is the whole voucher; the other side is the party account
+            // for what was owed plus, when the voucher was larger, the matching advance account.
+            val cashLines = entry.lines.filter { it.accountId in funds }
+            require(cashLines.size == 1)
+            require((if (receipt) cashLines.single().debit else cashLines.single().credit) == voucher.amount)
+            val partyAccount = if (receipt) AccountingEngine.ACC_CUSTOMERS else AccountingEngine.ACC_SUPPLIERS
+            val advanceAccount = if (receipt) AccountingEngine.ACC_ADVANCE_CUSTOMER else AccountingEngine.ACC_ADVANCE_SUPPLIER
+            fun side(account: String) = entry.lines.filter { it.accountId == account }
+                .sumOf { if (receipt) it.credit else it.debit }
+            require(entry.lines.all { it.accountId in funds || it.accountId == partyAccount || it.accountId == advanceAccount })
+            require(side(partyAccount) + side(advanceAccount) == voucher.amount)
         }
     }
 
@@ -828,7 +832,9 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (paidAmount < 0L || paidAmount > total) return false
         val customer = contactId?.let { id -> contacts.find { it.id == id && it.type == Contact.ContactType.CUSTOMER } }
         if ((contactId != null && customer == null) || (paidAmount < total && customer == null)) return false
-        val newBalance = try { customer?.let { checkedAdd(it.balance, total - paidAmount) } } catch (_: ArithmeticException) { return false }
+        val saleAdvance = if (total - paidAmount > 0L && customer != null && fxPlan == null && externalId == null)
+            advanceFor(customer.id, total - paidAmount) else 0L
+        val newBalance = try { customer?.let { checkedAdd(it.balance, total - paidAmount - saleAdvance) } } catch (_: ArithmeticException) { return false }
         val invoiceId = externalId ?: "INV-${1000 + invoices.size + 1}"
         val timestamp = atMillis ?: nowMillis()
 
@@ -857,8 +863,12 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             lines.add(JournalLine(funds.accountId, funds.title, paidAmount, 0L))
         }
         val remaining = total - paidAmount
-        if (remaining > 0L && contactId != null) {
-            lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", remaining, 0L))
+        if (remaining - saleAdvance > 0L && contactId != null) {
+            lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", remaining - saleAdvance, 0L))
+        }
+        // OYO-ADV-01 (B8): a customer advance already held settles the receivable before credit.
+        if (saleAdvance > 0L) {
+            lines.add(JournalLine(AccountingEngine.ACC_ADVANCE_CUSTOMER, "دفعات مقدمة من العملاء", saleAdvance, 0L))
         }
         // OYO-DISC-01: sales are credited gross and the discount is shown on its own contra account.
         lines.add(JournalLine(AccountingEngine.ACC_SALES, "إيرادات المبيعات", 0L, netSales + discount))
@@ -901,7 +911,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (paidAmount < 0L || paidAmount > total) return false
         if (fxPlan==null && paidAmount > 0L && paidAmount > fundsBalance(funds)) return false
         val supplier = contacts.find { it.id == supplierId && it.type == Contact.ContactType.SUPPLIER } ?: return false
-        val newBalance = try { checkedAdd(supplier.balance, total - paidAmount) } catch (_: ArithmeticException) { return false }
+        val purchaseAdvance = if (total - paidAmount > 0L && fxPlan == null) advanceFor(supplier.id, total - paidAmount, supplier = true) else 0L
+        val newBalance = try { checkedAdd(supplier.balance, total - paidAmount - purchaseAdvance) } catch (_: ArithmeticException) { return false }
         val changedProducts = mutableMapOf<Int, Product>()
         for (item in items) {
             val index = products.indexOfFirst { it.id == item.productId }
@@ -931,8 +942,11 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             lines.add(JournalLine(funds.accountId, funds.title, 0L, paidAmount))
         }
         val remaining = total - paidAmount
-        if (remaining > 0L) {
-            lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", 0L, remaining))
+        if (remaining - purchaseAdvance > 0L) {
+            lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", 0L, remaining - purchaseAdvance))
+        }
+        if (purchaseAdvance > 0L) {
+            lines.add(JournalLine(AccountingEngine.ACC_ADVANCE_SUPPLIER, "دفعات مقدمة لدى الموردين", purchaseAdvance, 0L))
         }
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.PURCHASE,supplierId,supplierName,
@@ -1020,6 +1034,33 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         returnInvoiceInternal(invoiceId, remaining, "RET-" + invoiceId)
     }
 
+    /** OYO-ADV-01 (B8): money a party has paid beyond every document they hold.
+     * Derived, never stored: receipts minus what the party was ever billed. */
+    private fun advanceFor(contactId: String, upTo: Long, supplier: Boolean = false): Long {
+        val receipt = if (supplier) Voucher.VoucherType.PAYMENT else Voucher.VoucherType.RECEIPT
+        val primary = if (supplier) Invoice.InvoiceType.PURCHASE else Invoice.InvoiceType.SALE
+        val mirrored = if (supplier) Invoice.InvoiceType.PURCHASE_RETURN else Invoice.InvoiceType.SALE_RETURN
+        var received = 0L
+        for (voucher in vouchers) {
+            if (voucher.contactId != contactId || voucher.type != receipt) continue
+            received = try { checkedAdd(received, voucher.amount) } catch (_: ArithmeticException) { return 0L }
+        }
+        var billed = 0L
+        for (invoice in invoices) {
+            if (invoice.contactId != contactId || invoice.status != Invoice.InvoiceStatus.COMPLETED) continue
+            val debt = (invoice.totalAmount - invoice.paidAmount).coerceAtLeast(0L)
+            billed = try {
+                when (invoice.type) {
+                    primary -> checkedAdd(billed, debt)
+                    mirrored -> checkedSubtract(billed, debt)
+                    else -> billed
+                }
+            } catch (_: ArithmeticException) { return 0L }
+        }
+        val available = received - billed
+        return if (available <= 0L) 0L else minOf(available, upTo)
+    }
+
     /** OYO-ALLOC-01: the till a voucher moved, read back from its journal entry.
      * Ambiguous or missing entries return null so the amount is never promised for refund. */
     private fun voucherFundsAccount(voucher: Voucher, entries: Map<String, JournalEntry>): String? {
@@ -1034,11 +1075,10 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     /** Receipts and payments allocated to one document, oldest money first. */
     private fun settlementLines(invoice: Invoice): List<SettlementLine> {
-        val entries = ledger.getJournalEntries().filter { it.id.startsWith("JE-VCH-") }
-            .associateBy { it.id }
-        return SettlementAllocation.byInvoice(invoices, vouchers, invoice.type == Invoice.InvoiceType.SALE) {
-            voucherFundsAccount(it, entries)
-        }[invoice.id].orEmpty()
+        val journal = ledger.getJournalEntries()
+        val entries = journal.filter { it.id.startsWith("JE-VCH-") }.associateBy { it.id }
+        return SettlementAllocation.byInvoice(invoices, vouchers, invoice.type == Invoice.InvoiceType.SALE,
+            { voucherFundsAccount(it, entries) }, journal)[invoice.id].orEmpty()
     }
 
     /** How much of a returned share goes back out of funds, per till, oldest money first.
@@ -1443,20 +1483,30 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (voucher.id.isBlank() || vouchers.any { it.id == voucher.id } || voucher.amount <= 0L) return false
         val expectedType = if (voucher.type == Voucher.VoucherType.RECEIPT) Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER
         val contact = contacts.find { it.id == voucher.contactId && it.type == expectedType } ?: return false
-        if (voucher.amount > baseContactBalance(contact.id)) return false
         if (voucher.type == Voucher.VoucherType.PAYMENT && voucher.amount > fundsBalance(funds)) return false
+        // OYO-ADV-01 (B8): only what the party actually owes clears the balance; the rest is an
+        // advance on their account (215 from customers, 125 to suppliers) and is used by later documents.
+        val owed = baseContactBalance(contact.id).coerceAtLeast(0L)
+        val applied = minOf(voucher.amount, owed)
+        val advance = voucher.amount - applied
         val timestamp = nowMillis()
         val entryId = "VCH-${voucher.id}"
         val lines = mutableListOf<JournalLine>()
 
         if (voucher.type == Voucher.VoucherType.RECEIPT) {
             lines.add(JournalLine(funds.accountId, funds.title, voucher.amount, 0L))
-            if (voucher.contactId != null) {
-                lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", 0L, voucher.amount))
+            if (voucher.contactId != null && applied > 0L) {
+                lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "العملاء والمدينون", 0L, applied))
+            }
+            if (advance > 0L) {
+                lines.add(JournalLine(AccountingEngine.ACC_ADVANCE_CUSTOMER, "دفعات مقدمة من العملاء", 0L, advance))
             }
         } else {
-            if (voucher.contactId != null) {
-                lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", voucher.amount, 0L))
+            if (voucher.contactId != null && applied > 0L) {
+                lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "الموردون والدائنون", applied, 0L))
+            }
+            if (advance > 0L) {
+                lines.add(JournalLine(AccountingEngine.ACC_ADVANCE_SUPPLIER, "دفعات مقدمة لدى الموردين", advance, 0L))
             }
             lines.add(JournalLine(funds.accountId, funds.title, 0L, voucher.amount))
         }
@@ -1470,7 +1520,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
         val success = ledger.postEntry(entry)
         if (success) {
-            contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - voucher.amount)
+            contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - applied)
             voucherRows.add(voucher.copy(timestamp = timestamp))
             return true
         }
