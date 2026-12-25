@@ -14,6 +14,7 @@ import com.oyoplast.myoyobusinessapp.data.*
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.model.Invoice
 import kotlin.time.Instant
+import com.oyoplast.myoyobusinessapp.ui.platformDocumentAction
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 internal enum class InvoiceGroup(val label:String) {
@@ -30,6 +31,7 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
     var cancelling by remember { mutableStateOf<Invoice?>(null) }
     var cancelReason by remember { mutableStateOf("") }
     var partial by remember { mutableStateOf<Invoice?>(null) }
+    val documentAction = platformDocumentAction()
     var showLock by remember { mutableStateOf(false) }
     var lockCutoff by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
@@ -89,6 +91,11 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                             Text("سعر الفاتورة: "+formatFx(debt.terms.rate,4)+" ر.ي",fontSize=12.sp)
                             if(debt.native>0)TextButton({nativeVoucher=invoice.id}){Text("تسوية الفاتورة")}
                             Text("مرتجع العملة الأجنبية غير متاح بعد",fontSize=12.sp,color=OyoCss.mutedForeground)
+                        }
+                        if (documentAction != null) {
+                            TextButton(onClick = {
+                                runCatching { documentAction("print", "فاتورة " + invoice.id, invoiceDocument(invoice)) }
+                            }) { Text("طباعة / PDF") }
                         }
                         if (invoice.status == Invoice.InvoiceStatus.CANCELLED) {
                             Text("ملغاة" + (if (invoice.cancelReason.isNotBlank()) " — " + invoice.cancelReason else ""),
@@ -187,3 +194,27 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
     }
 }
 
+
+/** OYO-DOC-01 (B6): a printable document for any invoice, sale or purchase, straight from the list. */
+private fun invoiceDocument(invoice: Invoice): String = buildString {
+    val title = when (invoice.type) {
+        Invoice.InvoiceType.SALE -> "فاتورة بيع"
+        Invoice.InvoiceType.PURCHASE -> "فاتورة شراء"
+        Invoice.InvoiceType.SALE_RETURN -> "مرتجع بيع"
+        Invoice.InvoiceType.PURCHASE_RETURN -> "مرتجع شراء"
+    }
+    appendLine(title + " " + invoice.id)
+    appendLine("التاريخ: " + personalDate(invoice.timestamp))
+    appendLine("الطرف: " + (invoice.contactName ?: "عميل نقدي"))
+    appendLine()
+    invoice.items.forEach { appendLine("- " + it.productName + " × " + it.quantity + " = " + it.total.rials()) }
+    appendLine()
+    appendLine("الإجمالي: " + invoice.totalAmount.rials())
+    if (invoice.discount > 0L) appendLine("الخصم: " + invoice.discount.rials())
+    if (invoice.taxAmount > 0L) appendLine("الضريبة: " + invoice.taxAmount.rials())
+    appendLine("المدفوع: " + invoice.paidAmount.rials())
+    appendLine("المتبقي: " + (invoice.totalAmount - invoice.paidAmount).rials())
+    invoice.dueDate?.let { appendLine("تاريخ الاستحقاق: " + personalDate(it)) }
+    if (invoice.notes.isNotBlank()) appendLine("ملاحظات: " + invoice.notes)
+    if (invoice.status == Invoice.InvoiceStatus.CANCELLED) appendLine("ملغاة — السبب: " + invoice.cancelReason)
+}

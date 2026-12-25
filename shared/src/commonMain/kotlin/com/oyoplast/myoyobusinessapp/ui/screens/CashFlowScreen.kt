@@ -39,38 +39,11 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 /** OYO-REPORT-01 (B7): direct cash flow over a chosen range, tied to opening and closing cash. */
-private enum class CashPeriod(val label: String) {
-    TODAY("اليوم"), WEEK("آخر 7 أيام"), MONTH("هذا الشهر"), QUARTER("هذا الربع"), YEAR("هذه السنة"), ALL("كل الفترات")
-}
-
-private const val OYO_TZ = 10_800_000L      // Yemen is UTC+3 with no daylight saving
-private const val OYO_DAY = 86_400_000L
-
-private fun two(value: Int): String = if (value < 10) "0" + value else value.toString()
-
-/** Local midnight of an ISO date (YYYY-MM-DD) in Yemen time. */
-private fun oyoMidnight(date: String): Long? =
-    runCatching { Instant.parse(date + "T00:00:00Z").toEpochMilliseconds() - OYO_TZ }.getOrNull()
-
-private fun periodStart(now: Long, period: CashPeriod): Long {
-    val today = personalDate(now)                       // YYYY-MM-DD in Yemen time
-    val year = today.take(4).toIntOrNull() ?: return 0L
-    val month = today.substring(5, 7).toIntOrNull() ?: return 0L
-    return when (period) {
-        CashPeriod.TODAY -> ((now + OYO_TZ) / OYO_DAY) * OYO_DAY - OYO_TZ
-        CashPeriod.WEEK -> ((now + OYO_TZ) / OYO_DAY) * OYO_DAY - OYO_TZ - 6 * OYO_DAY
-        CashPeriod.MONTH -> oyoMidnight(year.toString() + "-" + two(month) + "-01") ?: 0L
-        CashPeriod.QUARTER -> oyoMidnight(year.toString() + "-" + two(((month - 1) / 3) * 3 + 1) + "-01") ?: 0L
-        CashPeriod.YEAR -> oyoMidnight(year.toString() + "-01-01") ?: 0L
-        CashPeriod.ALL -> 0L
-    }
-}
-
 @Composable
 internal fun CashFlowScreen(repository: BusinessRepository, onBack: () -> Unit) {
     val now = remember { Clock.System.now().toEpochMilliseconds() }
-    var period by remember { mutableStateOf(CashPeriod.MONTH) }
-    val from = periodStart(now, period)
+    var period by remember { mutableStateOf(ReportPeriod.MONTH) }
+    val from = reportPeriodStart(now, period)
     val ledger = repository.accountingEngine
     val flow = runCatching { ledger.cashFlow(from, now) }.getOrNull()
     val opening = runCatching { ledger.cashAt(from, before = true) }.getOrNull()
@@ -105,7 +78,7 @@ internal fun CashFlowScreen(repository: BusinessRepository, onBack: () -> Unit) 
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                CashPeriod.entries.forEach { option ->
+                ReportPeriod.entries.forEach { option ->
                     OyoChip(option.label, period == option) { period = option }
                 }
             }
