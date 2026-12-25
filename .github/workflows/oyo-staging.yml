@@ -1,10 +1,13 @@
 name: OYO staging (manual)
 
-# OYO-STAGE-01: manual only. Builds the branch and publishes it as a separate Worker
+# OYO-STAGE-01: builds the branch and publishes it as a separate Worker
 # (oyo-business-staging, workers.dev only) for two-device trials. It never deploys the
-# production worker and never pushes to main.
+# production worker and never pushes to main. workflow_dispatch needs the file on the default
+# branch, so a pull request is the second trigger (draft PRs run it too).
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
