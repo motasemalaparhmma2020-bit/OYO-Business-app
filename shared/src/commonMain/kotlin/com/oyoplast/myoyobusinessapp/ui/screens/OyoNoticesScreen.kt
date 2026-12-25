@@ -18,6 +18,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.mirrorOfSenderReceipt
+import com.oyoplast.myoyobusinessapp.data.phoneKey
 import com.oyoplast.myoyobusinessapp.data.personalDate
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Voucher
@@ -39,6 +41,7 @@ internal fun OyoNoticesScreen(repository: BusinessRepository, call: (suspend (St
     var message by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var funds by remember { mutableStateOf(BusinessRepository.FundsAccount.CASH) }
     val scope = rememberCoroutineScope()
 
     fun reload() {
@@ -55,27 +58,19 @@ internal fun OyoNoticesScreen(repository: BusinessRepository, call: (suspend (St
 
     fun text(o: JsonObject, key: String): String = (o[key] as? JsonPrimitive)?.content.orEmpty()
     fun number(o: JsonObject, key: String): Long = (o[key] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
-    fun accepted(id: String) {
+    /** OYO-NOTICE-06: a decision that never reached the server says so plainly, and keeps its reason. */
+    fun decide(id: String, accept: Boolean, success: String) {
         val c = call ?: return
         scope.launch {
             busy = true
-            runCatching { api(c, req("noticeDecide") { put("id", id); put("accept", true) }) }
-                .onSuccess { message = "تمت الموافقة، وأُغلق الإشعار." }
-                .onFailure { message = it.message ?: "تعذر إرسال الموافقة" }
+            runCatching { api(c, req("noticeDecide") { put("id", id); put("accept", accept); if (!accept) put("reason", reason) }) }
+                .onSuccess { message = success }
+                .onFailure {
+                    message = if (accept) "سُجّل السند في دفترك، لكن لم تصل الموافقة إلى الخادم: " + (it.message ?: "تحقق من الاتصال")
+                    else "لم يصل الرفض إلى الخادم: " + (it.message ?: "تحقق من الاتصال")
+                }
             open = null
-            busy = false
-            reload()
-        }
-    }
-    fun rejected(id: String) {
-        val c = call ?: return
-        scope.launch {
-            busy = true
-            runCatching { api(c, req("noticeDecide") { put("id", id); put("accept", false); put("reason", reason) }) }
-                .onSuccess { message = "تم رفض الإشعار وأُبلغ المرسل بالسبب." }
-                .onFailure { message = it.message ?: "تعذر إرسال الرفض" }
-            open = null
-            reason = ""
+            if (!accept) reason = ""
             busy = false
             reload()
         }
@@ -134,34 +129,60 @@ internal fun OyoNoticesScreen(repository: BusinessRepository, call: (suspend (St
                             .clip(RoundedCornerShape(12.dp)).background(OyoCss.card).border(1.dp, OyoCss.border, RoundedCornerShape(12.dp)).padding(12.dp),
                             singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp, color = OyoCss.foreground))
                     }
+                    Text("يُسجَّل في", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BusinessRepository.FundsAccount.entries.forEach { f ->
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                                OyoChip(f.title.substringBefore(" "), funds == f) { funds = f }
+                            }
+                        }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(OyoCss.card)
                             .border(1.dp, OyoCss.border, RoundedCornerShape(14.dp))
-                            .clickable(enabled = !busy) { rejected(id) }.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
+                            .clickable(enabled = !busy) { decide(id, false, "تم رفض الإشعار وأُبلغ المرسل بالسبب.") }.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
                             Text("رفض", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
                         }
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(OyoCss.primary)
                             .clickable(enabled = !busy) {
-                                // OYO-NOTICE-04: accepting posts the voucher into this book automatically.
+                                // OYO-NOTICE-04 + OYO-NOTICE-05: accepting books the mirror side of the sender's voucher.
                                 val now = Clock.System.now().toEpochMilliseconds()
-                                val name = payload?.let { text(it, "party") }.orEmpty()
+                                val payloadObj = payload
+                                val name = payloadObj?.let { text(it, "party") }.orEmpty()
                                 val fromName = text(detail, "fromName")
                                 val partyName = name.ifBlank { fromName }.ifBlank { "طرف تحويل" }
-                                val receipt = (payload?.get("receipt") as? JsonPrimitive)?.content != "false"
-                                val contact = repository.contacts.firstOrNull { it.name == partyName }
-                                    ?: repository.contacts.firstOrNull { it.phone.isNotBlank() && text(detail, "toPhone").endsWith(it.phone.takeLast(9)) }
+                                val senderPhone = text(detail, "fromPhone")
+                                val receipt = (payloadObj?.get("receipt") as? JsonPrimitive)?.content != "false"
+                                val mirror = mirrorOfSenderReceipt(receipt)
+                                val senderKey = phoneKey(senderPhone)
+                                var contact = repository.contacts.firstOrNull {
+                                    it.type == mirror.party && senderKey.length == 9 && phoneKey(it.phone) == senderKey
+                                } ?: repository.contacts.firstOrNull { it.type == mirror.party && it.name == partyName }
                                 if (contact == null) {
-                                    val added = repository.addContact(Contact("NC-" + id, partyName, text(detail, "toPhone"), Contact.ContactType.CUSTOMER, 0))
-                                    if (!added) message = "أُضيف الطرف؟ راجع العملاء."
+                                    val newId = "NV-C-" + id
+                                    if (repository.contacts.none { it.id == newId }) {
+                                        repository.addContact(Contact(newId, partyName, senderPhone, mirror.party, 0))
+                                    }
+                                    contact = repository.contacts.firstOrNull { it.id == newId }
                                 }
-                                val c = repository.contacts.firstOrNull { it.name == partyName || it.id == "NC-" + id }
-                                val voucherId = "NV-" + id
-                                val ok = repository.vouchers.none { it.id == voucherId } && repository.addVoucher(
-                                    Voucher(voucherId, if (receipt) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT,
-                                        c?.id, partyName, amount * 10L, now, payload?.let { text(it, "note") }.orEmpty().ifBlank { "قبول إشعار" }),
-                                    BusinessRepository.FundsAccount.CASH)
-                                if (ok) message = "سُجّل السند في دفترك بمبلغ $amount ر.ي."
-                                accepted(id)
+                                val target = contact
+                                if (target == null) {
+                                    message = "تعذر تجهيز الطرف «" + partyName + "» في دفترك (قد يوجد اسم مكرر). أعد المحاولة أو راجع العملاء والموردين."
+                                } else {
+                                    val voucherId = "NV-" + id
+                                    val already = repository.vouchers.any { it.id == voucherId }
+                                    val ok = already || repository.addVoucher(
+                                        Voucher(voucherId, mirror.voucher, target.id, target.name, amount * 10L, now,
+                                            payloadObj?.let { text(it, "note") }.orEmpty().ifBlank { "قبول إشعار" }),
+                                        funds)
+                                    if (!ok) {
+                                        message = "تعذر تسجيل " + mirror.title + " في دفترك: تحقق من رصيد " + funds.title + " ثم أعد المحاولة."
+                                    } else {
+                                        val done = if (already) "تمت الموافقة، وكان " + mirror.title + " مسجلًا مسبقًا في دفترك."
+                                        else "تمت الموافقة، وسُجّل " + mirror.title + " في دفترك بمبلغ " + amount + " ر.ي."
+                                        decide(id, true, done)
+                                    }
+                                }
                             }.padding(vertical = 13.dp), contentAlignment = Alignment.Center) {
                             Text("موافق", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                         }
