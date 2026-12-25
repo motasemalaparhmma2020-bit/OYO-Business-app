@@ -35,7 +35,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-21")
+        put("OYO-BUSINESS-22")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -56,7 +56,7 @@ internal object BusinessSnapshotCodec {
             }
             put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name); put(i.taxAmount); put(i.notes); nullable(i.dueDate?.toString())
             put(i.cancelReason); nullable(i.cancelledAt?.toString())
-            put(i.branchId); nullable(i.costCenterId)
+            put(i.branchId); nullable(i.costCenterId); put(i.warehouseId)
         }
         list(state.vouchers) { v ->
             put(v.id); put(v.type.name); nullable(v.contactId); nullable(v.contactName)
@@ -124,7 +124,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..21) { "Unsupported business snapshot schema" }
+        require(v in 1..22) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -200,7 +200,7 @@ internal object BusinessSnapshotCodec {
         require(get() == SEGMENT) { "Unknown storage segment" }
         val stock = list { Triple(get(), double(), long()) }
         val balances = list { get() to long() }
-        val newInvoices = list { invoiceRow(20) }
+        val newInvoices = list { invoiceRow(22) }
         val newVouchers = list { voucherRow(20) }
         val newJournal = list { journalRow(legacyActor) }
         val newActors = if (legacyActor) emptyList() else list { ActorMark(get(), get()) }
@@ -225,7 +225,7 @@ internal object BusinessSnapshotCodec {
     fun appendSegment(base: String?, prev: BusinessSnapshot, next: BusinessSnapshot): String? {
         if (base.isNullOrEmpty()) return null
         // An upgraded book is rewritten in full once, so the base text always carries the current header.
-        if (!base.startsWith("15:OYO-BUSINESS-21")) return null
+        if (!base.startsWith("15:OYO-BUSINESS-22")) return null
         // Rows may change in place (stock, balances); only their identity and order must be stable.
         if (next.products.size < prev.products.size || next.products.take(prev.products.size).map { it.id } != prev.products.map { it.id }) return null
         if (next.contacts.size < prev.contacts.size || next.contacts.take(prev.contacts.size).map { it.id } != prev.contacts.map { it.id }) return null
@@ -286,7 +286,7 @@ internal object BusinessSnapshotCodec {
             }
             put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name); put(i.taxAmount); put(i.notes); nullable(i.dueDate?.toString())
             put(i.cancelReason); nullable(i.cancelledAt?.toString())
-            put(i.branchId); nullable(i.costCenterId)
+            put(i.branchId); nullable(i.costCenterId); put(i.warehouseId)
         }
         fun voucherRow(v: Voucher) {
             put(v.id); put(v.type.name); nullable(v.contactId); nullable(v.contactName)
@@ -342,6 +342,7 @@ internal object BusinessSnapshotCodec {
             if (v >= 13) { val reason = get(); created = created.copy(cancelReason = reason, cancelledAt = nullable()?.toLongOrNull()) }
             if (v >= 17) created = created.copy(branchId = get())
             if (v >= 20) created = created.copy(costCenterId = nullable())
+            if (v >= 22) created = created.copy(warehouseId = get())
             return created
         }
         fun voucherRow(v: Int): Voucher {

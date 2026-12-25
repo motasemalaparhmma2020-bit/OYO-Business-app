@@ -32,6 +32,6 @@ class JournalActorTest {
         val reopened = BusinessRepository(store)
         assertTrue(reopened.accountingEngine.getJournalEntries().all { reopened.actorOf(it.id) == "OWNER" })
         assertEquals(entries, reopened.accountingEngine.getJournalEntries())
-        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-21"))
+        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-22"))
     }
 }

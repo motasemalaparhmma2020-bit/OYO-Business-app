@@ -876,11 +876,12 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return total
     }
 
-    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH, atMillis: Long? = null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds, atMillis = atMillis, notes = notes, dueDate = dueDate, branchId = branchId, costCenterId = costCenterId) }
+    fun processSale(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount = FundsAccount.CASH, atMillis: Long? = null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null, warehouseId: String = "MAIN"): Boolean = transact(BusinessAction.SALE) { processSaleInternal(contactId, contactName, items, paidAmount, discount, funds, atMillis = atMillis, notes = notes, dueDate = dueDate, branchId = branchId, costCenterId = costCenterId, warehouseId = warehouseId) }
 
-    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, atMillis: Long? = null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null): Boolean {
+    private fun processSaleInternal(contactId: String?, contactName: String?, items: List<InvoiceItem>, paidAmount: Money, discount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, atMillis: Long? = null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null, warehouseId: String = "MAIN"): Boolean {
         if (branchId != "MAIN" && branchRows.none { it.id == branchId }) return false
         if (costCenterId != null && costCenterRows.none { it.id == costCenterId }) return false
+        if (warehouseId != "MAIN" && warehouseRows.none { it.id == warehouseId }) return false
         val totalWithoutDiscount = fxPlan?.let{checkedAdd(it.total,it.discount)} ?: validTotal(items,externalId!=null) ?: return false
         if (discount < 0L || discount >= totalWithoutDiscount) return false
         val afterDiscount = totalWithoutDiscount - discount
@@ -912,7 +913,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val p = products[index]
             val available = units(p.stockQuantity) ?: return false
             val sold = units(item.quantity) ?: return false
-            if (sold <= 0L || sold > warehouseUnits(p.id, "MAIN")) return false
+            if (sold <= 0L || sold > warehouseUnits(p.id, warehouseId)) return false
             val cost = prorate(p.inventoryValue, sold, available) ?: return false
             try { totalCost = checkedAdd(totalCost, cost) } catch (_: ArithmeticException) { return false }
             historicalCosts[item.productId] = cost
@@ -942,7 +943,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         )
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.SALE,contactId,contactName?:"عميل نقدي",
-            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate,branchId = branchId, costCenterId = costCenterId)
+            items.map{it.copy(postedCost=historicalCosts.getValue(it.productId))},total,paidAmount,discount,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate,branchId = branchId, costCenterId = costCenterId, warehouseId = warehouseId)
         val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.SALE_INVOICE,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مبيعات رقم $invoiceId",lines)
@@ -959,11 +960,12 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return false
     }
 
-    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds, notes = notes, dueDate = dueDate, branchId = branchId, costCenterId = costCenterId) }
+    fun processPurchase(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount = FundsAccount.CASH, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null, warehouseId: String = "MAIN"): Boolean = transact(BusinessAction.PURCHASE) { processPurchaseInternal(supplierId, supplierName, items, paidAmount, funds, notes = notes, dueDate = dueDate, branchId = branchId, costCenterId = costCenterId, warehouseId = warehouseId) }
 
-    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null): Boolean {
+    private fun processPurchaseInternal(supplierId: String, supplierName: String, items: List<InvoiceItem>, paidAmount: Money, funds: FundsAccount, externalId: String? = null, fxPlan:FxInvoicePlan?=null, notes: String = "", dueDate: Long? = null, branchId: String = "MAIN", costCenterId: String? = null, warehouseId: String = "MAIN"): Boolean {
         if (branchId != "MAIN" && branchRows.none { it.id == branchId }) return false
         if (costCenterId != null && costCenterRows.none { it.id == costCenterId }) return false
+        if (warehouseId != "MAIN" && warehouseRows.none { it.id == warehouseId }) return false
         val base = fxPlan?.total ?: validTotal(items,externalId!=null) ?: return false
         val rate = if (fxPlan == null) taxRateBp else 0L
         val tax = if (rate <= 0L) 0L else if (taxInclusive) prorate(base, rate, 10_000L + rate) ?: return false
@@ -1013,7 +1015,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
 
         val doc=Invoice(invoiceId,Invoice.InvoiceType.PURCHASE,supplierId,supplierName,
-            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate,branchId = branchId, costCenterId = costCenterId)
+            items.map{it.copy(postedCost=it.total)},total,paidAmount,0L,timestamp,Invoice.InvoiceStatus.COMPLETED,tax,notes.trim().take(500),dueDate,branchId = branchId, costCenterId = costCenterId, warehouseId = warehouseId)
         val nextCash=if(fxPlan!=null&&paidAmount>0)cashFx.append(fx,"YER",cashFx.nextId(),fxPlan.terms.code,CurrencyCashKind.PURCHASE_INVOICE,
             fxPlan.terms.paid,timestamp,"",true,voucherRate=fxPlan.terms.rate,invoiceId=invoiceId)?:return false else cashFx
         val entry=if(fxPlan==null)JournalEntry("JE-$invoiceId",timestamp,"فاتورة مشريات رقم $invoiceId",lines)
@@ -1408,12 +1410,32 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
     }
 
+    /** OYO-WH-01: what a warehouse holds = transfers into it + its own invoices' movements.
+     *  MAIN is whatever the book still has after the other warehouses' shares. */
     private fun warehouseUnits(productId: String, warehouseId: String): Long {
         val product = products.find { it.id == productId } ?: return 0L
+        val total = units(product.stockQuantity) ?: 0L
         val allocated = allocations(transferRows)
-        return if (warehouseId == "MAIN") (units(product.stockQuantity) ?: 0L) -
-            allocated.filterKeys { it.first == productId }.values.fold(0L, ::checkedAdd)
-        else allocated[productId to warehouseId] ?: 0L
+        fun held(id: String): Long {
+            var sum = allocated[productId to id] ?: 0L
+            for (invoice in invoiceRows) {
+                if (invoice.status != Invoice.InvoiceStatus.COMPLETED || invoice.warehouseId != id) continue
+                for (item in invoice.items) if (item.productId == productId) {
+                    val qty = units(item.quantity) ?: 0L
+                    sum += when (invoice.type) {
+                        Invoice.InvoiceType.PURCHASE, Invoice.InvoiceType.SALE_RETURN -> qty
+                        Invoice.InvoiceType.SALE, Invoice.InvoiceType.PURCHASE_RETURN -> -qty
+                    }
+                }
+            }
+            return sum
+        }
+        if (warehouseId == "MAIN") {
+            var others = 0L
+            for (w in warehouseRows) others += held(w.id).coerceAtLeast(0L)
+            return total - others
+        }
+        return held(warehouseId)
     }
 
     fun warehouseQuantity(productId: String, warehouseId: String): Double =

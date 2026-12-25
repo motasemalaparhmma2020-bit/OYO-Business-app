@@ -48,7 +48,7 @@ class QuoteTest {
 
         val reopened = BusinessRepository(store)
         assertNotNull(reopened.quotes.single().acceptedAt)
-        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-21"))
+        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-22"))
     }
 
     @Test fun cancelledQuoteNeverBecomesAnInvoiceAndPurchaseOrderWorks() {

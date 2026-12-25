@@ -78,7 +78,9 @@ data class Invoice(
     /** OYO-BRANCH-01 (B12): owning branch. Legacy documents and single-branch books use MAIN. */
     val branchId: String = "MAIN",
     /** OYO-COST-01 (B13): optional cost centre. Null means unassigned. */
-    val costCenterId: String? = null
+    val costCenterId: String? = null,
+    /** OYO-WH-01: warehouse the goods left from or arrived into. MAIN for legacy rows. */
+    val warehouseId: String = "MAIN"
 ) {
     enum class InvoiceType { SALE, PURCHASE, SALE_RETURN, PURCHASE_RETURN }
     enum class InvoiceStatus { COMPLETED, CANCELLED }
