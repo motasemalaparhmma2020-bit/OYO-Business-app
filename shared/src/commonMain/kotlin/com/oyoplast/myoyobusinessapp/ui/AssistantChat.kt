@@ -59,7 +59,7 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
             val month = 30L * 24 * 60 * 60 * 1000
             repo.pruneChats(kotlin.time.Clock.System.now().toEpochMilliseconds() - month)
             val last = repo.chats.firstOrNull()
-            if (last != null && messages.isEmpty()) {
+            if (last != null) {
                 sessionId = last.id
                 messages.clear()
                 messages.addAll(last.messages.map { ChatLine(it.fromUser, it.text) })
