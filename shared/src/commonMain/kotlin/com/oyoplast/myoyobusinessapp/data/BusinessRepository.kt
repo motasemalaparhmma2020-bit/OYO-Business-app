@@ -212,7 +212,12 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private var persisted: String? = storage?.load()
 
     init {
-        persisted?.let { install(BusinessSnapshotCodec.decode(it)) }
+        persisted?.let { raw ->
+            val opened = BusinessSnapshotCodec.open(raw)
+            install(opened.second)
+            if (opened.first != raw) storage?.compareAndSet(raw, opened.first)
+            persisted = opened.first
+        }
     }
 
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),

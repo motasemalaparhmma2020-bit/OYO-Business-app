@@ -160,13 +160,15 @@ private fun AccountChoice(id:String,title:String,hint:String,icon:String,compact
 }
 
 @Composable
-internal fun AccountFailure(name:String,retry:()->Unit,choose:()->Unit) {
+internal fun AccountFailure(name:String,retry:()->Unit,choose:()->Unit,detail:String="") {
     AccountFrame {
         Box(Modifier.size(88.dp).background(OyoCss.primarySoft,RoundedCornerShape(50)), contentAlignment=Alignment.Center) { Glyph("info",OyoCss.primary,Modifier.size(42.dp).rotate(180f)) }
         Spacer(Modifier.height(24.dp))
         Text("تعذّر فتح «$name»",fontWeight=FontWeight.Bold,fontSize=24.sp,color=OyoCss.foreground,textAlign=TextAlign.Center)
         Text("حاول فتح الدفتر مرة أخرى، أو اختر حسابًا آخر على هذا الجهاز.",
             Modifier.padding(vertical=22.dp),textAlign=TextAlign.Center,color=OyoCss.mutedForeground)
+        if (detail.isNotBlank()) Text(detail.take(300), Modifier.padding(bottom = 16.dp), fontSize = 12.sp,
+            color = OyoCss.mutedForeground, textAlign = TextAlign.Center)
         BigButton(retry) { Text("إعادة المحاولة", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         Spacer(Modifier.height(12.dp))
         BigButton(choose, variant = OyoButtonVariant.Outline) { Text("اختيار حساب آخر", fontSize = 16.sp, fontWeight = FontWeight.Bold) }

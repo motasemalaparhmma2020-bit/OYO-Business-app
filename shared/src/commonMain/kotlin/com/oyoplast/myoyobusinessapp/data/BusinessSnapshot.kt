@@ -113,6 +113,24 @@ internal object BusinessSnapshotCodec {
         }
     }.finish()
 
+    /** OYO-STORE-05: opens a stored book, and if the text cannot be read as a whole it drops the
+     *  damaged trailing segment instead of refusing to open the book at all. */
+    fun open(text: String): Pair<String, BusinessSnapshot> {
+        try { return text to decode(text) } catch (e: Exception) {
+            var end = text.lastIndexOf(SEGMENT)
+            while (end > 0) {
+                var cut = end
+                while (cut > 0 && text[cut - 1].isDigit()) cut--
+                if (cut > 0 && text[cut - 1] == ':') {
+                    val candidate = text.substring(0, cut - 1)
+                    try { return candidate to decode(candidate) } catch (_: Exception) {}
+                }
+                end = text.lastIndexOf(SEGMENT, end - 1)
+            }
+            throw e
+        }
+    }
+
     /** OYO-STORE-04: one build wrote v21 with the actor inside each journal row, then the field
      *  moved to a side table. Books saved by that build must still open, so a failed strict read is
      *  retried once with the old row layout; the next write stores them in the current layout. */

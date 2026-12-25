@@ -73,7 +73,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     }.getOrDefault(false) }
     var onboarding by remember { mutableStateOf(freshInstall) }
     val demoRepository = remember { com.oyoplast.myoyobusinessapp.data.DemoShowcase.build() }
-    val primary = remember(storage, retryShop) { runCatching { BusinessRepository(storage) }.getOrNull() }
+    var openError by remember { mutableStateOf("") }
+    val primary = remember(storage, retryShop) {
+        runCatching { BusinessRepository(storage) }.onFailure { openError = it.message ?: it::class.simpleName.orEmpty() }.getOrNull()
+    }
     val personalResult = remember(personalStorage, personalSession, personalStorageFailed, retryPerson) { runCatching {
         check(!personalStorageFailed) { "Personal storage unavailable" }
         if (personalSession != null) PersonalRepository.openAsync(personalSession) else PersonalRepository(personalStorage)
@@ -305,7 +308,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         }
                     }
                     AppMode.BUSINESS -> if(repository==null) {
-                        AccountFailure(shopName,{ if(additional==null) retryShop++ else {branchCache.remove(additional);retryExtra++} },{ appMode=AppMode.NONE })
+                        AccountFailure(shopName,{ if(additional==null) retryShop++ else {branchCache.remove(additional);retryExtra++} },{ appMode=AppMode.NONE }, detail = openError)
                     } else key(active) {
                         val staff=binding!="none" && repository.demoRole!=DemoRole.OWNER
                         val allowed=when(repository.demoRole){
