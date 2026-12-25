@@ -198,14 +198,16 @@ internal object BusinessSnapshotCodec {
         val newVouchers = list { voucherRow(20) }
         val newJournal = list { journalRow() }
         val newActors = list { ActorMark(get(), get()) }
+        val newProducts = list { productRow() }
+        val newContacts = list { contactRow() }
         val products = state.products.map { p ->
             val row = stock.firstOrNull { it.first == p.id }
             if (row == null) p else p.copy(stockQuantity = row.second, inventoryValue = row.third)
-        }
+        } + newProducts
         val contacts = state.contacts.map { c ->
             val row = balances.firstOrNull { it.first == c.id }
             if (row == null) c else c.copy(balance = row.second)
-        }
+        } + newContacts
         return state.copy(products = products, contacts = contacts, invoices = state.invoices + newInvoices,
             vouchers = state.vouchers + newVouchers, journal = state.journal + newJournal,
             journalActors = state.journalActors + newActors)
@@ -218,7 +220,8 @@ internal object BusinessSnapshotCodec {
         if (base.isNullOrEmpty()) return null
         // An upgraded book is rewritten in full once, so the base text always carries the current header.
         if (!base.startsWith("15:OYO-BUSINESS-21")) return null
-        if (prev.products.size != next.products.size || prev.contacts.size != next.contacts.size) return null
+        if (next.products.size < prev.products.size || next.products.take(prev.products.size) != prev.products) return null
+        if (next.contacts.size < prev.contacts.size || next.contacts.take(prev.contacts.size) != prev.contacts) return null
         if (next.invoices.size < prev.invoices.size || next.vouchers.size < prev.vouchers.size || next.journal.size < prev.journal.size) return null
         if (next.invoices.take(prev.invoices.size) != prev.invoices) return null
         if (next.vouchers.take(prev.vouchers.size) != prev.vouchers) return null
@@ -239,6 +242,8 @@ internal object BusinessSnapshotCodec {
         w.list(next.vouchers.drop(prev.vouchers.size)) { voucherRow(it) }
         w.list(next.journal.drop(prev.journal.size)) { journalRow(it) }
         w.list(next.journalActors.drop(prev.journalActors.size)) { m -> put(m.entryId); put(m.actor) }
+        w.list(next.products.drop(prev.products.size)) { productRow(it) }
+        w.list(next.contacts.drop(prev.contacts.size)) { contactRow(it) }
         val candidate = base + w.finish()
         return if (runCatching { decode(candidate) }.getOrNull() == next) candidate else null
     }
@@ -253,6 +258,19 @@ internal object BusinessSnapshotCodec {
             require(values.size <= 100_000) { "Snapshot record limit" }
             put(values.size.toString())
             values.forEach { write(it) }
+        }
+        fun productRow(p: Product) {
+            put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
+            put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
+            put(p.description); list(p.imageUrls) { put(it) }
+            put(p.packageUnit); put(p.unitsPerPackage.toLong())
+            put(p.cartonUnit); put(p.unitsPerCarton.toLong())
+            put(p.wholesalePrice); put(p.semiWholesalePrice)
+            put(p.minimumStock); put(if (p.published) 1L else 0L)
+            nullable(p.expiryDate?.toString())
+        }
+        fun contactRow(c: Contact) {
+            put(c.id); put(c.name); put(c.phone); put(c.type.name); put(c.balance)
         }
         fun invoiceRow(i: Invoice) {
             put(i.id); put(i.type.name); nullable(i.contactId); nullable(i.contactName)
@@ -292,6 +310,21 @@ internal object BusinessSnapshotCodec {
             require(count in 0..100_000 && count <= text.length - offset) { "Invalid snapshot count" }
             return List(count) { read() }
         }
+        /** Reads a full product row in the current (v21) shape; segments never carry legacy rows. */
+        fun productRow(): Product {
+            val id = get(); val name = get(); val barcode = get(); val buyPrice = long(); val sellPrice = long()
+            val stockQuantity = double(); val category = get(); val unit = get(); val inventoryValue = long()
+            val description = get(); val imageUrls = list { get() }
+            val packageUnit = get(); val unitsPerPackage = long().toInt()
+            val cartonUnit = get(); val unitsPerCarton = long().toInt()
+            val wholesalePrice = long(); val semiWholesalePrice = long()
+            val minimumStock = double(); val published = long() == 1L
+            val expiryDate = nullable()?.toLong()
+            return Product(id, name, barcode, buyPrice, sellPrice, stockQuantity, category, unit, inventoryValue,
+                description, imageUrls, packageUnit, unitsPerPackage, cartonUnit, unitsPerCarton,
+                wholesalePrice, semiWholesalePrice, minimumStock, published, expiryDate)
+        }
+        fun contactRow(): Contact = Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long())
         fun invoiceRow(v: Int): Invoice {
             val id = get(); val type = Invoice.InvoiceType.valueOf(get())
             val contactId = nullable(); val contactName = nullable()

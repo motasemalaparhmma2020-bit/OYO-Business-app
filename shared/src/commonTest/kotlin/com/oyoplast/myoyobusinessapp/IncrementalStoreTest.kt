@@ -44,9 +44,18 @@ class IncrementalStoreTest {
         assertEquals(200L, reopened.fundsBalance(BusinessRepository.FundsAccount.CASH))
         assertEquals(repo.snapshotSize(), reopened.snapshotSize())
 
-        // A structural change (a new product) must still fall back to a full write.
+        // A new product and a new contact are appended as their own records, not a full rewrite.
+        val beforeMaster = store.data!!
+        val segmentsBefore = beforeMaster.split("OYO-SEGMENT-1").size
         assertTrue(reopened.addProduct(Product("q", "صنف ٢", "2", 50, 90, 5.0, "عام", "قطعة")))
+        assertTrue(store.data!!.startsWith(beforeMaster))
+        assertEquals(segmentsBefore + 1, store.data!!.split("OYO-SEGMENT-1").size)
+        assertTrue(reopened.addContact(Contact("d", "عميل ٢", "777", Contact.ContactType.CUSTOMER, 0)))
+        assertTrue(store.data!!.startsWith(beforeMaster))
         val final = BusinessRepository(store)
         assertEquals(2, final.products.size)
+        assertEquals(2, final.contacts.size)
+        assertEquals("عميل ٢", final.contacts.last().name)
+        assertEquals(50L, final.products.last().buyPrice)
     }
 }
