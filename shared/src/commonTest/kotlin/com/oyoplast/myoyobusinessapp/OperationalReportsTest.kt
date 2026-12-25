@@ -35,7 +35,7 @@ class OperationalReportsTest {
         val p = items.single { it.productId == "p" }
         assertEquals(1.0, p.quantity)
         assertEquals(300L, p.revenue)
-        assertEquals(300L, items.single { it.productId == "q" }.revenue)
+        assertEquals(90L, items.single { it.productId == "q" }.revenue)
 
         val customers = salesByCustomer(repo.invoices, 0L, Long.MAX_VALUE / 2)
         assertEquals(300L, customers.single { it.contactId == "c" }.total)
