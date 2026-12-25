@@ -246,24 +246,27 @@ internal fun ConnectBookRunner(business:BusinessRepository?, personal:PersonalRe
         }
         link.syncEnabled.value=runCatching{books.setting("sync.enabled.$book")=="yes"}.getOrDefault(false)
         if(link.syncEnabled.value)link.syncMessage.value=runCatching{books.setting("sync.last.$book").orEmpty()}.getOrDefault("")
-        // No manual activation: a bound book whose account already linked Google starts syncing by itself.
+        // No manual activation: a bound book whose account enabled this book starts syncing by itself (no Google required).
         if(!link.syncEnabled.value){
             val bound=link.bound.value
             if(!bound.isNullOrBlank()){
                 val raw=runCatching{call("api|"+buildJsonObject{put("op","me")}.toString())}.getOrNull().orEmpty()
                 val me=runCatching{Json.parseToJsonElement(raw.substringAfter('\n',"{}")) as? JsonObject}.getOrNull()
-                val linked=me?.get("googleLinked")?.jsonPrimitive?.booleanOrNull==true
                 val enabled=(me?.get("books") as? JsonArray)?.any{it.jsonPrimitive.contentOrNull==book}==true
-                if(linked && enabled && runCatching{books.activateSync(book,bound)}.getOrDefault(false)){
+                if(enabled && runCatching{books.activateSync(book,bound)}.getOrDefault(false)){
                     link.syncEnabled.value=true
                 }
             }
         }
+        val outbox=if(book=="business") DocOutbox(books) else null
         var cursor=0L
         var pending=0
         var imported=0
         while(true){
             try{
+                if(outbox!=null && outbox.list().any{it.lastError.isBlank()}){
+                    outbox.flush(call)
+                }
                 val raw=call("book-feed|$book|$cursor")
                 val page=ConnectBookPage.parse(raw)
                 link.account.value=page

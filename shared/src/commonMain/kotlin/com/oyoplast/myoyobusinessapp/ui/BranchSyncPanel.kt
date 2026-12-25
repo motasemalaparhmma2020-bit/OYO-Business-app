@@ -40,7 +40,6 @@ internal fun BranchSyncPanel(books:DeviceBooks, selected:String?, label:String, 
     }
     suspend fun owner():String {
         val me=request("me") as JsonObject
-        check(me["googleLinked"]?.jsonPrimitive?.booleanOrNull==true) {"تُستكمل المزامنة تلقائياً بعد ربط هوية Google بحساب أويو"}
         check((me["books"] as? JsonArray)?.any { it.jsonPrimitive.contentOrNull=="business" }==true) {"تُستكمل المزامنة تلقائياً بعد تهيئة الدفتر التجاري في حساب أويو"}
         return me["id"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: error("تعذر التحقق من الحساب")
     }
