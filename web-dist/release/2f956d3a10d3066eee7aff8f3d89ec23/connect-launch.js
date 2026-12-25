@@ -91,14 +91,18 @@ globalThis.oyoPickProof = done => {
     let image
     try{
       image=await createImageBitmap(file)
-      const scale=Math.min(1,1600/Math.max(image.width,image.height))
-      const canvas=document.createElement('canvas')
-      canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale))
-      const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height)
-      ctx.drawImage(image,0,0,canvas.width,canvas.height)
-      for(const quality of [.9,.75,.6,.45]){
-        const data=canvas.toDataURL('image/jpeg',quality)
-        if(data.length<=1133400){finish(data);return}
+      // OYO-IMG-01: one square, centred crop at 800×800 (same as the product card), stepped down
+      // only when the encoded photo is still heavier than about 150 KB.
+      const side=Math.min(image.width,image.height)
+      const sx=(image.width-side)/2, sy=(image.height-side)/2
+      for(const dim of [800,640,480]){
+        const canvas=document.createElement('canvas');canvas.width=dim;canvas.height=dim
+        const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,dim,dim)
+        ctx.drawImage(image,sx,sy,side,side,0,0,dim,dim)
+        for(const quality of [.82,.72,.62,.52]){
+          const data=canvas.toDataURL('image/jpeg',quality)
+          if(data.length<=200000){finish(data);return}
+        }
       }
       finish('')
     }catch{finish('')}finally{image?.close()}
