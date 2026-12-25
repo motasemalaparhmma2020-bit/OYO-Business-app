@@ -197,6 +197,7 @@ internal object BusinessSnapshotCodec {
         val newInvoices = list { invoiceRow(20) }
         val newVouchers = list { voucherRow(20) }
         val newJournal = list { journalRow() }
+        val newActors = list { ActorMark(get(), get()) }
         val products = state.products.map { p ->
             val row = stock.firstOrNull { it.first == p.id }
             if (row == null) p else p.copy(stockQuantity = row.second, inventoryValue = row.third)
@@ -206,7 +207,8 @@ internal object BusinessSnapshotCodec {
             if (row == null) c else c.copy(balance = row.second)
         }
         return state.copy(products = products, contacts = contacts, invoices = state.invoices + newInvoices,
-            vouchers = state.vouchers + newVouchers, journal = state.journal + newJournal)
+            vouchers = state.vouchers + newVouchers, journal = state.journal + newJournal,
+            journalActors = state.journalActors + newActors)
     }
 
     /** Writes only what changed since the base text: stock, balances, new invoices, vouchers and
@@ -221,8 +223,9 @@ internal object BusinessSnapshotCodec {
         if (next.invoices.take(prev.invoices.size) != prev.invoices) return null
         if (next.vouchers.take(prev.vouchers.size) != prev.vouchers) return null
         if (next.journal.take(prev.journal.size) != prev.journal) return null
+        if (next.journalActors.size < prev.journalActors.size || next.journalActors.take(prev.journalActors.size) != prev.journalActors) return null
         if (prev.copy(products = next.products, contacts = next.contacts, invoices = next.invoices,
-                vouchers = next.vouchers, journal = next.journal) != next) return null
+                vouchers = next.vouchers, journal = next.journal, journalActors = next.journalActors) != next) return null
         val w = Writer()
         w.put(SEGMENT)
         val stock = next.products.filter { p ->
@@ -235,6 +238,7 @@ internal object BusinessSnapshotCodec {
         w.list(next.invoices.drop(prev.invoices.size)) { invoiceRow(it) }
         w.list(next.vouchers.drop(prev.vouchers.size)) { voucherRow(it) }
         w.list(next.journal.drop(prev.journal.size)) { journalRow(it) }
+        w.list(next.journalActors.drop(prev.journalActors.size)) { m -> put(m.entryId); put(m.actor) }
         val candidate = base + w.finish()
         return if (runCatching { decode(candidate) }.getOrNull() == next) candidate else null
     }
