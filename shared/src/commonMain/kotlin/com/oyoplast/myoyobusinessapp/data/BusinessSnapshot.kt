@@ -22,7 +22,8 @@ internal data class BusinessSnapshot(
     val employees: List<Employee> = emptyList(),
     val payrollRuns: List<PayrollRun> = emptyList(),
     val assets: List<FixedAsset> = emptyList(),
-    val cheques: List<Cheque> = emptyList()
+    val cheques: List<Cheque> = emptyList(),
+    val branches: List<Branch> = emptyList()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -31,7 +32,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-17")
+        put("OYO-BUSINESS-18")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -98,6 +99,7 @@ internal object BusinessSnapshotCodec {
             put(c.number); put(c.dueDate); put(c.bankAccount); put(c.timestamp)
             nullable(c.clearedAt?.toString()); nullable(c.returnedAt?.toString()); put(c.returnReason)
         }
+        list(state.branches) { b -> put(b.id); put(b.name) }
     }.finish()
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
@@ -105,7 +107,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..17) { "Unsupported business snapshot schema" }
+        require(v in 1..18) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -178,8 +180,9 @@ internal object BusinessSnapshotCodec {
             Cheque(get(), long() == 1L, nullable(), nullable(), long(), get(), long(), get(), long(),
                 nullable()?.toLongOrNull(), nullable()?.toLongOrNull(), get())
         } else emptyList()
+        val branches = if (v >= 18) list { Branch(get(), get()) } else emptyList()
         require(done()) { "Trailing snapshot data" }
-        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques)
+        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches)
     }
 
     private class Writer {

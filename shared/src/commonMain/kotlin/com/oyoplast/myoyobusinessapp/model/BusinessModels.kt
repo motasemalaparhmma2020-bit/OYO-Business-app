@@ -146,6 +146,9 @@ data class FixedAsset(
     val monthly: Money get() = if (lifeMonths <= 0) 0L else depreciable / lifeMonths
 }
 
+/** OYO-BRANCH-01 (B12): an additional branch of the same business. MAIN is built in. */
+data class Branch(val id: String, val name: String)
+
 /** OYO-BANK-01 (B11): a cheque is registered when received or issued, and only moves money
  *  when the bank clears it. A returned cheque leaves no trace in the ledger. */
 data class Cheque(
