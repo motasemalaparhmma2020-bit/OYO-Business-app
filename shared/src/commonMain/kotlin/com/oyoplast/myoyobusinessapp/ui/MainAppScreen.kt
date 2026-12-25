@@ -539,6 +539,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             if(books!=null && binding=="none" && !demoShowcase && repository.demoRole==DemoRole.OWNER)
                                                 BranchSyncPanel(books,additional,shopName,activeBusinessLink,::refreshBranch)
                                             else Text("مزامنة الفروع تعمل تلقائيًا لمالك الدفتر المحفوظ.")
+                                            BranchPanel(repository)
                                         }
                                         26,27,28 -> key(tab) {
                                             MobileInventoryScreen(repository, when(tab){26 -> "items";27 -> "count";else -> "barcode"})
