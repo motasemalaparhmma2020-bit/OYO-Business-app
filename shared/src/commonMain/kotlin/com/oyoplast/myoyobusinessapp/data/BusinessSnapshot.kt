@@ -192,12 +192,12 @@ internal object BusinessSnapshotCodec {
                 nullable()?.toLongOrNull(), nullable()?.toLongOrNull(), get())
         } else emptyList()
         val branches = if (v >= 18) list { Branch(get(), get()) } else emptyList()
+        val costCenters = if (v >= 20) list { CostCenter(get(), get()) } else emptyList()
         val quotes = if (v >= 19) list {
             Quote(get(), long() == 1L, nullable(), nullable(),
                 list { InvoiceItem(get(), get(), double(), long(), long(), null) },
                 long(), get(), long(), get(), nullable()?.toLongOrNull(), get())
         } else emptyList()
-        val costCenters = if (v >= 20) list { CostCenter(get(), get()) } else emptyList()
         require(done()) { "Trailing snapshot data" }
         BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters)
     }
