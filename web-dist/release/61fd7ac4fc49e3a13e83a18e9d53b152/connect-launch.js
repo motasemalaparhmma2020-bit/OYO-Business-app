@@ -186,7 +186,9 @@ globalThis.oyoDocument = (mode,title,body) => {
 // --- OYO-WEB-GOOGLE: Google Identity Services (sign-in + Drive app data) ---
 globalThis.oyoGoogleSignIn = (clientId, nonce, done) => {
   let finished = false
-  const finish = v => { if (finished) return; finished = true; try { done(String(v || '')) } catch {} }
+  const finish = v => { if (finished) return; finished = true; clearTimeout(timer); try { done(String(v || '')) } catch {} }
+  // Google may open a popup it never reports back from (for example origin_mismatch).
+  const timer = setTimeout(() => finish(''), 60000)
   const run = () => {
     try {
       google.accounts.id.initialize({
@@ -212,7 +214,12 @@ globalThis.oyoGoogleSignIn = (clientId, nonce, done) => {
 }
 
 ;((scopes) => {
-  let token = '', expires = 0, client = null, boundId = ''
+  // Google answers with a popup that the page cannot observe. Explicit status codes plus a
+  // deadline keep the backup card honest instead of hanging on "waiting for Google".
+  const DRIVE_NO_CLIENT = '2', DRIVE_NO_SCRIPT = '3', DRIVE_TIMEOUT = '4'
+  const AUTHORIZE_TIMEOUT = 45000
+  let token = '', expires = 0, client = null, boundId = '', pending = false
+  globalThis.oyoSiteOrigin = () => { try { return location.origin || '' } catch (e) { return '' } }
   const load = () => new Promise(resolve => {
     if (globalThis.google && google.accounts && google.accounts.oauth2) return resolve()
     let s = document.getElementById('oyo-gsi')
@@ -224,39 +231,47 @@ globalThis.oyoGoogleSignIn = (clientId, nonce, done) => {
     document.head.append(s)
   })
   const ensure = async (clientId, mode) => {
-    if (token && Date.now() < expires - 60000) return true
-    if (!clientId || !clientId.endsWith('.apps.googleusercontent.com')) return false
-    await load()
-    if (!(globalThis.google && google.accounts && google.accounts.oauth2)) return false
-    return await new Promise(resolve => {
-      try {
-        if (!client || boundId !== clientId) {
-          boundId = clientId
-          client = google.accounts.oauth2.initTokenClient({
-            client_id: clientId, scope: scopes,
-            callback: resp => {
-              if (resp && resp.access_token) { token = resp.access_token; expires = Date.now() + (Number(resp.expires_in) || 3600) * 1000; resolve(true) }
-              else resolve(false)
-            },
-            error_callback: () => resolve(false),
-          })
-        }
-        client.requestAccessToken({ prompt: mode === 'silent' ? 'none' : '' })
-      } catch { resolve(false) }
-    })
+    if (token && Date.now() < expires - 60000) return '1'
+    if (pending) return ''
+    if (!clientId || !clientId.endsWith('.apps.googleusercontent.com')) return DRIVE_NO_CLIENT
+    pending = true
+    try {
+      await load()
+      if (!(globalThis.google && google.accounts && google.accounts.oauth2)) return DRIVE_NO_SCRIPT
+      return await new Promise(resolve => {
+        let settled = false
+        const stop = value => { if (settled) return; settled = true; clearTimeout(timer); resolve(value) }
+        const timer = setTimeout(() => stop(DRIVE_TIMEOUT), mode === 'silent' ? 15000 : AUTHORIZE_TIMEOUT)
+        try {
+          if (!client || boundId !== clientId) {
+            boundId = clientId
+            client = google.accounts.oauth2.initTokenClient({
+              client_id: clientId, scope: scopes,
+              callback: resp => {
+                if (resp && resp.access_token) { token = resp.access_token; expires = Date.now() + (Number(resp.expires_in) || 3600) * 1000; stop('1') }
+                else stop('')
+              },
+              error_callback: () => stop(''),
+            })
+          }
+          client.requestAccessToken({ prompt: mode === 'silent' ? 'none' : '' })
+        } catch { stop('') }
+      })
+    } finally { pending = false }
   }
+  const ready = async (clientId, mode) => (await ensure(clientId, mode)) === '1'
   const api = (url, opts) => fetch(url, Object.assign({}, opts || {}, {
     headers: Object.assign({}, (opts && opts.headers) || {}, { Authorization: 'Bearer ' + token }),
   })).then(r => { if (!r.ok) throw Error('drive ' + r.status); return r })
   globalThis.oyoDriveAuthorize = async (clientId, mode, done) => {
-    let ok = false
-    try { ok = await ensure(clientId, mode) } catch { ok = false }
-    try { done(ok ? '1' : '') } catch {}
+    let code = ''
+    try { code = await ensure(clientId, mode) } catch { code = '' }
+    try { done(code) } catch {}
   }
   globalThis.oyoDriveOwner = async (clientId, done) => {
     let out = ''
     try {
-      if (await ensure(clientId, 'silent')) {
+      if (await ready(clientId, 'silent')) {
         const d = await (await api('https://www.googleapis.com/drive/v3/about?fields=user%28permissionId%29')).json()
         out = (d.user && d.user.permissionId) || ''
       }
@@ -266,7 +281,7 @@ globalThis.oyoGoogleSignIn = (clientId, nonce, done) => {
   globalThis.oyoDriveUpload = async (clientId, kind, sealed, done) => {
     let out = ''
     try {
-      if (await ensure(clientId, 'silent')) {
+      if (await ready(clientId, 'silent')) {
         const meta = JSON.stringify({ name: 'OYO-' + kind + '-' + Date.now() + '.oyobak',
           mimeType: 'application/octet-stream', appProperties: { oyoBook: kind } })
         const boundary = 'oyo-' + crypto.randomUUID()
@@ -291,7 +306,7 @@ globalThis.oyoGoogleSignIn = (clientId, nonce, done) => {
   globalThis.oyoDriveLatest = async (clientId, kind, done) => {
     let out = ''
     try {
-      if (await ensure(clientId, 'silent')) {
+      if (await ready(clientId, 'silent')) {
         const q = "trashed = false and appProperties has { key='oyoBook' and value='" + kind + "' }"
         const list = await (await api('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) +
           '&orderBy=createdTime%20desc&pageSize=1&fields=files%28id%29')).json()
