@@ -63,6 +63,7 @@ internal val OyoDirectoryServices = listOf(
     OyoHomeService("accounts", "دليل الحسابات", "clipboard", 36),
     OyoHomeService("vat", "الضريبة", "receipt", 37),
     OyoHomeService("aging", "أعمار الديون", "clock", 38),
+    OyoHomeService("cashflow", "التدفقات النقدية", "coins", 39),
     OyoHomeService("payroll", "الرواتب", "people", -1),
     OyoHomeService("assets", "الأصول الثابتة", "building", -1),
     OyoHomeService("reconcile", "التسوية البنكية", "bank", -1),
@@ -73,7 +74,7 @@ private val serviceGroups = listOf(
     ServiceGroup("stock", "المخزون", "box", listOf("inventory", "items", "count", "barcode", "suppliers", "purchase")),
     ServiceGroup("finance", "المالية", "coins", listOf("debts", "collection", "cash", "banks", "expenses", "journal")),
     ServiceGroup("admin", "الإدارة", "people", listOf("customers", "employees", "branches", "reports", "backup", "settings")),
-    ServiceGroup("accounting", "المحاسبة والرقابة", "safe", listOf("accounts", "vat", "aging", "payroll", "assets", "reconcile")),
+    ServiceGroup("accounting", "المحاسبة والرقابة", "safe", listOf("accounts", "vat", "aging", "cashflow", "payroll", "assets", "reconcile")),
 )
 
 @Composable
