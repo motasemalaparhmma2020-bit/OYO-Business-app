@@ -2,7 +2,7 @@ package com.oyoplast.myoyobusinessapp.data
 
 /** Local action policy. Connected workstations obtain their role from the server. */
 enum class BusinessAction { PRODUCT, CONTACT, SALE, PURCHASE, RETURN, CANCEL, COUNT, WAREHOUSE, STOCK_TRANSFER,
-    FUNDS, FUNDS_TRANSFER, RECEIPT, PAYMENT, CLOSE, BACKUP, CHART, TAX, PAYROLL, ASSET, BANK, BRANCH }
+    FUNDS, FUNDS_TRANSFER, RECEIPT, PAYMENT, CLOSE, BACKUP, CHART, TAX, PAYROLL, ASSET, BANK, BRANCH, QUOTE }
 
 enum class DemoRole(val title: String, private val allowed: Set<BusinessAction>) {
     OWNER("المالك", BusinessAction.entries.toSet()),

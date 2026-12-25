@@ -70,6 +70,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private val assetRows = mutableStateListOf<FixedAsset>()
     private val chequeRows = mutableStateListOf<Cheque>()
     private val branchRows = mutableStateListOf<Branch>()
+    private val quoteRows = mutableStateListOf<Quote>()
     val warehouses: List<Warehouse> get() = listOf(Warehouse("MAIN", "المخزن الرئيسي")) + warehouseRows.toList()
     val stockTransfers: List<StockTransfer> get() = transferRows.toList()
     val products: List<Product> get() = productRows.toList()
@@ -82,6 +83,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     val fixedAssets: List<FixedAsset> get() = assetRows.toList()
     val cheques: List<Cheque> get() = chequeRows.toList()
     val branches: List<Branch> get() = listOf(Branch("MAIN", "الفرع الرئيسي")) + branchRows.toList()
+    val quotes: List<Quote> get() = quoteRows.toList()
 
     var closedThrough by androidx.compose.runtime.mutableStateOf(-1L)
         private set
@@ -190,7 +192,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     private fun snapshot() = BusinessSnapshot(products.toList(), contacts.toList(), invoices.toList(),
         vouchers.toList(), ledger.getJournalEntries(), closedThrough, warehouseRows.toList(), transferRows.toList(),
         fx,cashFx,invoiceFxRows,storeOrders.toList(),customAccountRows.toList(),taxRateState.value,taxInclusiveState.value,
-        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList(),branchRows.toList())
+        employeeRows.toList(),payrollRows.toList(),assetRows.toList(),chequeRows.toList(),branchRows.toList(),quoteRows.toList())
 
     private fun install(state: BusinessSnapshot) {
         require(state.fx.valid())
@@ -221,6 +223,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         require(state.invoices.all { invoice -> invoice.items.all { it.postedCost == null || it.postedCost >= 0L } })
         require(state.products.all { it.inventoryValue >= 0 && units(it.stockQuantity) != null && validProductProfile(it) })
         require(state.contacts.all { it.balance >= 0 })
+        require(state.quotes.map { it.id }.distinct().size == state.quotes.size) { "Duplicate quote" }
         require(state.branches.map { it.id }.distinct().size == state.branches.size && state.branches.none { it.id.isBlank() || it.id == "MAIN" || it.name.isBlank() }) { "Invalid branch" }
         validateWarehouseState(state)
         require(state.products.fold(0L) { acc, p -> checkedAdd(acc, p.inventoryValue) } ==
@@ -255,6 +258,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             assetRows.clear(); assetRows.addAll(state.assets)
             chequeRows.clear(); chequeRows.addAll(state.cheques)
             branchRows.clear(); branchRows.addAll(state.branches)
+            quoteRows.clear(); quoteRows.addAll(state.quotes)
         }
     }
 
@@ -1709,6 +1713,45 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             if (!ledger.postEntry(entry)) return@transact false
             true
         }
+
+    /** OYO-QUOTE-01 (B13): record an offer or a purchase order. No stock, no ledger, no money yet. */
+    fun createQuote(purchase: Boolean, contactId: String?, contactName: String?, items: List<InvoiceItem>,
+                    notes: String = "", branchId: String = "MAIN"): Boolean = transact(BusinessAction.QUOTE) {
+        if (items.isEmpty() || items.any { it.quantity <= 0.0 || it.unitPrice < 0L }) return@transact false
+        if (branchId != "MAIN" && branchRows.none { it.id == branchId }) return@transact false
+        val total = try { items.fold(0L) { sum, it -> checkedAdd(sum, it.total) } } catch (_: ArithmeticException) { return@transact false }
+        if (total <= 0L) return@transact false
+        var next = 1000 + quoteRows.size + 1
+        while (quoteRows.any { it.id == "QT-" + next }) next++
+        quoteRows.add(Quote("QT-" + next, purchase, contactId, contactName, items, total, notes.trim().take(500),
+            nowMillis(), branchId))
+        true
+    }
+
+    /** OYO-QUOTE-02 (B13): accept a quote: post its invoice once and close the offer. */
+    fun convertQuote(quoteId: String, paidAmount: Money = 0L, funds: FundsAccount = FundsAccount.CASH): Boolean =
+        transact(BusinessAction.QUOTE) {
+            val index = quoteRows.indexOfFirst { it.id == quoteId && it.acceptedAt == null && it.cancelledReason.isEmpty() }
+            if (index < 0) return@transact false
+            val quote = quoteRows[index]
+            val ok = if (quote.purchase) {
+                val party = quote.contactId ?: return@transact false
+                processPurchaseInternal(party, quote.contactName ?: "", quote.items, paidAmount, funds,
+                    notes = quote.notes, branchId = quote.branchId)
+            } else processSaleInternal(quote.contactId, quote.contactName, quote.items, paidAmount, 0L, funds,
+                notes = quote.notes, branchId = quote.branchId)
+            if (!ok) return@transact false
+            quoteRows[index] = quote.copy(acceptedAt = nowMillis())
+            true
+        }
+
+    fun cancelQuote(quoteId: String, reason: String): Boolean = transact(BusinessAction.QUOTE) {
+        val index = quoteRows.indexOfFirst { it.id == quoteId && it.acceptedAt == null && it.cancelledReason.isEmpty() }
+        val clean = reason.trim()
+        if (index < 0 || clean.isEmpty()) return@transact false
+        quoteRows[index] = quoteRows[index].copy(cancelledReason = clean.take(200))
+        true
+    }
 
     /** OYO-BRANCH-01 (B12 step 2): register an extra branch. MAIN is built in and never stored. */
     fun addBranch(name: String): Boolean = transact(BusinessAction.BRANCH) {

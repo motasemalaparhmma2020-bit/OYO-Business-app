@@ -146,6 +146,21 @@ data class FixedAsset(
     val monthly: Money get() = if (lifeMonths <= 0) 0L else depreciable / lifeMonths
 }
 
+/** OYO-QUOTE-01 (B13): an offer or purchase order. It becomes an invoice only on acceptance. */
+data class Quote(
+    val id: String,
+    val purchase: Boolean,
+    val contactId: String?,
+    val contactName: String?,
+    val items: List<InvoiceItem>,
+    val totalAmount: Money,
+    val notes: String,
+    val timestamp: Long,
+    val branchId: String = "MAIN",
+    val acceptedAt: Long? = null,
+    val cancelledReason: String = ""
+)
+
 /** OYO-BRANCH-01 (B12): an additional branch of the same business. MAIN is built in. */
 data class Branch(val id: String, val name: String)
 

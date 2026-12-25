@@ -30,6 +30,6 @@ class BranchFieldTest {
         val reopened = BusinessRepository(store)
         assertEquals("MAIN", reopened.invoices.single().branchId)
         assertEquals("MAIN", reopened.vouchers.single().branchId)
-        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-18"))
+        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-19"))
     }
 }

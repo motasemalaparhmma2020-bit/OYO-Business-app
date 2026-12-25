@@ -23,7 +23,8 @@ internal data class BusinessSnapshot(
     val payrollRuns: List<PayrollRun> = emptyList(),
     val assets: List<FixedAsset> = emptyList(),
     val cheques: List<Cheque> = emptyList(),
-    val branches: List<Branch> = emptyList()
+    val branches: List<Branch> = emptyList(),
+    val quotes: List<Quote> = emptyList()
 )
 
 /** Versioned length-prefixed text. Long values never pass through JS Number.
@@ -32,7 +33,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-18")
+        put("OYO-BUSINESS-19")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -100,6 +101,12 @@ internal object BusinessSnapshotCodec {
             nullable(c.clearedAt?.toString()); nullable(c.returnedAt?.toString()); put(c.returnReason)
         }
         list(state.branches) { b -> put(b.id); put(b.name) }
+        list(state.quotes) { q ->
+            put(q.id); put(if (q.purchase) 1L else 0L); nullable(q.contactId); nullable(q.contactName)
+            list(q.items) { it -> put(it.productId); put(it.productName); put(it.quantity); put(it.unitPrice); put(it.total) }
+            put(q.totalAmount); put(q.notes); put(q.timestamp); put(q.branchId)
+            nullable(q.acceptedAt?.toString()); put(q.cancelledReason)
+        }
     }.finish()
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
@@ -107,7 +114,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..18) { "Unsupported business snapshot schema" }
+        require(v in 1..19) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -181,8 +188,13 @@ internal object BusinessSnapshotCodec {
                 nullable()?.toLongOrNull(), nullable()?.toLongOrNull(), get())
         } else emptyList()
         val branches = if (v >= 18) list { Branch(get(), get()) } else emptyList()
+        val quotes = if (v >= 19) list {
+            Quote(get(), long() == 1L, nullable(), nullable(),
+                list { InvoiceItem(get(), get(), double(), long(), long(), null) },
+                long(), get(), long(), get(), nullable()?.toLongOrNull(), get())
+        } else emptyList()
         require(done()) { "Trailing snapshot data" }
-        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches)
+        BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes)
     }
 
     private class Writer {
