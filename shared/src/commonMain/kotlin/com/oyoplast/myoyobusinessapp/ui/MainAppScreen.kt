@@ -483,7 +483,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         }
                                         1 -> PosScreen(repository, onBack = { open(0) }) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
-                                        3 -> PurchasesScreen(repository,if(staff)null else ({open(4)}),if(staff)null else ({open(2)}))
+                                        3 -> OyoPurchaseInvoiceScreen(repository) { open(0) }
                                         4 -> CustomersSuppliersScreen(repository)
                                         13 -> OyoVoucherFlow(repository, call, 0, books) { open(0) }
                                         14 -> OyoVoucherFlow(repository, call, 1, books) { open(0) }
