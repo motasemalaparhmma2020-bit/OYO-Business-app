@@ -1591,15 +1591,25 @@ class BusinessRepository(private val storage: BusinessStore? = null,
 
     fun assetAccumulated(assetId: String): Long = accumulatedDepreciation(assetId)
 
-    /** Accumulated depreciation of one asset, read back from its own journal entries. */
+    private var depreciationIndexSize = -1
+    private var depreciationIndex: Map<String, Long> = emptyMap()
+
+    /** Accumulated depreciation of every asset in one pass. The journal is append-only, so the
+     *  index is rebuilt only when its length changes; screens asking per asset stay linear. */
     private fun accumulatedDepreciation(assetId: String): Long {
-        var total = 0L
-        for (entry in ledger.getJournalEntries()) {
-            if (!entry.id.startsWith("JE-DEP-") || !entry.id.endsWith("-" + assetId)) continue
-            for (line in entry.lines) if (line.accountId == AccountingEngine.ACC_ACCUM_DEPRECIATION)
-                total = checkedAdd(total, line.credit)
+        val entries = ledger.getJournalEntries()
+        if (entries.size != depreciationIndexSize) {
+            val totals = HashMap<String, Long>()
+            for (entry in entries) {
+                if (!entry.id.startsWith("JE-DEP-")) continue
+                val asset = assetRows.firstOrNull { entry.id.endsWith("-" + it.id) }?.id ?: continue
+                for (line in entry.lines) if (line.accountId == AccountingEngine.ACC_ACCUM_DEPRECIATION)
+                    totals[asset] = checkedAdd(totals[asset] ?: 0L, line.credit)
+            }
+            depreciationIndex = totals
+            depreciationIndexSize = entries.size
         }
-        return total
+        return depreciationIndex[assetId] ?: 0L
     }
 
     /** OYO-ASSET-01 (B10): one straight-line month, capped at the depreciable amount and never twice. */
