@@ -9,6 +9,8 @@ import com.oyoplast.myoyobusinessapp.engine.auditBusiness
 import com.oyoplast.myoyobusinessapp.engine.AuditSeverity
 import com.oyoplast.myoyobusinessapp.engine.ChartAccount
 import com.oyoplast.myoyobusinessapp.engine.OyoChart
+import com.oyoplast.myoyobusinessapp.engine.SettlementAllocation
+import com.oyoplast.myoyobusinessapp.engine.SettlementLine
 import kotlin.time.Clock
 import kotlin.math.roundToLong
 import kotlin.math.abs
@@ -1002,6 +1004,65 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         returnInvoiceInternal(invoiceId, remaining, "RET-" + invoiceId)
     }
 
+    /** OYO-ALLOC-01: the till a voucher moved, read back from its journal entry.
+     * Ambiguous or missing entries return null so the amount is never promised for refund. */
+    private fun voucherFundsAccount(voucher: Voucher, entries: Map<String, JournalEntry>): String? {
+        val entry = entries["JE-VCH-" + voucher.id] ?: return null
+        val receipt = voucher.type == Voucher.VoucherType.RECEIPT
+        val accounts = FundsAccount.entries.map { it.accountId }.toSet()
+        val hits = entry.lines.filter { line ->
+            line.accountId in accounts && (if (receipt) line.debit else line.credit) == voucher.amount
+        }.map { it.accountId }.distinct()
+        return hits.singleOrNull()
+    }
+
+    /** Receipts and payments allocated to one document, oldest money first. */
+    private fun settlementLines(invoice: Invoice): List<SettlementLine> {
+        val entries = ledger.getJournalEntries().filter { it.id.startsWith("JE-VCH-") }
+            .associateBy { it.id }
+        return SettlementAllocation.byInvoice(invoices, vouchers, invoice.type == Invoice.InvoiceType.SALE) {
+            voucherFundsAccount(it, entries)
+        }[invoice.id].orEmpty()
+    }
+
+    /** How much of a returned share goes back out of funds, per till, oldest money first.
+     * Cumulative so repeated partial returns cannot refund more than the money received.
+     * Returns the credit note refund map, or null when the refund source is not traceable. */
+    private fun refundShares(
+        invoice: Invoice, settlements: List<SettlementLine>, invoiceFunds: String?,
+        priorNet: Long, cumulativeNet: Long,
+    ): Map<String, Long>? {
+        val total = invoice.totalAmount
+        if (total <= 0L || priorNet < 0L || cumulativeNet < priorNet || cumulativeNet > total) return null
+        val segments = mutableListOf<Pair<String, Long>>()
+        if (invoice.paidAmount > 0L) {
+            val account = invoiceFunds ?: return null
+            segments.add(account to invoice.paidAmount)
+        }
+        settlements.forEach { segments.add(it.fundsAccountId to it.amount) }
+        var received = 0L
+        for ((account, amount) in segments) {
+            if (account.isBlank() || amount <= 0L || received > Long.MAX_VALUE - amount) return null
+            received += amount
+        }
+        if (received > total) return null
+        val now = prorate(received, cumulativeNet, total) ?: return null
+        val was = prorate(received, priorNet, total) ?: return null
+        if (now < was || now > received) return null
+        if (now == was) return emptyMap()
+        if (segments.isEmpty()) return null
+        val out = LinkedHashMap<String, Long>()
+        var before = 0L
+        for ((account, amount) in segments) {
+            // Refund the oldest money first: each till gives back only what falls inside it.
+            val share = (now - before).coerceIn(0L, amount) - (was - before).coerceIn(0L, amount)
+            before += amount
+            if (share < 0L) return null
+            if (share > 0L) out[account] = (out[account] ?: 0L) + share
+        }
+        return out.takeIf { it.values.fold(0L) { sum, value -> checkedAdd(sum, value) } == now - was }
+    }
+
     /** Partial returns use cumulative allocation so the last return absorbs rounding.
      * A retry must carry the same request ID; invoice and ledger are saved together.
      */
@@ -1029,15 +1090,14 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         val originalGross = validTotal(original.items,original.id.startsWith("OC:")) ?: return false
         val priorGross = prior.flatMap { it.items }.fold(0L) { sum, item -> checkedAdd(sum, item.total) }
         val priorNet = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.totalAmount) }
-        val priorPaid = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.paidAmount) }
         val originalDebt = original.totalAmount - original.paidAmount
         val contact = original.contactId?.let { cid -> contacts.find { it.id == cid } ?: return false }
-        // Settlement is not allocated to individual invoices yet. Refuse ambiguous credit returns.
+        // OYO-ALLOC-01: local receipts are allocated to documents (FIFO), so a settled invoice can
+        // be returned and refunded into the till that actually received the money. Foreign-currency
+        // settlements still move only the party balance, so those books stay ambiguous and refused.
         if (originalDebt > 0L) {
-            if (contact == null) return false
             val laterIds = journal.drop(originalEntryIndex + 1).map { it.id }.toSet()
-            if (vouchers.any { it.contactId == contact.id && "JE-VCH-" + it.id in laterIds } ||
-                cashFx.movements.any { it.settlement?.partyId == contact.id && "FXCASH-" + it.id in laterIds }) return false
+            if (cashFx.movements.any { it.settlement?.partyId == original.contactId && "FXCASH-" + it.id in laterIds }) return false
         }
         val changed = mutableMapOf<Int, Product>()
         val returnedItems = mutableListOf<InvoiceItem>()
@@ -1097,27 +1157,32 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             prorate(original.discount, cumulativeGross, originalGross) ?: return false else 0L
         val discountPart = cumulativeDiscount - priorDiscount
         if (discountPart < 0L || discountPart > gross) return false
-        val paid = (prorate(original.paidAmount, cumulativeNet, original.totalAmount) ?: return false) - priorPaid
+        val invoiceFunds = if (original.paidAmount > 0L) FundsAccount.entries.singleOrNull { a ->
+            originalEntry.lines.any { it.accountId == a.accountId &&
+                (if (sale) it.debit else it.credit) == original.paidAmount }
+        }?.accountId else null
+        val refunds = refundShares(original, settlementLines(original), invoiceFunds, priorNet, cumulativeNet)
+            ?: return false
+        val paid = refunds.values.fold(0L) { sum, value -> checkedAdd(sum, value) }
         val debt = net - paid
         if (paid < 0L || debt < 0L) return false
         if (debt > 0L && (contact == null || contact.balance < debt)) return false
-        val funds = if (paid > 0L) FundsAccount.entries.singleOrNull { a ->
-            originalEntry.lines.any { it.accountId == a.accountId &&
-                (if (sale) it.debit else it.credit) == original.paidAmount }
-        } ?: return false else null
-        if (sale && funds != null && fundsBalance(funds) < paid) return false
+        if (sale) for ((account, value) in refunds) {
+            val funds = FundsAccount.entries.firstOrNull { it.accountId == account } ?: return false
+            if (fundsBalance(funds) < value) return false
+        }
         if (sale && checkedAdd(prior.flatMap { it.items }.fold(0L) { sum, line -> checkedAdd(sum, line.postedCost ?: return false) }, returnedCost) > originalCost) return false
         val lines = mutableListOf<JournalLine>()
         if (sale) {
             lines.add(JournalLine(AccountingEngine.ACC_SALES, "", amount + discountPart, 0L))
             if (discountPart > 0L) lines.add(JournalLine(AccountingEngine.ACC_DISCOUNT_ALLOWED, "", 0L, discountPart))
             if (tax > 0L) lines.add(JournalLine(AccountingEngine.ACC_TAX_PAYABLE, "", tax, 0L))
-            if (funds != null) lines.add(JournalLine(funds.accountId, "", 0L, paid))
+            refunds.forEach { (account, value) -> lines.add(JournalLine(account, "", 0L, value)) }
             if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_CUSTOMERS, "", 0L, debt))
         } else {
             lines.add(JournalLine(AccountingEngine.ACC_INVENTORY, "", 0L, amount))
             if (tax > 0L) lines.add(JournalLine(AccountingEngine.ACC_TAX_INPUT, "", 0L, tax))
-            if (funds != null) lines.add(JournalLine(funds.accountId, "", paid, 0L))
+            refunds.forEach { (account, value) -> lines.add(JournalLine(account, "", value, 0L)) }
             if (debt > 0L) lines.add(JournalLine(AccountingEngine.ACC_SUPPLIERS, "", debt, 0L))
         }
         if (!sale && returnedCost != amount) return false
