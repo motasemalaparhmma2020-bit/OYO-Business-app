@@ -1564,6 +1564,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         true
     }
 
+    fun assetAccumulated(assetId: String): Long = accumulatedDepreciation(assetId)
+
     /** Accumulated depreciation of one asset, read back from its own journal entries. */
     private fun accumulatedDepreciation(assetId: String): Long {
         var total = 0L
