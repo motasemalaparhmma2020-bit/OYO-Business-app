@@ -22,6 +22,15 @@ import kotlin.uuid.ExperimentalUuidApi
 /** One route for the financial identity and documents, shared by the two local books. */
 internal val LocalExchangeNavigation = staticCompositionLocalOf<((String) -> Unit)?> { null }
 val LocalOyoGoogleIdentity = staticCompositionLocalOf<(suspend (String, String) -> String)?> { null }
+val LocalOyoSiteOrigin = staticCompositionLocalOf<(() -> String)?> { null }
+
+/** Google refuses the consent popup when the browser origin is missing from the OAuth client.
+ *  The page cannot read that popup, so the only useful hint is the exact origin to allow-list. */
+internal fun googleOriginHint(origin: String): String =
+    if (origin.isBlank()) "" else
+        " وإن ظهر خطأ origin_mismatch من Google فأضف هذا المصدر إلى Authorized JavaScript origins " +
+        "في نفس معرّف العميل داخل Google Cloud Console: " + origin
+
 val LocalOyoSessionReady = staticCompositionLocalOf<(() -> Unit)> { {} }
 val LocalOyoInboxRequest = staticCompositionLocalOf { 0 }
 val LocalOyoJaibCapture = staticCompositionLocalOf<((String) -> String)?> { null }
@@ -77,6 +86,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     val call=postingReader()
     val nativeReady=LocalOyoSessionReady.current
     val googleIdentity=LocalOyoGoogleIdentity.current
+    val originHint=googleOriginHint(LocalOyoSiteOrigin.current?.invoke().orEmpty())
     val receiptReader=LocalOyoReceiptReader.current
     val jaibCapture=LocalOyoJaibCapture.current
     var captureEnabled by remember{mutableStateOf(jaibCapture?.invoke("status")=="enabled")}
@@ -169,8 +179,8 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
         val challenge=api(call,req("googleChallenge")) as JsonObject
         val idToken=try{provider(challenge.str("clientId"),challenge.str("nonce"))}
         catch(e:CancellationException){throw e}
-        catch(_:Exception){onlineError="تعذر فتح تسجيل Google. تحقق من خدمات Google وإعداد OAuth لهذا التطبيق.";return}
-        if(idToken.isBlank()) { onlineError="لم يكتمل اختيار حساب Google."; return }
+        catch(_:Exception){onlineError="تعذر فتح تسجيل Google. تحقق من خدمات Google وإعداد OAuth لهذا التطبيق."+originHint;return}
+        if(idToken.isBlank()) { onlineError="لم يكتمل اختيار حساب Google."+originHint; return }
         api(call,req("googleAuthenticate"){put("nonce",challenge.str("nonce"));put("idToken",idToken)})
         loadAccount()
         success="تم التحقق من هوية Google."

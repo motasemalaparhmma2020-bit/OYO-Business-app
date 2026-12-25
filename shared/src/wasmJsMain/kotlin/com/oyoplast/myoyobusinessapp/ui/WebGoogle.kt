@@ -62,6 +62,9 @@ private external fun jsPushInstallation(): String
 @JsFun("(key) => { try { return globalThis.localStorage.getItem(key) || '' } catch (e) { return '' } }")
 private external fun webStoreGet(key: String): String
 
+@JsFun("() => { try { return globalThis.oyoSiteOrigin ? globalThis.oyoSiteOrigin() : '' } catch (e) { return '' } }")
+private external fun jsSiteOrigin(): String
+
 @JsFun("(key, value) => { try { globalThis.localStorage.setItem(key, value); return true } catch (e) { return false } }")
 private external fun webStoreSet(key: String, value: String): Boolean
 
@@ -91,6 +94,18 @@ private suspend fun js1(fn: String, a: String): String = suspendCancellableCorou
 
 private class WebDriveConfig(val clientId: () -> String)
 
+/** Google rejects the popup for reasons the page cannot observe. Name the reason, and for the
+ *  OAuth origin allow-list state the exact origin the owner has to add in Google Cloud Console. */
+private fun driveAuthorizeFailure(code: String): String {
+    val hint = googleOriginHint(runCatching { jsSiteOrigin() }.getOrNull().orEmpty())
+    return when (code) {
+        "2" -> "الخادم لم يرسل معرّف تطبيق Google (GOOGLE_CLIENT_ID). اضبطه في إعدادات عامل الربط ثم أعد النشر."
+        "3" -> "تعذر تحميل خدمة دخول Google. تحقق من الإنترنت أو من مانع الإعلانات ثم حاول مجددًا."
+        "4" -> "انتهت مهلة انتظار نافذة موافقة Google قبل إكمال الربط." + hint
+        else -> "لم تُمنح موافقة Google على Drive." + hint
+    }
+}
+
 /** Google Sign-In and Google Drive on the web (wasm target), mirroring the Android providers. */
 @Composable
 fun WebGoogleProviders(content: @Composable () -> Unit) {
@@ -117,6 +132,7 @@ fun WebGoogleProviders(content: @Composable () -> Unit) {
                 }
             }
         },
+        LocalOyoSiteOrigin provides { runCatching { jsSiteOrigin() }.getOrNull().orEmpty() },
         LocalGoogleDriveBackup provides drive,
     ) { content() }
 }
@@ -207,8 +223,10 @@ private class WebGoogleDriveBackup(private val config: WebDriveConfig) : GoogleD
         fun authorize(mode: String, onToken: suspend () -> Unit) {
             scope.launch {
                 try {
-                    val ok = js2("oyoDriveAuthorize", clientId(), mode)
-                    if (ok != "1") { failure("لم تُمنح موافقة Google على Drive."); return@launch }
+                    val id = clientId()
+                    if (id.isBlank()) { failure(driveAuthorizeFailure("2")); return@launch }
+                    val status = js2("oyoDriveAuthorize", id, mode)
+                    if (status != "1") { failure(driveAuthorizeFailure(status)); return@launch }
                     work.withLock {
                         check(book.canManage())
                         onToken()

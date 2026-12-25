@@ -49,6 +49,8 @@ import com.oyoplast.myoyobusinessapp.data.YemenRegions
 import com.oyoplast.myoyobusinessapp.ui.ExchangeException
 import com.oyoplast.myoyobusinessapp.ui.LocalGoogleDriveBackup
 import com.oyoplast.myoyobusinessapp.ui.LocalOyoGoogleIdentity
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoSiteOrigin
+import com.oyoplast.myoyobusinessapp.ui.googleOriginHint
 import com.oyoplast.myoyobusinessapp.ui.api
 import com.oyoplast.myoyobusinessapp.ui.oyoPhone
 import com.oyoplast.myoyobusinessapp.ui.postingReader
@@ -77,6 +79,7 @@ internal fun OnboardingScreen(
 ) {
     val call = postingReader()
     val googleIdentity = LocalOyoGoogleIdentity.current
+    val originHint = googleOriginHint(LocalOyoSiteOrigin.current?.invoke().orEmpty())
     val googleDrive = LocalGoogleDriveBackup.current
     val scope = rememberCoroutineScope()
     val hasGoogle = googleIdentity != null
@@ -155,9 +158,9 @@ internal fun OnboardingScreen(
         val idToken = try { provider(challenge.str("clientId"), challenge.str("nonce")) }
         catch (e: CancellationException) { throw e }
         catch (_: Exception) {
-            error = "تعذر فتح تسجيل Google. تحقق من خدمات Google وإعداد OAuth لهذا التطبيق."; return false
+            error = "تعذر فتح تسجيل Google. تحقق من خدمات Google وإعداد OAuth لهذا التطبيق." + originHint; return false
         }
-        if (idToken.isBlank()) { error = "لم يكتمل اختيار حساب Google."; return false }
+        if (idToken.isBlank()) { error = "لم يكتمل اختيار حساب Google." + originHint; return false }
         api(call, req("googleAuthenticate") { put("nonce", challenge.str("nonce")); put("idToken", idToken) })
         googleLinked = true
         return true
