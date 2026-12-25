@@ -46,7 +46,7 @@ internal object BusinessSnapshotCodec {
             list(i.items) { item ->
                 put(item.productId); put(item.productName); put(item.quantity); put(item.unitPrice); put(item.total); nullable(item.postedCost?.toString())
             }
-            put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name); put(i.taxAmount); put(i.notes); nullable(i.dueDate)
+            put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name); put(i.taxAmount); put(i.notes); nullable(i.dueDate?.toString())
         }
         list(state.vouchers) { v ->
             put(v.id); put(v.type.name); nullable(v.contactId); nullable(v.contactName)
