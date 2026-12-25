@@ -1,6 +1,7 @@
 package com.oyoplast.myoyobusinessapp.ui
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.put
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -639,7 +640,12 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 },"business",{ open(it) }, onQuickAdd = if (staff) null else ({ quickAdd = true }))
                             }
                         }
-                        if(assistantOpen&&!staff) OyoAssistantChat(repository,null,false){assistantOpen=false}
+                        if(assistantOpen&&!staff) OyoAssistantChat(repository,null,false, askCloud = { q ->
+                            runCatching {
+                                val body = api(call, req("assistantChat") { put("q", q) })
+                                (body as? JsonObject)?.str("text")
+                            }.getOrNull()
+                        }) { assistantOpen=false }
                         pendingTab?.let { next ->
                             AlertDialog(onDismissRequest={pendingTab=null},title={Text("لديك سلة مفتوحة")},
                                 text={Text("أكمل البيع أو ألغِ السلة قبل المغادرة.")},

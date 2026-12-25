@@ -28,6 +28,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.oyoplast.myoyobusinessapp.data.*
 import com.oyoplast.myoyobusinessapp.model.ChatMessage
 import com.oyoplast.myoyobusinessapp.model.ChatSession
+import kotlinx.coroutines.launch
 import com.oyoplast.myoyobusinessapp.ui.screens.Glyph
 import com.oyoplast.myoyobusinessapp.ui.screens.OyoChip
 import com.oyoplast.myoyobusinessapp.ui.theme.*
@@ -37,7 +38,7 @@ private data class ChatLine(val fromUser: Boolean, val text: String)
 /** Chat surface for the five local OYO agents. Works offline; no data leaves the device. */
 @Composable
 internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalRepository?,
-    individual: Boolean, close: () -> Unit) {
+    individual: Boolean, askCloud: (suspend (String) -> String?)? = null, close: () -> Unit) {
     val context = remember(business, personal, individual) {
         AssistantContext(business = if(individual)null else business, personal = if(individual)personal else null, individual = individual)
     }
@@ -47,6 +48,7 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
     var sessionId by remember { mutableStateOf("") }
     var showChats by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf<SaleDraft?>(null) }
+    val scope = rememberCoroutineScope()
     fun persist() {
         val repo = store ?: return
         if (messages.isEmpty()) return
@@ -111,6 +113,17 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
         store?.let { repo -> OyoAssistant.draftSale(trimmed, repo.products)?.let { draft = it } }
         input = ""
         persist()
+        // OYO-AI-01 (B): when the offline templates do not recognise the wording and the server
+        // has a model bound, ask it once; without internet or without a binding nothing changes.
+        if (reply.text.startsWith("يمكنني شرح") && askCloud != null) {
+            scope.launch {
+                val cloud = runCatching { askCloud(trimmed) }.getOrNull()
+                if (!cloud.isNullOrBlank()) {
+                    messages.add(ChatLine(false, cloud))
+                    persist()
+                }
+            }
+        }
     }
 
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
