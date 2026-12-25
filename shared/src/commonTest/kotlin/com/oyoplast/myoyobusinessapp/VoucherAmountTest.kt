@@ -7,7 +7,7 @@ import kotlin.test.*
 class VoucherAmountTest {
     @Test fun typedRialsPostUnchanged() {
         assertEquals(5_000_000L, voucherAmountMinor("50000"))
-        assertEquals(1_500L, voucherAmountMinor("15.5"))
+        assertEquals(1_550L, voucherAmountMinor("15.5"))
         assertNull(voucherAmountMinor(""))
         assertNull(voucherAmountMinor("abc"))
     }
