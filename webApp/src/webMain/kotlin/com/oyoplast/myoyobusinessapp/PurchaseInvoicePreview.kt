@@ -58,10 +58,13 @@ fun PurchaseInvoicePreview() {
         warehouse = "المخزن الرئيسي", currency = "ريال يمني", rate = null,
         supplier = "صدام الضيفي للطباعة", date = "2026-12-26", number = "252", notes = "لون واحد جهتين ذهبي",
         itemQuery = "", lines = lines,
-        discount = "0", tax = "15", otherCosts = "0", paid = "0",
+        discount = "0", tax = "15", otherCosts = "0",
+        paid = preview?.total?.let { fmt(it) } ?: "—",
         net = preview?.total?.let { fmt(it) } ?: "—",
-        remaining = preview?.total?.let { fmt(it) } ?: "—",
-        canSave = lines.isNotEmpty(), error = null
+        remaining = "0",
+        canSave = lines.isNotEmpty(), error = null,
+        taxAmount = preview?.tax?.let { fmt(it) } ?: "0",
+        discountEnabled = false, otherCostsEnabled = false
     )
     OyoTheme { PurchaseInvoiceScreen(ui = ui, onChange = {}, onAction = {}, onLineClick = {}) }
 }

@@ -2,35 +2,49 @@
 
 package com.oyoplast.myoyobusinessapp.ui.screens
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.parsePersonalMoney
 import com.oyoplast.myoyobusinessapp.data.personalDate
 import com.oyoplast.myoyobusinessapp.model.InvoiceItem
+import com.oyoplast.myoyobusinessapp.model.Product
 import kotlin.time.Clock
 
+private fun quantityText(quantity: Double): String =
+    if (quantity % 1.0 == 0.0) quantity.toLong().toString() else quantity.toString()
+
+private fun moneyText(minor: Long): String = minor.rials().substringBefore(" ")
+
 /**
- * OYO-PUR-01: hosts the supplied [PurchaseInvoiceScreen] with what the repository supports today.
- * Only fields that have a posting function are editable. Item lines, supplier picker, warehouse /
- * currency / date pickers and the quantity dialog are intentionally not implemented yet (design
- * pending approval), so they are disabled and say so. Net and remaining come from
- * [BusinessRepository.previewPurchaseTotals], the same arithmetic the posting uses.
+ * OYO-PUR-01: hosts the supplied [PurchaseInvoiceScreen]. Supplier and item pickers and the
+ * quantity sheet are the approved designs (أ)(ب)(ج). Saving is still not wired on purpose.
+ * Net, tax and remaining come from [BusinessRepository.previewPurchaseTotals] — the same
+ * arithmetic the posting uses. Cash forces paid = net; credit starts at 0 and is editable.
  */
 @Composable
 internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: () -> Unit) {
     var credit by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
-    var paid by remember { mutableStateOf("") }
+    var number by remember { mutableStateOf("") }
+    var paidInput by remember { mutableStateOf("") }
+    var supplierId by remember { mutableStateOf<String?>(null) }
+    var itemQuery by remember { mutableStateOf("") }
+    var items by remember { mutableStateOf(listOf<InvoiceItem>()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var showSupplier by remember { mutableStateOf(false) }
+    var showItem by remember { mutableStateOf(false) }
+    var qtyProduct by remember { mutableStateOf<Product?>(null) }
+    var editingIndex by remember { mutableStateOf(-1) }
 
+    val supplier = repository.contacts.firstOrNull { it.id == supplierId }
     val warehouse = repository.warehouses.firstOrNull { it.id == "MAIN" } ?: repository.warehouses.first()
-    // No line can be added until the item picker + quantity dialog are approved.
-    val items: List<InvoiceItem> = emptyList()
     val preview = repository.previewPurchaseTotals(items)
     val total = preview?.total
-    // parsePersonalMoney returns minor units (1 rial = 100), the same unit Money uses.
-    val paidMinor = parsePersonalMoney(paid) ?: 0L
-    val remaining = if (total != null && paidMinor <= total) (total - paidMinor).rials().substringBefore(" ") else "—"
+    val netText = total?.let { moneyText(it) } ?: "—"
+    val paidMinor = if (!credit) (total ?: 0L) else (parsePersonalMoney(paidInput) ?: 0L)
+    val remaining = if (total != null && paidMinor <= total) moneyText(total - paidMinor) else "—"
     val taxText = if (repository.taxRateBp % 100L == 0L) (repository.taxRateBp / 100L).toString()
         else (repository.taxRateBp / 100.0).toString()
 
@@ -40,51 +54,104 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
         warehouse = warehouse.name,
         currency = "ريال يمني",
         rate = null,
-        supplier = "",
+        supplier = supplier?.name.orEmpty(),
         date = personalDate(Clock.System.now().toEpochMilliseconds()),
-        number = "",
+        number = number,
         notes = notes,
-        itemQuery = "",
-        lines = emptyList(),
+        itemQuery = itemQuery,
+        lines = items.mapIndexed { index, item ->
+            PurchaseLine(index.toString(), item.productName, quantityText(item.quantity), moneyText(item.unitPrice), moneyText(item.total))
+        },
         discount = "0",
         tax = taxText,
         otherCosts = "0",
-        paid = paid,
-        net = total?.rials()?.substringBefore(" ") ?: "—",
+        paid = if (!credit) (if (total != null) netText else "") else paidInput,
+        net = netText,
         remaining = remaining,
         canSave = false,
-        error = error
+        error = error,
+        taxAmount = preview?.tax?.let { moneyText(it) } ?: "0",
+        discountEnabled = false,
+        otherCostsEnabled = false
     )
 
-    PurchaseInvoiceScreen(
-        ui = ui,
-        onChange = { next ->
-            if (next.isReturn) error = "مرتجع الشراء غير مدعوم: لا توجد دالة ترحيل لمرتجع شراء جديد"
-            else {
-                credit = next.credit
-                notes = next.notes
-                paid = next.paid.filter { it.isDigit() || it == '.' }
-                error = null
+    Box(Modifier.fillMaxSize()) {
+        PurchaseInvoiceScreen(
+            ui = ui,
+            onChange = { next ->
+                if (next.isReturn) error = "مرتجع الشراء غير مدعوم: لا توجد دالة ترحيل لمرتجع شراء جديد"
+                else {
+                    credit = next.credit
+                    notes = next.notes
+                    number = next.number
+                    itemQuery = next.itemQuery
+                    if (next.credit) paidInput = next.paid.filter { it.isDigit() || it == '.' }
+                    error = null
+                }
+            },
+            onAction = { action ->
+                when (action) {
+                    PurchaseAction.Back -> onBack()
+                    PurchaseAction.Save -> error = "الحفظ غير مربوط بعد: بانتظار اعتماد اللقطات"
+                    PurchaseAction.PickSupplier -> showSupplier = true
+                    PurchaseAction.AddItem -> showItem = true
+                    PurchaseAction.PickWarehouse -> error = "اختيار المخزن يحتاج اعتمادًا"
+                    PurchaseAction.PickCurrency -> error = "اختيار العملة يحتاج اعتمادًا"
+                    PurchaseAction.PickDate -> error = "تغيير التاريخ غير مدعوم: دالة الترحيل لا تستقبل تاريخًا"
+                    PurchaseAction.PickImage -> error = "إرفاق صورة يحتاج اعتمادًا"
+                    PurchaseAction.Print, PurchaseAction.Pdf, PurchaseAction.Thermal ->
+                        error = "الطباعة غير متاحة قبل حفظ الفاتورة"
+                    PurchaseAction.Share, PurchaseAction.Sms, PurchaseAction.WhatsApp ->
+                        error = "الإرسال غير متاح قبل حفظ الفاتورة"
+                    PurchaseAction.Search, PurchaseAction.Delete ->
+                        error = "هذا الإجراء يخص فاتورة محفوظة"
+                }
+            },
+            onLineClick = { line ->
+                val index = line.id.toIntOrNull()
+                val item = index?.let { items.getOrNull(it) }
+                val product = item?.let { wanted -> repository.products.firstOrNull { it.id == wanted.productId } }
+                if (index != null && item != null) {
+                    editingIndex = index
+                    qtyProduct = product
+                    if (product == null) error = "الصنف غير موجود في المخزون"
+                }
             }
-        },
-        onAction = { action ->
-            when (action) {
-                PurchaseAction.Back -> onBack()
-                PurchaseAction.Save -> error = "لا يمكن الحفظ: لا توجد أصناف (اختيار الصنف ونافذة الكمية قيد التصميم)"
-                PurchaseAction.PickSupplier -> error = "اختيار المورد قيد التصميم — يحتاج اعتمادك"
-                PurchaseAction.AddItem -> error = "اختيار الصنف قيد التصميم — يحتاج اعتمادك"
-                PurchaseAction.PickWarehouse -> error = "اختيار المخزن قيد التصميم — يحتاج اعتمادك"
-                PurchaseAction.PickCurrency -> error = "اختيار العملة قيد التصميم — يحتاج اعتمادك"
-                PurchaseAction.PickDate -> error = "تغيير التاريخ غير مدعوم: دالة الترحيل لا تستقبل تاريخًا"
-                PurchaseAction.PickImage -> error = "إرفاق صورة قيد التصميم — يحتاج اعتمادك"
-                PurchaseAction.Print, PurchaseAction.Pdf, PurchaseAction.Thermal ->
-                    error = "الطباعة غير متاحة قبل حفظ الفاتورة"
-                PurchaseAction.Share, PurchaseAction.Sms, PurchaseAction.WhatsApp ->
-                    error = "الإرسال غير متاح قبل حفظ الفاتورة"
-                PurchaseAction.Search, PurchaseAction.Delete ->
-                    error = "هذا الإجراء يخص فاتورة محفوظة"
-            }
-        },
-        onLineClick = { error = "تعديل السطر يحتاج نافذة الكمية — قيد التصميم" }
-    )
+        )
+
+        if (showSupplier) {
+            SupplierPickerSheet(
+                repository = repository,
+                onPick = { picked -> supplierId = picked.id; showSupplier = false; error = null },
+                onClose = { showSupplier = false }
+            )
+        }
+        if (showItem) {
+            ItemPickerSheet(
+                repository = repository,
+                initialQuery = itemQuery,
+                onPick = { product -> showItem = false; editingIndex = -1; qtyProduct = product; error = null },
+                onClose = { showItem = false }
+            )
+        }
+        qtyProduct?.let { product ->
+            val editing = editingIndex >= 0 && editingIndex < items.size
+            val current = if (editing) items[editingIndex] else null
+            QuantitySheet(
+                name = product.name,
+                initialQty = current?.let { quantityText(it.quantity) } ?: "1",
+                initialPrice = moneyText(current?.unitPrice ?: product.buyPrice).replace(",", ""),
+                confirmLabel = if (editing) "تعديل" else "إضافة",
+                onConfirm = { qty, price, lineTotal ->
+                    val line = InvoiceItem(product.id, product.name, qty, price, lineTotal)
+                    items = if (editing) items.toMutableList().also { it[editingIndex] = line } else items + line
+                    qtyProduct = null
+                    editingIndex = -1
+                    itemQuery = ""
+                    error = null
+                },
+                onClose = { qtyProduct = null; editingIndex = -1 }
+            )
+        }
+    }
 }

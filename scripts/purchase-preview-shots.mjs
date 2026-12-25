@@ -25,13 +25,15 @@ const server = http.createServer(async (req, res) => {
 await new Promise(resolve => server.listen(8099, '127.0.0.1', resolve))
 await mkdir('shots', {recursive: true})
 const browser = await chromium.launch()
-for (const [width, height] of [[360, 800], [411, 891]]) {
+// 360x420 simulates the software keyboard covering the lower part of a 360x800 screen
+// (headless Chromium has no soft keyboard); see the report for what is only simulated.
+for (const [width, height, name] of [[360, 800, '360'], [411, 891, '411'], [360, 420, '360-keyboard']]) {
   const context = await browser.newContext({viewport: {width, height}, deviceScaleFactor: 3, isMobile: true, hasTouch: true})
   const page = await context.newPage()
   page.on('pageerror', error => console.log('pageerror:', error.message))
   await page.goto('http://127.0.0.1:8099/?preview=purchase', {waitUntil: 'load'})
   await page.waitForTimeout(7000)
-  await page.screenshot({path: `shots/purchase-${width}.png`})
+  await page.screenshot({path: `shots/purchase-${name}.png`})
   console.log('shot', width, height)
   await context.close()
 }

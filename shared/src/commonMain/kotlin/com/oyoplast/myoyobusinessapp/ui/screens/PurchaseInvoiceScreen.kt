@@ -43,7 +43,11 @@ data class PurchaseUi(
     val itemQuery: String, val lines: List<PurchaseLine>,
     val discount: String, val tax: String, val otherCosts: String, val paid: String,
     val net: String, val remaining: String,
-    val canSave: Boolean, val error: String?
+    val canSave: Boolean, val error: String?,
+    // OYO-PUR-02: additions from the review — tax amount under net, discount/other costs shown disabled.
+    val taxAmount: String = "",
+    val discountEnabled: Boolean = false,
+    val otherCostsEnabled: Boolean = false
 )
 
 enum class PurchaseAction {
@@ -70,28 +74,29 @@ fun PurchaseInvoiceScreen(
                     Text("مرتجع", color = Ink)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pick(ui.currency, Modifier.weight(1f)) { onAction(PurchaseAction.PickCurrency) }
+                    Pick(ui.currency, Modifier.weight(1f), height = 32) { onAction(PurchaseAction.PickCurrency) }
                     if (ui.rate != null) Field(ui.rate, "سعر الصرف", Modifier.weight(1f), true) { onChange(ui.copy(rate = it)) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pick(ui.supplier.ifBlank { "اختر المورد" }, Modifier.weight(1f)) { onAction(PurchaseAction.PickSupplier) }
+                    Pick(ui.supplier.ifBlank { "اختر المورد" }, Modifier.weight(1f), caption = "المورد") { onAction(PurchaseAction.PickSupplier) }
                     Pick(ui.date, Modifier.width(120.dp)) { onAction(PurchaseAction.PickDate) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Field(ui.number, "رقم", Modifier.width(88.dp)) { onChange(ui.copy(number = it)) }
-                    Field(ui.notes, "ملاحظات", Modifier.weight(1f)) { onChange(ui.copy(notes = it)) }
+                    Field(ui.number, "", Modifier.width(88.dp), label = "#") { onChange(ui.copy(number = it)) }
+                    Field(ui.notes, "", Modifier.weight(1f), label = "ملاحظات") { onChange(ui.copy(notes = it)) }
                     TextButton({ onAction(PurchaseAction.PickImage) }) { Text("صورة") }
                 }
             }
             PurchaseCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
                     Field(ui.itemQuery, "اكتب اسم الصنف أو الباركود", Modifier.weight(1f)) { onChange(ui.copy(itemQuery = it)) }
-                    Button({ onAction(PurchaseAction.AddItem) }, Modifier.size(48.dp), contentPadding = PaddingValues(0.dp)) {
-                        Text("+", fontSize = 24.sp)
+                    Button({ onAction(PurchaseAction.AddItem) }, Modifier.size(40.dp), contentPadding = PaddingValues(0.dp)) {
+                        Text("+", fontSize = 22.sp)
                     }
                 }
             }
             Cells("الصنف", "الكمية", "السعر", "الإجمالي", header = true)
+            HorizontalDivider(color = Line)
             LazyColumn(Modifier.weight(1f).background(Color.White)) {
                 items(ui.lines, key = { it.id }) { line ->
                     Cells(line.name, line.qty, line.price, line.total, onClick = { onLineClick(line) })
@@ -112,7 +117,7 @@ private fun TopBar(ui: PurchaseUi, onAction: (PurchaseAction) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            if (ui.isReturn) "مرتجع شراء" else "فاتورة شراء",
+            if (ui.isReturn) "مرتجع شراء" else if (ui.credit) "شراء آجل" else "شراء نقدي",
             Modifier.weight(1f).padding(start = 12.dp),
             color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1
         )
@@ -155,26 +160,31 @@ private fun PurchaseCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Pick(label: String, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(40.dp).clickable(onClick = onClick), contentAlignment = Alignment.CenterStart) {
-        Text(label, Modifier.padding(horizontal = 4.dp), color = Ink, maxLines = 1)
+private fun Pick(label: String, modifier: Modifier, height: Int = 40, caption: String? = null, onClick: () -> Unit) {
+    Column(modifier.height(height.dp).clickable(onClick = onClick), verticalArrangement = Arrangement.Center) {
+        if (caption != null) Text(caption, fontSize = 10.sp, color = Muted, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f, fill = false), color = Ink, maxLines = 1, fontSize = 15.sp)
+            Text(" ▾", color = Muted, fontSize = 12.sp)
+        }
     }
 }
 
 @Composable
-private fun Field(value: String, hint: String, modifier: Modifier, number: Boolean = false, onValue: (String) -> Unit) {
+private fun Field(value: String, hint: String, modifier: Modifier, number: Boolean = false, label: String? = null, height: Int = 40, enabled: Boolean = true, onValue: (String) -> Unit) {
     BasicTextField(
-        value = value, onValueChange = onValue, singleLine = true,
-        textStyle = TextStyle(color = Ink, fontSize = 15.sp),
+        value = value, onValueChange = { if (enabled) onValue(it) }, singleLine = true, enabled = enabled,
+        textStyle = TextStyle(color = if (enabled) Ink else Muted, fontSize = 15.sp),
         keyboardOptions = KeyboardOptions(keyboardType = if (number) KeyboardType.Decimal else KeyboardType.Text),
-        modifier = modifier.height(40.dp).padding(horizontal = 4.dp),
+        modifier = modifier.height(height.dp).padding(horizontal = 4.dp),
         decorationBox = { inner ->
             Column(verticalArrangement = Arrangement.Center, modifier = Modifier.fillMaxHeight()) {
+                if (label != null) Text(label, fontSize = 10.sp, color = Muted, maxLines = 1)
                 Box {
-                    if (value.isEmpty()) Text(hint, color = Muted, fontSize = 14.sp, maxLines = 1)
+                    if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Muted, fontSize = 14.sp, maxLines = 1)
                     inner()
                 }
-                HorizontalDivider(Modifier.padding(top = 4.dp), color = Line)
+                HorizontalDivider(Modifier.padding(top = 2.dp), color = if (enabled) Line else Line.copy(alpha = 0.5f))
             }
         }
     )
@@ -201,18 +211,19 @@ private fun Cells(name: String, qty: String, price: String, total: String, heade
 private fun Footer(ui: PurchaseUi, onChange: (PurchaseUi) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color.White).border(1.dp, Blue).padding(horizontal = 12.dp, vertical = 4.dp)) {
         if (ui.error != null) Text(ui.error, color = Color(0xFFDC2626), fontSize = 13.sp)
-        Entry("الخصم", ui.discount, "الأصناف", ui.lines.size.toString()) { onChange(ui.copy(discount = it)) }
+        Entry("الخصم", ui.discount, "الأصناف", ui.lines.size.toString(), editable = ui.discountEnabled) { onChange(ui.copy(discount = it)) }
         Entry("الضريبة %", ui.tax, "الصافي", ui.net) { onChange(ui.copy(tax = it)) }
-        Entry("تكاليف أخرى", ui.otherCosts, "", "") { onChange(ui.copy(otherCosts = it)) }
-        Entry("المدفوع", ui.paid, "المتبقي", ui.remaining) { onChange(ui.copy(paid = it)) }
+        Entry("تكاليف أخرى", ui.otherCosts, "مبلغ الضريبة", ui.taxAmount, editable = ui.otherCostsEnabled) { onChange(ui.copy(otherCosts = it)) }
+        Entry("المدفوع", ui.paid, "المتبقي", ui.remaining, editable = ui.credit) { onChange(ui.copy(paid = it)) }
     }
 }
 
 @Composable
-private fun Entry(label: String, value: String, resultLabel: String, result: String, onValue: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun Entry(label: String, value: String, resultLabel: String, result: String, editable: Boolean = true, onValue: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(88.dp), color = Muted, fontSize = 13.sp)
-        Field(value, "0", Modifier.width(80.dp), true, onValue)
+        if (editable) Field(value, "0", Modifier.width(80.dp), true, height = 36, onValue = onValue)
+        else Text(value.ifBlank { "0" }, Modifier.width(80.dp).padding(horizontal = 4.dp), color = Muted, fontSize = 14.sp)
         Spacer(Modifier.weight(1f))
         Text(resultLabel, color = Muted, fontSize = 13.sp)
         Text(result, Modifier.padding(start = 8.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
