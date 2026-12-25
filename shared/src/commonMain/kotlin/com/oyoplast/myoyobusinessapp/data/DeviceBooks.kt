@@ -72,6 +72,20 @@ class DeviceBooks(private val open: (String) -> BusinessStore) {
         return index.compareAndSet(old,(rows+"$id:$name").joinToString("\n"))
     }
 
+    /** OYO-DEL-01: delete one extra shop: drop it from the list, clear its stored book and its
+     *  recent pointer. Other shops and the main book are untouched. Returns false if it is missing. */
+    fun removeShop(id: String): Boolean {
+        require(Regex("shop_[a-f0-9]+_[a-f0-9]+").matches(id))
+        val old = index.load()
+        val rows = old?.split('\n').orEmpty().filter { it.isNotBlank() }
+        if (rows.none { it.substringBefore(':') == id }) return false
+        val next = rows.filterNot { it.substringBefore(':') == id }.joinToString("\n")
+        if (!index.compareAndSet(old, next)) return false
+        if (recent.load() == id) recent.compareAndSet(id, "")
+        runCatching { val store = open(id); store.compareAndSet(store.load(), "") }
+        return true
+    }
+
     fun shop(id: String): BusinessStore {
         require(Regex("shop_[a-f0-9]+_[a-f0-9]+").matches(id))
         require(names().any { it.substringBefore(':') == id })

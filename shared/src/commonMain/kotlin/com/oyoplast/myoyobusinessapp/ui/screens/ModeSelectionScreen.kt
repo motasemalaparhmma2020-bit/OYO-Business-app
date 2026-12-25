@@ -58,7 +58,9 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
     var naming by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    val entries = remember(books, naming) { runCatching { books?.names().orEmpty() } }
+    var refresh by remember { mutableStateOf(0) }
+    var deleting by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val entries = remember(books, naming, refresh) { runCatching { books?.names().orEmpty() } }
     val switching = current != null && !adding
     AccountFrame {
         if (current != null) TextButton({ if (adding) adding=false else onOpen(current) },
@@ -86,6 +88,13 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
             entries.getOrNull().orEmpty().forEach { row ->
                 val id=row.substringBefore(':')
                 AccountChoice(id,row.substringAfter(':'),"فرع تجاري مستقل","store",true,id==current) { onOpen(id) }
+                if (id.startsWith("shop_")) {
+                    Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.End) {
+                        TextButton({ deleting = id to row.substringAfter(':') }) {
+                            Text("حذف المحل", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                        }
+                    }
+                }
             }
             if (entries.isFailure) Text("تعذّر تحميل قائمة المحلات الإضافية")
             if (books!=null) BigButton({adding=true},variant=OyoButtonVariant.Outline) {
@@ -134,6 +143,18 @@ internal fun ModeSelectionScreen(current: String?, personalName: String, books: 
                 .onFailure { error=true }
         }){ Text("إضافة") }},
         dismissButton={TextButton({naming=false}){Text("إلغاء")}})
+    deleting?.let { (id, label) ->
+        AlertDialog(onDismissRequest = { deleting = null }, title = { Text("حذف " + label) },
+            text = { Text("سيُحذف المحل وبياناته المحفوظة على هذا الجهاز نهائيًا، ولا يمكن التراجع. بقية المحلات لا تتأثر.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ok = runCatching { books?.removeShop(id) }.getOrDefault(false)
+                    deleting = null
+                    if (ok) { refresh++ } else { error = true }
+                }) { Text("حذف نهائي", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("رجوع") } })
+    }
 }
 
 @Composable
