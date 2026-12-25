@@ -70,7 +70,11 @@ data class Invoice(
     /** OYO-INV-02 (B6): free note shown on the printed invoice. */
     val notes: String = "",
     /** OYO-INV-02 (B6): payment due date (epoch millis), null for cash or undated credit. */
-    val dueDate: Long? = null
+    val dueDate: Long? = null,
+    /** OYO-LIFECYCLE-01 (B6): why the document was cancelled; empty unless CANCELLED. */
+    val cancelReason: String = "",
+    /** OYO-LIFECYCLE-01 (B6): when the reversal was posted, null unless CANCELLED. */
+    val cancelledAt: Long? = null
 ) {
     enum class InvoiceType { SALE, PURCHASE, SALE_RETURN, PURCHASE_RETURN }
     enum class InvoiceStatus { COMPLETED, CANCELLED }

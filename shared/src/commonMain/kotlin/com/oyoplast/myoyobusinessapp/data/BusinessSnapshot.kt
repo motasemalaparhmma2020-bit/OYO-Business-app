@@ -27,7 +27,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-12")
+        put("OYO-BUSINESS-13")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -47,6 +47,7 @@ internal object BusinessSnapshotCodec {
                 put(item.productId); put(item.productName); put(item.quantity); put(item.unitPrice); put(item.total); nullable(item.postedCost?.toString())
             }
             put(i.totalAmount); put(i.paidAmount); put(i.discount); put(i.timestamp); put(i.status.name); put(i.taxAmount); put(i.notes); nullable(i.dueDate?.toString())
+            put(i.cancelReason); nullable(i.cancelledAt?.toString())
         }
         list(state.vouchers) { v ->
             put(v.id); put(v.type.name); nullable(v.contactId); nullable(v.contactName)
@@ -79,10 +80,13 @@ internal object BusinessSnapshotCodec {
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
         val version = get()
-        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4", "OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) { "Unsupported business snapshot schema" }
+        // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
+        val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
+        require(v != null) { "Unsupported business snapshot schema" }
+        require(v in 1..13) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
-            if (version in listOf("OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) base.copy(
+            if (v >= 7) base.copy(
                 description = get(),
                 imageUrls = list { get() },
                 packageUnit = get(),
@@ -93,7 +97,7 @@ internal object BusinessSnapshotCodec {
                 semiWholesalePrice = long(),
                 minimumStock = double(),
                 published = long() == 1L,
-                expiryDate = if (version in listOf("OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) nullable()?.toLong() else null
+                expiryDate = if (v >= 9) nullable()?.toLong() else null
             ) else base
         }
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
@@ -101,10 +105,11 @@ internal object BusinessSnapshotCodec {
             val id = get(); val type = Invoice.InvoiceType.valueOf(get())
             val contactId = nullable(); val contactName = nullable()
             val items = list { InvoiceItem(get(), get(), double(), long(), long(),
-                if (version != "OYO-BUSINESS-1") nullable()?.toLong() else null) }
+                if (v > 1) nullable()?.toLong() else null) }
             var created = Invoice(id, type, contactId, contactName, items, long(), long(), long(), long(), Invoice.InvoiceStatus.valueOf(get()))
-            if (version in listOf("OYO-BUSINESS-11","OYO-BUSINESS-12")) created = created.copy(taxAmount = long())
-            if (version == "OYO-BUSINESS-12") { val note = get(); created = created.copy(notes = note, dueDate = nullable()?.toLongOrNull()) }
+            if (v >= 11) created = created.copy(taxAmount = long())
+            if (v >= 12) { val note = get(); created = created.copy(notes = note, dueDate = nullable()?.toLongOrNull()) }
+            if (v >= 13) { val reason = get(); created = created.copy(cancelReason = reason, cancelledAt = nullable()?.toLongOrNull()) }
             created
         }
         val vouchers = list {
@@ -114,27 +119,27 @@ internal object BusinessSnapshotCodec {
             val id = get(); val timestamp = long(); val description = get()
             JournalEntry(id, timestamp, description, list { JournalLine(get(), get(), long(), long()) })
         }
-        val closedThrough = if (version != "OYO-BUSINESS-1") long() else -1L
+        val closedThrough = if (v > 1) long() else -1L
         require(closedThrough >= -1L)
-        val warehouses = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) list { Warehouse(get(), get()) } else emptyList()
-        val transfers = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
-        val fx=if(version in listOf("OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
-        val currencyCash=if(version in listOf("OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) CurrencyCashCodec.decode(get()) else CurrencyCashBook()
-        val fxInvoices=if(version in listOf("OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12"))list{
+        val warehouses = if (v >= 3) list { Warehouse(get(), get()) } else emptyList()
+        val transfers = if (v >= 3) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
+        val fx=if(v >= 4) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
+        val currencyCash=if(v >= 5) CurrencyCashCodec.decode(get()) else CurrencyCashBook()
+        val fxInvoices=if(v >= 6)list{
             val id=get();val code=get();val rate=long();val discount=long();val paid=long()
             InvoiceFx(id,code,rate,list{NativeInvoiceLine(get(),long(),long())},discount,paid)
         }else emptyList()
-        val storeOrders = if (version in listOf("OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) list {
+        val storeOrders = if (v >= 8) list {
             val id = get(); val customerName = get(); val customerPhone = get()
             val lines = list { StoreOrderLine(get(), get(), long().toInt(), long(), long()) }
             StoreOrder(id, customerName, customerPhone, lines, long(), long(), get(),
                 StoreOrder.Status.valueOf(get()), nullable())
         } else emptyList()
-        val accounts = if (version in listOf("OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12")) list {
+        val accounts = if (v >= 10) list {
             ChartAccount(get(), get(), Account.AccountType.valueOf(get()), get().ifBlank { null }, long() == 1L)
         } else emptyList()
-        val taxRate = if (version in listOf("OYO-BUSINESS-11","OYO-BUSINESS-12")) long() else 0L
-        val taxIncl = if (version in listOf("OYO-BUSINESS-11","OYO-BUSINESS-12")) long() == 1L else false
+        val taxRate = if (v >= 11) long() else 0L
+        val taxIncl = if (v >= 11) long() == 1L else false
         require(done()) { "Trailing snapshot data" }
         BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl)
     }

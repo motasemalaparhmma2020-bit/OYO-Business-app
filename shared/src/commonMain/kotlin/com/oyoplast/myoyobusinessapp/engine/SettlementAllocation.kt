@@ -30,7 +30,7 @@ object SettlementAllocation {
         val documentType = if (sale) Invoice.InvoiceType.SALE else Invoice.InvoiceType.PURCHASE
         val voucherType = if (sale) Voucher.VoucherType.RECEIPT else Voucher.VoucherType.PAYMENT
         val documents = invoices.filter {
-            it.type == documentType && it.contactId != null &&
+            it.type == documentType && it.contactId != null && it.status == Invoice.InvoiceStatus.COMPLETED &&
                 it.paidAmount >= 0L && it.totalAmount >= it.paidAmount
         }.sortedWith(compareBy({ it.timestamp }, { it.id }))
         if (documents.isEmpty()) return emptyMap()

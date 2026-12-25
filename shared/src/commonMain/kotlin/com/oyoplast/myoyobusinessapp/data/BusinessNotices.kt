@@ -88,7 +88,8 @@ object BusinessNotices {
     ): List<BusinessNotice> {
         val out = ArrayList<BusinessNotice>()
 
-        invoices.filter { it.id !in exclude }.sortedByDescending { it.timestamp }.take(INVOICE_LIMIT).forEach { invoice ->
+        invoices.filter { it.id !in exclude && it.status == Invoice.InvoiceStatus.COMPLETED }
+            .sortedByDescending { it.timestamp }.take(INVOICE_LIMIT).forEach { invoice ->
             val party = invoice.contactName?.takeIf { it.isNotBlank() }
                 ?: if (invoice.type == Invoice.InvoiceType.SALE || invoice.type == Invoice.InvoiceType.SALE_RETURN) "عميل نقدي" else "مورد"
             val paid = noticePayment(invoice)

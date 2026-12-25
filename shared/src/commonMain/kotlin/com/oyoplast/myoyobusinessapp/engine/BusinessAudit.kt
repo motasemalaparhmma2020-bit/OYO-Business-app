@@ -38,8 +38,17 @@ fun BusinessRepository.auditBusiness(): List<AuditFinding> {
         }
         val journalIds = entries.map { it.id }.toSet()
         for (invoice in invoices) {
-            if (invoice.status != Invoice.InvoiceStatus.COMPLETED) continue
-            if ("JE-" + invoice.id !in journalIds) error("INVOICE-" + invoice.id, "فاتورة دون قيد رئيسي: " + invoice.id)
+            when (invoice.status) {
+                Invoice.InvoiceStatus.COMPLETED ->
+                    if ("JE-" + invoice.id !in journalIds) error("INVOICE-" + invoice.id, "فاتورة دون قيد رئيسي: " + invoice.id)
+                // OYO-LIFECYCLE-01: a cancelled document must carry its reversal and no return.
+                Invoice.InvoiceStatus.CANCELLED -> {
+                    if ("JE-CANCEL-" + invoice.id !in journalIds)
+                        error("CANCEL-" + invoice.id, "فاتورة ملغاة دون قيد عكسي: " + invoice.id)
+                    if (linkedReturnInvoices(invoices, invoice.id).isNotEmpty())
+                        error("CANCEL-RET-" + invoice.id, "فاتورة ملغاة لها مرتجع مسجل: " + invoice.id)
+                }
+            }
         }
         for (voucher in vouchers) {
             if ("JE-VCH-" + voucher.id !in journalIds) error("VOUCHER-" + voucher.id, "سند دون قيد: " + voucher.id)

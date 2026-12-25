@@ -245,7 +245,9 @@ object OyoAssistant {
         // swallowed by the today branch.
         if (counts(q, "افضل", "اكثر", "الاعلي")) {
             val counts = mutableMapOf<String, Double>()
-            for (invoice in business.invoices.filter { it.type == Invoice.InvoiceType.SALE }) {
+            for (invoice in business.invoices.filter {
+                it.type == Invoice.InvoiceType.SALE && it.status == Invoice.InvoiceStatus.COMPLETED
+            }) {
                 for (item in invoice.items) counts[item.productName] = (counts[item.productName] ?: 0.0) + item.quantity
             }
             val top = counts.entries.sortedByDescending { it.value }.take(10)

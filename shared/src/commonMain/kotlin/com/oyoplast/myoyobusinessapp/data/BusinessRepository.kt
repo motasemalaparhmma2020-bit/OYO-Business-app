@@ -234,6 +234,22 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
     }
 
+    /** Documents are append-only. The one exception is marking a completed document cancelled:
+     *  every other field must stay byte-identical and the cancellation carries a time and a reason. */
+    private fun sameDocument(before: Invoice, after: Invoice): Boolean {
+        if (before == after) return true
+        if (before.status != Invoice.InvoiceStatus.COMPLETED || after.status != Invoice.InvoiceStatus.CANCELLED) return false
+        if (after.cancelledAt == null || after.cancelReason.isBlank()) return false
+        return after.copy(status = before.status, cancelReason = before.cancelReason,
+            cancelledAt = before.cancelledAt) == before
+    }
+
+    private fun sameDocuments(before: List<Invoice>, after: List<Invoice>): Boolean {
+        if (after.size < before.size) return false
+        for (index in before.indices) if (!sameDocument(before[index], after[index])) return false
+        return true
+    }
+
     // The staged repository cannot change visible data. Publish only after durable save.
     // Local posts and remote updates share the same durable compare-and-set boundary.
     private fun transact(permission: BusinessAction, action: BusinessRepository.() -> Boolean): Boolean {
@@ -247,7 +263,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val state = staged.snapshot()
             if (state.fxInvoices.take(before.fxInvoices.size)!=before.fxInvoices || !state.currencyCash.extends(before.currencyCash) || !state.fx.extends(before.fx) || state.closedThrough < before.closedThrough ||
                 state.journal.take(before.journal.size) != before.journal ||
-                state.invoices.take(before.invoices.size) != before.invoices ||
+                !sameDocuments(before.invoices, state.invoices) ||
                 state.vouchers.take(before.vouchers.size) != before.vouchers ||
                 !validStoreOrderEvolution(before.storeOrders, state.storeOrders) ||
                 state.journal.drop(before.journal.size).any { it.timestamp <= before.closedThrough } ||
@@ -302,7 +318,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             if (state.fxInvoices.take(old.fxInvoices.size)!=old.fxInvoices || !state.currencyCash.extends(old.currencyCash) || !state.fx.extends(old.fx) || state.closedThrough < old.closedThrough ||
                 state.journal.take(old.journal.size) != old.journal ||
                 state.vouchers.take(old.vouchers.size) != old.vouchers ||
-                state.invoices.take(old.invoices.size) != old.invoices ||
+                !sameDocuments(old.invoices, state.invoices) ||
                 !validStoreOrderEvolution(old.storeOrders, state.storeOrders) ||
                 state.stockTransfers.take(old.stockTransfers.size) != old.stockTransfers) return false
             staged.install(state)
@@ -1071,7 +1087,21 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         returnInvoiceInternal(invoiceId, quantities, "RET-P-" + invoiceId + "-" + requestId)
     }
 
-    private fun returnInvoiceInternal(invoiceId: String, quantities: Map<String, Double>, id: String): Boolean {
+    /** OYO-LIFECYCLE-01 (B6): cancel a document nothing has been settled or returned against.
+     *  The original entry is mirrored, stock and party balance return, and the document stays in
+     *  history as CANCELLED with its reason; a retry cannot post the reversal twice. */
+    fun cancelInvoice(invoiceId: String, reason: String): Boolean = transact(BusinessAction.CANCEL) {
+        val clean = reason.trim()
+        if (clean.isEmpty() || clean.length > 200) return@transact false
+        val original = invoices.find { it.id == invoiceId } ?: return@transact false
+        if (original.type != Invoice.InvoiceType.SALE && original.type != Invoice.InvoiceType.PURCHASE) return@transact false
+        val full = original.items.associate { it.productId to it.quantity }
+        if (full.isEmpty() || full.size != original.items.size) return@transact false
+        returnInvoiceInternal(invoiceId, full, "CANCEL-" + invoiceId, clean)
+    }
+
+    private fun returnInvoiceInternal(invoiceId: String, quantities: Map<String, Double>, id: String,
+                                      cancelReason: String? = null): Boolean {
         val original = invoices.find { it.id == invoiceId } ?: return false
         if(invoiceCurrency(invoiceId)!=null)return false
         if (original.type != Invoice.InvoiceType.SALE && original.type != Invoice.InvoiceType.PURCHASE) return false
@@ -1087,6 +1117,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             ?.filter { it.accountId == AccountingEngine.ACC_PURCHASES }
             ?.fold(0L) { sum, line -> checkedAdd(sum, line.debit) } ?: 0L
         val prior = linkedReturns(invoiceId)
+        if (cancelReason != null && (prior.isNotEmpty() || settlementLines(original).isNotEmpty())) return false
         val originalGross = validTotal(original.items,original.id.startsWith("OC:")) ?: return false
         val priorGross = prior.flatMap { it.items }.fold(0L) { sum, item -> checkedAdd(sum, item.total) }
         val priorNet = prior.fold(0L) { sum, inv -> checkedAdd(sum, inv.totalAmount) }
@@ -1187,7 +1218,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         }
         if (!sale && returnedCost != amount) return false
         val timestamp = nowMillis()
-        val description = "مرتجع الفاتورة " + invoiceId
+        val description = if (cancelReason != null) "إلغاء الفاتورة " + invoiceId + " — " + cancelReason
+            else "مرتجع الفاتورة " + invoiceId
         val entries = mutableListOf(JournalEntry("JE-" + id, timestamp, description, lines))
         if (sale && returnedCost > 0L) entries.add(JournalEntry("JE-" + id + "-COGS", timestamp, description,
             listOf(JournalLine(AccountingEngine.ACC_INVENTORY, "", returnedCost, 0L),
@@ -1195,9 +1227,14 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         if (!ledger.postEntries(entries)) return false
         changed.forEach { (index, product) -> productRows[index] = product }
         if (contact != null && debt > 0L) contactRows[contacts.indexOf(contact)] = contact.copy(balance = contact.balance - debt)
-        invoiceRows.add(original.copy(id = id, type = if (sale) Invoice.InvoiceType.SALE_RETURN
-            else Invoice.InvoiceType.PURCHASE_RETURN, items = returnedItems.toList(), totalAmount = net,
-            paidAmount = paid, discount = discountPart, timestamp = timestamp, taxAmount = tax))
+        if (cancelReason != null) {
+            invoiceRows[invoiceRows.indexOf(original)] = original.copy(status = Invoice.InvoiceStatus.CANCELLED,
+                cancelReason = cancelReason, cancelledAt = timestamp)
+        } else {
+            invoiceRows.add(original.copy(id = id, type = if (sale) Invoice.InvoiceType.SALE_RETURN
+                else Invoice.InvoiceType.PURCHASE_RETURN, items = returnedItems.toList(), totalAmount = net,
+                paidAmount = paid, discount = discountPart, timestamp = timestamp, taxAmount = tax))
+        }
         return true
     }
 

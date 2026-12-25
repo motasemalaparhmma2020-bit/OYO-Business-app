@@ -31,7 +31,9 @@ fun linkedReturnInvoices(invoices: List<Invoice>, invoiceId: String): List<Invoi
 }
 
 fun receivableAging(invoices: List<Invoice>, vouchers: List<Voucher>, asOfMillis: Long): List<AgingBucket> {
-    val sales = invoices.filter { it.type == Invoice.InvoiceType.SALE && it.contactId != null }
+    val sales = invoices.filter {
+        it.type == Invoice.InvoiceType.SALE && it.contactId != null && it.status == Invoice.InvoiceStatus.COMPLETED
+    }
     val open = sales.associate { invoice ->
         val returned = linkedReturnInvoices(invoices, invoice.id).sumOf { it.totalAmount - it.paidAmount }
         invoice.id to (invoice.totalAmount - invoice.paidAmount - returned).coerceAtLeast(0L)

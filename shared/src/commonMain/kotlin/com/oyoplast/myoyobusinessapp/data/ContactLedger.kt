@@ -29,7 +29,9 @@ object ContactLedger {
 
     fun rows(repository: BusinessRepository, contact: Contact): List<ContactLedgerRow> {
         val raw = ArrayList<Raw>()
-        repository.invoices.filter { it.contactId == contact.id }.forEach { invoice ->
+        // A cancelled document was reversed by its own entry, so it is history, not a movement.
+        repository.invoices.filter { it.contactId == contact.id && it.status == Invoice.InvoiceStatus.COMPLETED }
+            .forEach { invoice ->
             val paid = invoice.paidAmount.coerceIn(0L, invoice.totalAmount)
             when (invoice.type) {
                 Invoice.InvoiceType.SALE -> {

@@ -27,6 +27,8 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
     var group by remember(initialGroup) { mutableStateOf(initialGroup) }
     var search by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Invoice?>(null) }
+    var cancelling by remember { mutableStateOf<Invoice?>(null) }
+    var cancelReason by remember { mutableStateOf("") }
     var partial by remember { mutableStateOf<Invoice?>(null) }
     var showLock by remember { mutableStateOf(false) }
     var lockCutoff by remember { mutableStateOf<Long?>(null) }
@@ -88,7 +90,10 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                             if(debt.native>0)TextButton({nativeVoucher=invoice.id}){Text("تسوية الفاتورة")}
                             Text("مرتجع العملة الأجنبية غير متاح بعد",fontSize=12.sp,color=OyoCss.mutedForeground)
                         }
-                        if (invoice.type == Invoice.InvoiceType.SALE || invoice.type == Invoice.InvoiceType.PURCHASE) {
+                        if (invoice.status == Invoice.InvoiceStatus.CANCELLED) {
+                            Text("ملغاة" + (if (invoice.cancelReason.isNotBlank()) " — " + invoice.cancelReason else ""),
+                                color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        } else if (invoice.type == Invoice.InvoiceType.SALE || invoice.type == Invoice.InvoiceType.PURCHASE) {
                             val returned = repository.isFullyReturned(invoice.id)
                             if (returned) Text("مرتجعة بالكامل")
                             else if (invoice.timestamp <= repository.closedThrough) Text("الفترة مقفلة")
@@ -96,6 +101,9 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                                 Row {
                                     TextButton(onClick = { pending = invoice; message = "" }) { Text("إرجاع المتبقي") }
                                     TextButton(onClick = { partial = invoice; message = ""; partialError = false }) { Text("مرتجع جزئي") }
+                                }
+                                TextButton(onClick = { cancelling = invoice; cancelReason = ""; message = "" }) {
+                                    Text("إلغاء الفاتورة", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -151,6 +159,22 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                 if (saved) partial = null else partialError = true
             }) { Text("ترحيل المرتجع") } },
             dismissButton = { TextButton(onClick = { partial = null }) { Text("إلغاء") } })
+    }
+    cancelling?.let { invoice ->
+        AlertDialog(onDismissRequest = { cancelling = null }, title = { Text("إلغاء الفاتورة " + invoice.id) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("يُعكس قيد الفاتورة بالكامل، ويعود المخزون والرصيد كما كانا قبلها، وتبقى الفاتورة في السجل بحالة «ملغاة» مع سبب الإلغاء. لا يمكن الإلغاء إذا كان للفاتورة مرتجع أو سند سداد مرتبط بها.")
+                    OutlinedTextField(cancelReason, { cancelReason = it.take(200) }, Modifier.fillMaxWidth(),
+                        singleLine = true, label = { Text("سبب الإلغاء") })
+                }
+            },
+            confirmButton = { TextButton(enabled = cancelReason.isNotBlank(), onClick = {
+                val saved = repository.cancelInvoice(invoice.id, cancelReason)
+                message = if (saved) "تم إلغاء الفاتورة وعكس قيدها." else "رفض الإلغاء: تحقق من وجود مرتجع أو سداد أو قفل فترة."
+                cancelling = null
+            }) { Text("تأكيد الإلغاء") } },
+            dismissButton = { TextButton(onClick = { cancelling = null }) { Text("رجوع") } })
     }
     lockCutoff?.let { cutoff ->
         AlertDialog(onDismissRequest = { lockCutoff = null }, title = { Text("تأكيد قفل الفترة") },
