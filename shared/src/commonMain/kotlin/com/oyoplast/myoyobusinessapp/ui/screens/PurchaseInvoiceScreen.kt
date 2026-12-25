@@ -47,7 +47,8 @@ data class PurchaseUi(
     // OYO-PUR-02: additions from the review — tax amount under net, discount/other costs shown disabled.
     val taxAmount: String = "",
     val discountEnabled: Boolean = false,
-    val otherCostsEnabled: Boolean = false
+    val otherCostsEnabled: Boolean = false,
+    val notice: String? = null
 )
 
 enum class PurchaseAction {
@@ -210,6 +211,7 @@ private fun Cells(name: String, qty: String, price: String, total: String, heade
 @Composable
 private fun Footer(ui: PurchaseUi, onChange: (PurchaseUi) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color.White).border(1.dp, Blue).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        if (ui.notice != null) Text(ui.notice, color = Color(0xFF16A34A), fontSize = 13.sp)
         if (ui.error != null) Text(ui.error, color = Color(0xFFDC2626), fontSize = 13.sp)
         Entry("الخصم", ui.discount, "الأصناف", ui.lines.size.toString(), editable = ui.discountEnabled) { onChange(ui.copy(discount = it)) }
         Entry("الضريبة %", ui.tax, "الصافي", ui.net) { onChange(ui.copy(tax = it)) }

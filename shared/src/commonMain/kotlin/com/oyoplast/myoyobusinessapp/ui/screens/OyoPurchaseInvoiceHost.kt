@@ -38,6 +38,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
     var showItem by remember { mutableStateOf(false) }
     var qtyProduct by remember { mutableStateOf<Product?>(null) }
     var editingIndex by remember { mutableStateOf(-1) }
+    var notice by remember { mutableStateOf<String?>(null) }
 
     val supplier = repository.contacts.firstOrNull { it.id == supplierId }
     val warehouse = repository.warehouses.firstOrNull { it.id == "MAIN" } ?: repository.warehouses.first()
@@ -48,6 +49,8 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
     val remaining = if (total != null && paidMinor <= total) moneyText(total - paidMinor) else "—"
     val taxText = if (repository.taxRateBp % 100L == 0L) (repository.taxRateBp / 100L).toString()
         else (repository.taxRateBp / 100.0).toString()
+    // OYO-PUR-04: saving is allowed only with a supplier, lines, and paid ≤ net (posted total).
+    val canSave = supplier != null && items.isNotEmpty() && total != null && total > 0L && paidMinor in 0L..total
 
     val ui = PurchaseUi(
         credit = credit,
@@ -69,11 +72,12 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
         paid = if (!credit) (if (total != null) netText else "") else paidInput,
         net = netText,
         remaining = remaining,
-        canSave = false,
+        canSave = canSave,
         error = error,
         taxAmount = preview?.tax?.let { moneyText(it) } ?: "0",
         discountEnabled = false,
-        otherCostsEnabled = false
+        otherCostsEnabled = false,
+        notice = notice
     )
 
     Box(Modifier.fillMaxSize()) {
@@ -88,12 +92,32 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
                     itemQuery = next.itemQuery
                     if (next.credit) paidInput = next.paid.filter { it.isDigit() || it == '.' }
                     error = null
+                    notice = null
                 }
             },
             onAction = { action ->
                 when (action) {
                     PurchaseAction.Back -> onBack()
-                    PurchaseAction.Save -> error = "الحفظ غير مربوط بعد: بانتظار اعتماد اللقطات"
+                    PurchaseAction.Save -> {
+                        val chosen = supplier
+                        if (!canSave || chosen == null || total == null) {
+                            error = when {
+                                chosen == null -> "اختر المورد أولًا"
+                                items.isEmpty() -> "أضف صنفًا واحدًا على الأقل"
+                                paidMinor > (total ?: 0L) -> "المدفوع أكبر من الصافي"
+                                else -> "تحقق من بيانات الفاتورة"
+                            }
+                            notice = null
+                        } else if (repository.processPurchase(chosen.id, chosen.name, items, paidMinor,
+                                BusinessRepository.FundsAccount.CASH, notes = notes, warehouseId = warehouse.id)) {
+                            notice = "تم حفظ فاتورة الشراء: " + items.size + " صنف بمبلغ " + netText + " ر.ي"
+                            items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
+                            error = null
+                        } else {
+                            error = "تعذر الحفظ: تحقق من رصيد الصندوق أو المبلغ"
+                            notice = null
+                        }
+                    }
                     PurchaseAction.PickSupplier -> showSupplier = true
                     PurchaseAction.AddItem -> showItem = true
                     PurchaseAction.PickWarehouse -> error = "اختيار المخزن يحتاج اعتمادًا"
