@@ -49,7 +49,7 @@ class BankChequeTest {
         assertTrue(repo.registerCheque(cheque("k1", true, "c", 300, "1001")))
         assertEquals(1_000_000L, repo.fundsBalance(FundsAccount.BANK))     // registered, not yet money
         assertTrue(repo.clearCheque("k1"))
-        assertEquals(1_300_000L, repo.fundsBalance(FundsAccount.BANK))
+        assertEquals(1_000_300L, repo.fundsBalance(FundsAccount.BANK))
         assertEquals(300L, repo.contacts.single { it.id == "c" }.balance)
         assertEquals(1, repo.cheques.count { !it.open })
         assertFalse(repo.clearCheque("k1"))
@@ -84,7 +84,7 @@ class BankChequeTest {
         assertTrue(repo.registerCheque(cheque("k4", false, "s", 100, "3004")))       // issued, not cleared
         assertTrue(repo.registerCheque(cheque("k5", true, "c", 300, "3005")))        // deposited, not cleared
 
-        val check = repo.reconcileBank(FundsAccount.BANK.accountId, 1_000_100L)!!
+        val check = repo.reconcileBank(FundsAccount.BANK.accountId, 999_800L)!!
         assertEquals(1_000_000L, check.bookBalance)
         assertEquals(100L, check.pendingOutgoing)
         assertEquals(300L, check.pendingIncoming)
@@ -106,7 +106,7 @@ class BankChequeTest {
         val reopened = BusinessRepository(store)
         assertEquals("4008", reopened.cheques.single().number)
         assertFalse(reopened.cheques.single().open)
-        assertEquals(1_300_000L, reopened.fundsBalance(FundsAccount.BANK))
+        assertEquals(1_000_300L, reopened.fundsBalance(FundsAccount.BANK))
         assertTrue(reopened.accountingEngine.financialReport().positionBalanced)
     }
 }
