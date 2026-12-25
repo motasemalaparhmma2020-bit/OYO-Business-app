@@ -235,7 +235,7 @@ internal object BusinessSnapshotCodec {
         val stock = list { Triple(get(), double(), long()) }
         val balances = list { get() to long() }
         val newInvoices = list { invoiceRow(version) }
-        val newVouchers = list { voucherRow(20) }
+        val newVouchers = list { voucherRow(version) }
         val newJournal = list { journalRow(legacyActor) }
         val newActors = if (legacyActor) emptyList() else list { ActorMark(get(), get()) }
         val newProducts = if (legacyActor) emptyList() else list { productRow() }
