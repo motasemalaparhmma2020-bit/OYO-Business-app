@@ -29,32 +29,39 @@ private fun quantityText(quantity: Double): String =
 private fun moneyText(minor: Long): String = minor.rials().substringBefore(" ")
 
 /**
- * OYO-PUR-01: hosts the supplied [PurchaseInvoiceScreen]. Supplier and item pickers and the
- * quantity sheet are the approved designs (أ)(ب)(ج).
- * Net, tax and remaining come from [BusinessRepository.previewPurchaseTotals] — the same
- * arithmetic the posting uses. Cash forces paid = net; credit starts at 0 and is editable.
+ * OYO-LEAN-01: one host for the purchase and the sale invoice (the screen, pickers and sheets are
+ * shared already — only the direction differs): party picker, price default, preview/posting call
+ * and the document kind. A saved invoice opens read-only with its data.
  *
- * OYO-SYNC-04: a credit purchase from a supplier registered in OYO is sent as a `buy` document
- * through the documents path and is NOT posted on this device; both books are written once the
- * supplier approves. Unregistered numbers (404) and every other case keep the local save.
+ * Net, tax and remaining come from the repository preview — the same arithmetic the posting uses.
+ * Cash forces paid = net; credit starts at 0, is editable, and needs a party (customer on sale).
+ * OYO-SYNC-04: a credit invoice to an OYO-registered party is sent as a `sale`/`buy` document and
+ * is NOT posted here; both books are written once the peer approves. 404 and every other case
+ * keep the local save.
  */
 @Composable
-internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (suspend (String) -> String)? = null, existing: Invoice? = null, onBack: () -> Unit) {
+internal fun OyoInvoiceHost(
+    repository: BusinessRepository,
+    sale: Boolean,
+    call: (suspend (String) -> String)? = null,
+    existing: Invoice? = null,
+    onBack: () -> Unit
+) {
     val readOnly = existing != null
     val key = existing?.id
     var credit by remember(key) { mutableStateOf(existing != null && existing.paidAmount < existing.totalAmount) }
     var notes by remember(key) { mutableStateOf(existing?.notes ?: "") }
     var number by remember(key) { mutableStateOf(existing?.id ?: "") }
     var paidInput by remember(key) { mutableStateOf(if (existing != null && existing.paidAmount > 0L) moneyText(existing.paidAmount) else "") }
-    var supplierId by remember(key) { mutableStateOf(existing?.contactId) }
-    var isReturn by remember(key) { mutableStateOf(existing?.type == Invoice.InvoiceType.PURCHASE_RETURN) }
+    var partyId by remember(key) { mutableStateOf(existing?.contactId) }
+    var isReturn by remember(key) { mutableStateOf(existing?.type == (if (sale) Invoice.InvoiceType.SALE_RETURN else Invoice.InvoiceType.PURCHASE_RETURN)) }
     var warehouseId by remember(key) { mutableStateOf(existing?.warehouseId ?: "MAIN") }
     var currencyName by remember { mutableStateOf("ريال يمني") }
     var fundCode by remember { mutableStateOf(BusinessRepository.FundsAccount.CASH) }
     var itemQuery by remember { mutableStateOf("") }
     var items by remember(key) { mutableStateOf(existing?.items ?: listOf<InvoiceItem>()) }
     var error by remember { mutableStateOf<String?>(null) }
-    var showSupplier by remember { mutableStateOf(false) }
+    var showParty by remember { mutableStateOf(false) }
     var showItem by remember { mutableStateOf(false) }
     var qtyProduct by remember { mutableStateOf<Product?>(null) }
     var editingIndex by remember { mutableStateOf(-1) }
@@ -62,35 +69,42 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
     val books = LocalDeviceBooks.current
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
+    var discountMinor by remember(key) { mutableStateOf(existing?.discount ?: 0L) }
     var showDiscount by remember { mutableStateOf(false) }
 
-    val supplier = repository.contacts.firstOrNull { it.id == supplierId }
+    val party = repository.contacts.firstOrNull { it.id == partyId }
+    val partyRequired = !sale || credit
     val warehouse = repository.warehouses.firstOrNull { it.id == warehouseId } ?: repository.warehouses.first()
-    val warehouseNames = repository.warehouses.map { it.name }
-    val fundNames = BusinessRepository.FundsAccount.entries.map { it.title }
     val currencyNames = repository.currencyCatalog.currencies.map { it.name }
     val currencyCode = repository.currencyCatalog.currencies.firstOrNull { it.name == currencyName }?.code ?: "YER"
-    val preview = repository.previewPurchaseTotals(items)
+    val preview = if (sale) repository.previewSaleTotals(items, discountMinor) else repository.previewPurchaseTotals(items)
     val total = preview?.total
     val netText = total?.let { moneyText(it) } ?: "—"
     val paidMinor = if (!credit) (total ?: 0L) else (parsePersonalMoney(paidInput) ?: 0L)
     val remaining = if (total != null && paidMinor <= total) moneyText(total - paidMinor) else "—"
     val taxText = if (repository.taxRateBp % 100L == 0L) (repository.taxRateBp / 100L).toString()
         else (repository.taxRateBp / 100.0).toString()
-    // OYO-PUR-04: saving is allowed only with a supplier, lines, and paid ≤ net (posted total).
-    val canSave = !readOnly && !sending && supplier != null && items.isNotEmpty() && total != null && total > 0L && paidMinor in 0L..total
+    val canSave = !readOnly && !sending && items.isNotEmpty() && total != null && total > 0L &&
+        paidMinor in 0L..total && (!partyRequired || party != null)
 
-    fun saveLocally(chosen: Contact, totalMinor: Long) {
+    fun clearForm() {
+        items = emptyList(); partyId = null; notes = ""; number = ""; paidInput = ""
+    }
+
+    fun saveLocally(chosen: Contact?, totalMinor: Long) {
         val rateScaled = repository.currencyCatalog.rate(currencyCode)?.scaled ?: 0L
-        val saved = if (currencyCode == "YER")
-            repository.processPurchase(chosen.id, chosen.name, items, paidMinor, fundCode, notes = notes, warehouseId = warehouse.id)
-        else repository.processCurrencyInvoice(false, chosen.id, items, paidMinor, 0L, currencyCode, rateScaled, fundCode)
+        val saved = when {
+            currencyCode != "YER" -> repository.processCurrencyInvoice(sale, chosen?.id, items, paidMinor, 0L, currencyCode, rateScaled, fundCode)
+            sale -> repository.processSale(chosen?.id, chosen?.name, items, paidMinor, discountMinor, fundCode, notes = notes, warehouseId = warehouse.id)
+            else -> chosen?.let { repository.processPurchase(it.id, it.name, items, paidMinor, fundCode, notes = notes, warehouseId = warehouse.id) } ?: false
+        }
         if (saved) {
-            notice = "تم حفظ فاتورة الشراء: " + items.size + " صنف بمبلغ " + moneyText(totalMinor) + " ر.ي"
-            items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
+            notice = "تم حفظ فاتورة " + (if (sale) "البيع" else "الشراء") + ": " + items.size + " صنف بمبلغ " + moneyText(totalMinor) + " ر.ي"
+            clearForm()
             error = null
         } else {
-            error = "تعذر الحفظ: تحقق من رصيد الصندوق أو المبلغ"
+            error = if (sale) "تعذر الحفظ: تحقق من الكمية المتاحة في المخزن أو المبلغ"
+                else "تعذر الحفظ: تحقق من رصيد الصندوق أو المبلغ"
             notice = null
         }
     }
@@ -104,10 +118,10 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
         currency = currencyName,
         rate = null,
         fund = fundCode.title,
-        funds = fundNames,
-        warehouses = warehouseNames,
+        funds = BusinessRepository.FundsAccount.entries.map { it.title },
+        warehouses = repository.warehouses.map { it.name },
         currencies = currencyNames,
-        supplier = supplier?.name.orEmpty(),
+        supplier = party?.name.orEmpty(),
         date = personalDate(Clock.System.now().toEpochMilliseconds()),
         number = number,
         notes = notes,
@@ -116,7 +130,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
             PurchaseLine(index.toString(), item.productName, quantityText(item.quantity), moneyText(item.unitPrice), moneyText(item.total),
                 repository.products.firstOrNull { it.id == item.productId }?.unit.orEmpty())
         },
-        discount = "0",
+        discount = if (discountMinor > 0L) moneyText(discountMinor) else "0",
         tax = taxText,
         otherCosts = "0",
         paid = if (!credit) (if (total != null) netText else "") else paidInput,
@@ -125,12 +139,14 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
         canSave = canSave,
         error = error,
         taxAmount = preview?.tax?.let { moneyText(it) } ?: "0",
-        discountEnabled = false,
+        discountEnabled = sale,
         otherCostsEnabled = false,
         notice = notice,
         suggestions = suggestions,
         readOnly = readOnly,
-        title = (if (isReturn) "مرتجع شراء " else "شراء ") + (if (credit) "آجل" else "نقدي")
+        title = (if (isReturn) (if (sale) "مرتجع بيع " else "مرتجع شراء ") else (if (sale) "بيع " else "شراء ")) + (if (credit) "آجل" else "نقدي"),
+        partnerCaption = if (sale) "العميل" else "المورد",
+        partnerPlaceholder = if (sale) "اختر العميل" else "اختر المورد"
     )
 
     Box(Modifier.fillMaxSize()) {
@@ -155,12 +171,12 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
                 when (action) {
                     PurchaseAction.Back -> onBack()
                     PurchaseAction.Save -> {
-                        val chosen = supplier
-                        if (!canSave || chosen == null || total == null) {
+                        val chosen = party
+                        if (!canSave || total == null) {
                             error = when {
-                                chosen == null -> "اختر المورد أولًا"
                                 items.isEmpty() -> "أضف صنفًا واحدًا على الأقل"
-                                paidMinor > (total ?: 0L) -> "المدفوع أكبر من الصافي"
+                                chosen == null && partyRequired -> if (sale) "اختر العميل أولًا للبيع الآجل" else "اختر المورد أولًا"
+                                paidMinor > total -> "المدفوع أكبر من الصافي"
                                 else -> "تحقق من بيانات الفاتورة"
                             }
                             notice = null
@@ -168,9 +184,8 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
                             error = "المرتجع يُسجَّل من الفاتورة الأصلية: افتح الفاتورة ثم «إرجاع»"
                             notice = null
                         } else {
-                            // OYO-SYNC-04: credit purchase from an OYO subscriber → `buy` document.
-                            // No local posting here; book-feed writes both books after approval.
-                            val phone = normalizeYemeniPhone(chosen.phone)
+                            // OYO-SYNC-04: credit invoice to an OYO subscriber → `sale`/`buy` document.
+                            val phone = chosen?.phone?.let { normalizeYemeniPhone(it) }
                             val doc = if (credit && paidMinor == 0L && preview?.tax == 0L && phone != null)
                                 buildInvoiceDoc(items, 0L) else null
                             val send = call
@@ -180,15 +195,15 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
                                 notice = null
                                 scope.launch {
                                     val result = sendInvoiceDoc(send, books?.let { DocOutbox(it) }, newDocUuid(), phone,
-                                        "buy", doc, note = notes.trim().take(300))
+                                        if (sale) "sale" else "buy", doc, note = notes.trim().take(300))
                                     when (result) {
                                         is InvoiceSendResult.Sent -> {
-                                            notice = "أُرسلت فاتورة الشراء إلى " + result.peerName + " — تُقيَّد في الدفاترين بعد موافقته."
-                                            items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
+                                            notice = "أُرسلت فاتورة " + (if (sale) "البيع" else "الشراء") + " إلى " + result.peerName + " — تُقيَّد في الدفاترين بعد موافقته."
+                                            clearForm()
                                         }
                                         is InvoiceSendResult.Queued -> {
                                             notice = "لا يوجد اتصال — أُضيفت الفاتورة إلى طابور الإرسال وستُرسل تلقائيًا."
-                                            items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
+                                            clearForm()
                                         }
                                         InvoiceSendResult.NotSubscriber -> saveLocally(chosen, total)
                                         is InvoiceSendResult.Failed -> { error = result.message; notice = null }
@@ -198,13 +213,13 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
                             } else saveLocally(chosen, total)
                         }
                     }
-                    PurchaseAction.PickSupplier -> showSupplier = true
+                    PurchaseAction.PickSupplier -> showParty = true
                     PurchaseAction.AddItem -> showItem = true
+                    PurchaseAction.OpenDiscount -> showDiscount = true
                     PurchaseAction.PickWarehouse -> error = "اختيار المخزن يحتاج اعتمادًا"
                     PurchaseAction.PickCurrency -> error = "اختيار العملة يحتاج اعتمادًا"
                     PurchaseAction.PickDate -> error = "تغيير التاريخ غير مدعوم: دالة الترحيل لا تستقبل تاريخًا"
                     PurchaseAction.PickImage -> error = "إرفاق صورة يحتاج اعتمادًا"
-                    PurchaseAction.OpenDiscount -> showDiscount = true
                     PurchaseAction.Print, PurchaseAction.Pdf, PurchaseAction.Thermal ->
                         error = "الطباعة غير متاحة قبل حفظ الفاتورة"
                     PurchaseAction.Share, PurchaseAction.Sms, PurchaseAction.WhatsApp ->
@@ -233,23 +248,21 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
         if (showDiscount) {
             CommercialDiscountSheet(
                 subtotalMinor = items.sumOf { it.total },
-                discountMinor = 0L,
+                discountMinor = discountMinor,
                 paidText = if (credit) paidInput else (total?.let { moneyText(it) } ?: ""),
                 taxText = taxText, otherText = "0",
-                discountEnabled = false, paidEnabled = credit,
-                onConfirm = { _, newPaid ->
+                discountEnabled = sale, paidEnabled = credit,
+                onConfirm = { newDiscount, newPaid ->
+                    discountMinor = newDiscount
                     if (credit) paidInput = newPaid.filter { ch -> ch.isDigit() || ch == '.' }
                     showDiscount = false; error = null
                 },
                 onClose = { showDiscount = false }
             )
         }
-        if (showSupplier) {
-            SupplierPickerSheet(
-                repository = repository,
-                onPick = { picked -> supplierId = picked.id; showSupplier = false; error = null },
-                onClose = { showSupplier = false }
-            )
+        if (showParty) {
+            if (sale) CustomerPickerSheet(repository = repository, onPick = { partyId = it.id; showParty = false; error = null }, onClose = { showParty = false })
+            else SupplierPickerSheet(repository = repository, onPick = { partyId = it.id; showParty = false; error = null }, onClose = { showParty = false })
         }
         if (showItem) {
             ItemPickerSheet(
@@ -266,7 +279,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
                 name = product.name,
                 units = listOf(product.unit, product.packageUnit, product.cartonUnit).filter { it.isNotBlank() }.distinct(),
                 initialQty = current?.let { quantityText(it.quantity) } ?: "1",
-                initialPrice = moneyText(current?.unitPrice ?: product.buyPrice).replace(",", ""),
+                initialPrice = moneyText(current?.unitPrice ?: if (sale) product.sellPrice else product.buyPrice).replace(",", ""),
                 confirmLabel = if (editing) "تعديل" else "إضافة",
                 onConfirm = { qty, price, lineTotal ->
                     val line = InvoiceItem(product.id, product.name, qty, price, lineTotal)
@@ -281,3 +294,12 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
         }
     }
 }
+
+/** Thin aliases so callers keep their names; both share [OyoInvoiceHost]. */
+@Composable
+internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (suspend (String) -> String)? = null, existing: Invoice? = null, onBack: () -> Unit) =
+    OyoInvoiceHost(repository, sale = false, call = call, existing = existing, onBack = onBack)
+
+@Composable
+internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend (String) -> String)? = null, existing: Invoice? = null, onBack: () -> Unit) =
+    OyoInvoiceHost(repository, sale = true, call = call, existing = existing, onBack = onBack)
