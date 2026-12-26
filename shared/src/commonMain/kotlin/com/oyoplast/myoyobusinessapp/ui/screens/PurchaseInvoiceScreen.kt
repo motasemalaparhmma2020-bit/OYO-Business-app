@@ -72,12 +72,14 @@ data class PurchaseUi(
     val fund: String = "",
     val funds: List<String> = emptyList(),
     val warehouses: List<String> = emptyList(),
-    val currencies: List<String> = emptyList()
+    val currencies: List<String> = emptyList(),
+    // OYO-LOOK-04: اقتراحات الأصناف أثناء الكتابة (اختيار حر).
+    val suggestions: List<String> = emptyList()
 )
 
 enum class PurchaseAction {
     Back, Save, Print, Pdf, Search, Delete, Share, Sms, WhatsApp, Thermal,
-    PickWarehouse, PickCurrency, PickSupplier, PickDate, PickImage, AddItem
+    PickWarehouse, PickCurrency, PickSupplier, PickDate, PickImage, AddItem, OpenDiscount
 }
 
 @Composable
@@ -85,7 +87,8 @@ fun PurchaseInvoiceScreen(
     ui: PurchaseUi,
     onChange: (PurchaseUi) -> Unit,
     onAction: (PurchaseAction) -> Unit,
-    onLineClick: (PurchaseLine) -> Unit
+    onLineClick: (PurchaseLine) -> Unit,
+    onSuggestion: (String) -> Unit = {}
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(Modifier.fillMaxSize().background(Page)) {
@@ -176,6 +179,14 @@ fun PurchaseInvoiceScreen(
                     contentAlignment = Alignment.Center
                 ) { Glyph("plus", Color.White, Modifier.size(15.dp)) }
             }
+            if (ui.suggestions.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 1.5.dp).background(Color.White).border(1.dp, Hair)) {
+                    ui.suggestions.forEach { suggestion ->
+                        Text(suggestion, Modifier.fillMaxWidth().clickable { onSuggestion(suggestion) }.padding(horizontal = 12.dp, vertical = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1)
+                        HorizontalDivider(color = Color(0xFFEFEFEF))
+                    }
+                }
+            }
             Spacer(Modifier.height(1.dp))
             // ترويسة الجدول: 33dp (403→452px) وخط فاصل #ABABAB.
             Column(Modifier.fillMaxWidth().background(Color.White)) {
@@ -188,7 +199,7 @@ fun PurchaseInvoiceScreen(
                     HorizontalDivider(color = Color(0xFFE9E9E9))
                 }
             }
-            Footer(ui, onChange)
+            Footer(ui, onChange, onAction)
         }
     }
 }
@@ -309,7 +320,7 @@ private fun Cells(name: String, qty: String, price: String, total: String, heade
 }
 
 @Composable
-private fun Footer(ui: PurchaseUi, onChange: (PurchaseUi) -> Unit) {
+private fun Footer(ui: PurchaseUi, onChange: (PurchaseUi) -> Unit, onAction: (PurchaseAction) -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 1.5.dp).clip(RoundedCornerShape(3.dp))
             .background(Color.White).border(1.dp, Edge, RoundedCornerShape(3.dp))
@@ -318,16 +329,16 @@ private fun Footer(ui: PurchaseUi, onChange: (PurchaseUi) -> Unit) {
         if (ui.notice != null) Text(ui.notice, color = Color(0xFF16A34A), fontSize = 13.sp)
         if (ui.error != null) Text(ui.error, color = Color(0xFFDC2626), fontSize = 13.sp)
         // صفوف المرجع: الخصم↔الصافي · الضريبة % · رسوم أخرى · المبلغ المدفوع↔المبلغ المتبقي
-        Entry("الخصم", ui.discount, "الصافي", ui.net, editable = ui.discountEnabled) { onChange(ui.copy(discount = it)) }
-        Entry("الضريبة %", ui.tax, "", "") { onChange(ui.copy(tax = it)) }
-        Entry("رسوم أخرى", ui.otherCosts, "", "", editable = ui.otherCostsEnabled) { onChange(ui.copy(otherCosts = it)) }
-        Entry("المبلغ المدفوع", ui.paid, "المبلغ المتبقي", ui.remaining, editable = ui.credit) { onChange(ui.copy(paid = it)) }
+        Entry("الخصم", ui.discount, "الصافي", ui.net, editable = ui.discountEnabled, onOpen = { onAction(PurchaseAction.OpenDiscount) }) { onChange(ui.copy(discount = it)) }
+        Entry("الضريبة %", ui.tax, "", "", onOpen = { onAction(PurchaseAction.OpenDiscount) }) { onChange(ui.copy(tax = it)) }
+        Entry("رسوم أخرى", ui.otherCosts, "", "", editable = ui.otherCostsEnabled, onOpen = { onAction(PurchaseAction.OpenDiscount) }) { onChange(ui.copy(otherCosts = it)) }
+        Entry("المبلغ المدفوع", ui.paid, "المبلغ المتبقي", ui.remaining, editable = ui.credit, onOpen = { onAction(PurchaseAction.OpenDiscount) }) { onChange(ui.copy(paid = it)) }
     }
 }
 
 @Composable
-private fun Entry(label: String, value: String, resultLabel: String, result: String, editable: Boolean = true, onValue: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(26.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Entry(label: String, value: String, resultLabel: String, result: String, editable: Boolean = true, onOpen: (() -> Unit)? = null, onValue: (String) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(26.dp).clickable(enabled = onOpen != null) { onOpen?.invoke() }, verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(96.dp), color = Ink, fontSize = 14.sp, maxLines = 1)
         if (editable) Field(value, "0", Modifier.width(64.dp), true, height = 24, onValue = onValue)
         else Text(value.ifBlank { "0" }, Modifier.width(64.dp).padding(horizontal = 4.dp), color = Ink, fontSize = 14.sp)

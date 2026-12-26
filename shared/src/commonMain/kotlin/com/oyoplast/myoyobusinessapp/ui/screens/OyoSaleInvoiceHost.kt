@@ -59,6 +59,8 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
     val books = LocalDeviceBooks.current
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
+    var discountMinor by remember { mutableStateOf(0L) }
+    var showDiscount by remember { mutableStateOf(false) }
 
     val customer = repository.contacts.firstOrNull { it.id == customerId }
     val warehouse = repository.warehouses.firstOrNull { it.id == warehouseId } ?: repository.warehouses.first()
@@ -66,7 +68,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
     val fundNames = BusinessRepository.FundsAccount.entries.map { it.title }
     val currencyNames = repository.currencyCatalog.currencies.map { it.name }
     val currencyCode = repository.currencyCatalog.currencies.firstOrNull { it.name == currencyName }?.code ?: "YER"
-    val preview = repository.previewSaleTotals(items, 0L)
+    val preview = repository.previewSaleTotals(items, discountMinor)
     val total = preview?.total
     val netText = total?.let { moneyText(it) } ?: "—"
     val paidMinor = if (!credit) (total ?: 0L) else (parsePersonalMoney(paidInput) ?: 0L)
@@ -80,7 +82,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
     fun saveLocally(chosen: Contact?, totalMinor: Long) {
         val rateScaled = repository.currencyCatalog.rate(currencyCode)?.scaled ?: 0L
         val saved = if (currencyCode == "YER")
-            repository.processSale(chosen?.id, chosen?.name, items, paidMinor, 0L, fundCode, notes = notes, warehouseId = warehouse.id)
+            repository.processSale(chosen?.id, chosen?.name, items, paidMinor, discountMinor, fundCode, notes = notes, warehouseId = warehouse.id)
         else repository.processCurrencyInvoice(true, chosen?.id, items, paidMinor, 0L, currencyCode, rateScaled, fundCode)
         if (saved) {
             notice = "تم حفظ فاتورة البيع: " + items.size + " صنف بمبلغ " + moneyText(totalMinor) + " ر.ي"
@@ -92,6 +94,8 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
         }
     }
 
+    val suggestions = if (itemQuery.isBlank()) emptyList()
+        else repository.products.filter { it.name.contains(itemQuery.trim()) || it.barcode == itemQuery.trim() }.take(6).map { it.name }
     val ui = PurchaseUi(
         credit = credit,
         isReturn = isReturn,
@@ -110,7 +114,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
         lines = items.mapIndexed { index, item ->
             PurchaseLine(index.toString(), item.productName, quantityText(item.quantity), moneyText(item.unitPrice), moneyText(item.total))
         },
-        discount = "0",
+        discount = if (discountMinor > 0L) moneyText(discountMinor) else "0",
         tax = taxText,
         otherCosts = "0",
         paid = if (!credit) (if (total != null) netText else "") else paidInput,
@@ -119,9 +123,10 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
         canSave = canSave,
         error = error,
         taxAmount = preview?.tax?.let { moneyText(it) } ?: "0",
-        discountEnabled = false,
+        discountEnabled = true,
         otherCostsEnabled = false,
         notice = notice,
+        suggestions = suggestions,
         title = (if (isReturn) "مرتجع بيع " else "بيع ") + (if (credit) "آجل" else "نقدي"),
         partnerCaption = "العميل",
         partnerPlaceholder = "اختر العميل"
@@ -196,6 +201,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
                     PurchaseAction.PickCurrency -> error = "اختيار العملة يحتاج اعتمادًا"
                     PurchaseAction.PickDate -> error = "تغيير التاريخ غير مدعوم: دالة الترحيل لا تستقبل تاريخًا"
                     PurchaseAction.PickImage -> error = "إرفاق صورة يحتاج اعتمادًا"
+                    PurchaseAction.OpenDiscount -> showDiscount = true
                     PurchaseAction.Print, PurchaseAction.Pdf, PurchaseAction.Thermal ->
                         error = "الطباعة غير متاحة قبل حفظ الفاتورة"
                     PurchaseAction.Share, PurchaseAction.Sms, PurchaseAction.WhatsApp ->
@@ -213,9 +219,29 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
                     qtyProduct = product
                     if (product == null) error = "الصنف غير موجود في المخزون"
                 }
+            },
+            onSuggestion = { name ->
+                itemQuery = name
+                val picked = repository.products.firstOrNull { it.name == name }
+                if (picked != null) { editingIndex = -1; qtyProduct = picked; error = null }
             }
         )
 
+        if (showDiscount) {
+            CommercialDiscountSheet(
+                subtotalMinor = items.sumOf { it.total },
+                discountMinor = discountMinor,
+                paidText = if (credit) paidInput else (total?.let { moneyText(it) } ?: ""),
+                taxText = taxText, otherText = "0",
+                discountEnabled = true, paidEnabled = credit,
+                onConfirm = { newDiscount, newPaid ->
+                    discountMinor = newDiscount
+                    if (credit) paidInput = newPaid.filter { ch -> ch.isDigit() || ch == '.' }
+                    showDiscount = false; error = null
+                },
+                onClose = { showDiscount = false }
+            )
+        }
         if (showCustomer) {
             CustomerPickerSheet(
                 repository = repository,
@@ -236,6 +262,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
             val current = if (editing) items[editingIndex] else null
             QuantitySheet(
                 name = product.name,
+                units = listOf(product.unit, product.packageUnit, product.cartonUnit).filter { it.isNotBlank() }.distinct(),
                 initialQty = current?.let { quantityText(it.quantity) } ?: "1",
                 initialPrice = moneyText(current?.unitPrice ?: product.sellPrice).replace(",", ""),
                 confirmLabel = if (editing) "تعديل" else "إضافة",

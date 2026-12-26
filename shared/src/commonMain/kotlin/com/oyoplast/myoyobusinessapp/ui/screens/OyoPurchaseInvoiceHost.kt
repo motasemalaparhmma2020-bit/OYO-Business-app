@@ -59,6 +59,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
     val books = LocalDeviceBooks.current
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
+    var showDiscount by remember { mutableStateOf(false) }
 
     val supplier = repository.contacts.firstOrNull { it.id == supplierId }
     val warehouse = repository.warehouses.firstOrNull { it.id == warehouseId } ?: repository.warehouses.first()
@@ -91,6 +92,8 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
         }
     }
 
+    val suggestions = if (itemQuery.isBlank()) emptyList()
+        else repository.products.filter { it.name.contains(itemQuery.trim()) || it.barcode == itemQuery.trim() }.take(6).map { it.name }
     val ui = PurchaseUi(
         credit = credit,
         isReturn = isReturn,
@@ -121,6 +124,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
         discountEnabled = false,
         otherCostsEnabled = false,
         notice = notice,
+        suggestions = suggestions,
         title = (if (isReturn) "مرتجع شراء " else "شراء ") + (if (credit) "آجل" else "نقدي")
     )
 
@@ -193,6 +197,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
                     PurchaseAction.PickCurrency -> error = "اختيار العملة يحتاج اعتمادًا"
                     PurchaseAction.PickDate -> error = "تغيير التاريخ غير مدعوم: دالة الترحيل لا تستقبل تاريخًا"
                     PurchaseAction.PickImage -> error = "إرفاق صورة يحتاج اعتمادًا"
+                    PurchaseAction.OpenDiscount -> showDiscount = true
                     PurchaseAction.Print, PurchaseAction.Pdf, PurchaseAction.Thermal ->
                         error = "الطباعة غير متاحة قبل حفظ الفاتورة"
                     PurchaseAction.Share, PurchaseAction.Sms, PurchaseAction.WhatsApp ->
@@ -210,9 +215,28 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
                     qtyProduct = product
                     if (product == null) error = "الصنف غير موجود في المخزون"
                 }
+            },
+            onSuggestion = { name ->
+                itemQuery = name
+                val picked = repository.products.firstOrNull { it.name == name }
+                if (picked != null) { editingIndex = -1; qtyProduct = picked; error = null }
             }
         )
 
+        if (showDiscount) {
+            CommercialDiscountSheet(
+                subtotalMinor = items.sumOf { it.total },
+                discountMinor = 0L,
+                paidText = if (credit) paidInput else (total?.let { moneyText(it) } ?: ""),
+                taxText = taxText, otherText = "0",
+                discountEnabled = false, paidEnabled = credit,
+                onConfirm = { _, newPaid ->
+                    if (credit) paidInput = newPaid.filter { ch -> ch.isDigit() || ch == '.' }
+                    showDiscount = false; error = null
+                },
+                onClose = { showDiscount = false }
+            )
+        }
         if (showSupplier) {
             SupplierPickerSheet(
                 repository = repository,
@@ -233,6 +257,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
             val current = if (editing) items[editingIndex] else null
             QuantitySheet(
                 name = product.name,
+                units = listOf(product.unit, product.packageUnit, product.cartonUnit).filter { it.isNotBlank() }.distinct(),
                 initialQty = current?.let { quantityText(it.quantity) } ?: "1",
                 initialPrice = moneyText(current?.unitPrice ?: product.buyPrice).replace(",", ""),
                 confirmLabel = if (editing) "تعديل" else "إضافة",
