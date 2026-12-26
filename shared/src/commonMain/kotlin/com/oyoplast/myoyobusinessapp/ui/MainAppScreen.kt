@@ -425,7 +425,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     }
                                 }
                                 // The selling flow owns its blue header, exactly like the reference.
-                                if (tab != 1 && tab != 35) OyoHeader(
+                                if (tab != 1 && tab != 35 && tab !in listOf(3, 11, 12)) OyoHeader(
                                     title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 -> "حسابي"; tab == 15 -> "كافة الخدمات"; else -> titles[tab] },
                                     subtitle = shopName,
                                     subtitleChevron = !showBackup && !staff,
@@ -626,7 +626,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 }
                                 if(staff){
                                     TextButton({lock()},Modifier.fillMaxWidth()){Text("قفل الجهاز • "+repository.demoRole.title)}
-                                }else OyoNavigation(nav,when{
+                                }else if (tab !in listOf(3, 11, 12)) OyoNavigation(nav,when{
                                     showBackup -> directoryOrigin
                                     tab==16 || tab in 24..34 -> directoryOrigin
                                     tab==17 -> 0

@@ -84,7 +84,7 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
         credit = credit,
         isReturn = false,
         warehouse = warehouse.name,
-        currency = "ريال يمني",
+        currency = "ريال",
         rate = null,
         supplier = supplier?.name.orEmpty(),
         date = personalDate(Clock.System.now().toEpochMilliseconds()),

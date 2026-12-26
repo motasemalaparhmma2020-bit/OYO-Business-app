@@ -179,6 +179,7 @@ internal fun Glyph(kind: String, color: Color = OyoCss.primary, modifier: Modifi
             "trend" -> { poly(3f, 17f, 9f, 11f, 13f, 15f, 21f, 6f); poly(15f, 6f, 21f, 6f, 21f, 12f) }
             "clock" -> { circle(12f, 12f, 9f); line(12f, 12f, 12f, 6f); line(12f, 12f, 16f, 14f) }
             "trash" -> { line(4f, 6f, 20f, 6f); poly(8f, 6f, 8f, 3f, 16f, 3f, 16f, 6f); poly(6f, 6f, 7f, 21f, 17f, 21f, 18f, 6f); line(10f, 10f, 10f, 17f); line(14f, 10f, 14f, 17f) }
+            "save" -> { rect(4f, 3f, 16f, 18f); rect(8f, 3f, 8f, 5f); rect(7f, 13f, 10f, 8f) }
             "print" -> { rect(5f, 8f, 14f, 8f); rect(8f, 14f, 8f, 7f); rect(4f, 3f, 16f, 5f) }
             "share" -> { circle(6f, 12f, 2.5f); circle(18f, 6f, 2.5f); circle(18f, 18f, 2.5f); line(8f, 11f, 16f, 7f); line(8f, 13f, 16f, 17f) }
             "flash" -> poly(13f, 2f, 5f, 14f, 11f, 14f, 9f, 22f, 19f, 9f, 13f, 9f, close = true)

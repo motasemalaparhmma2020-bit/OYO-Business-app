@@ -79,23 +79,22 @@ fun PurchaseInvoiceScreen(
                     Checkbox(ui.isReturn, { onChange(ui.copy(isReturn = it)) })
                     Text("مرتجع", color = Ink)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pick(ui.currency, Modifier.weight(1f), height = 32) { onAction(PurchaseAction.PickCurrency) }
-                    if (ui.rate != null) Field(ui.rate, "سعر الصرف", Modifier.weight(1f), true) { onChange(ui.copy(rate = it)) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Pick(ui.currency, Modifier, height = 32) { onAction(PurchaseAction.PickCurrency) }
+                    if (ui.rate != null) Field(ui.rate, "سعر الصرف", Modifier.width(96.dp), true) { onChange(ui.copy(rate = it)) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pick(ui.supplier.ifBlank { ui.partnerPlaceholder }, Modifier.weight(1f), caption = ui.partnerCaption) { onAction(PurchaseAction.PickSupplier) }
+                    Pick(ui.supplier.ifBlank { ui.partnerCaption }, Modifier.weight(1f), caption = ui.partnerCaption.takeIf { ui.supplier.isNotBlank() }) { onAction(PurchaseAction.PickSupplier) }
                     Pick(ui.date, Modifier.width(120.dp)) { onAction(PurchaseAction.PickDate) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Field(ui.number, "", Modifier.width(88.dp), label = "#") { onChange(ui.copy(number = it)) }
+                    Field(ui.number, "", Modifier.width(96.dp), label = "رقم") { onChange(ui.copy(number = it)) }
                     Field(ui.notes, "", Modifier.weight(1f), label = "ملاحظات") { onChange(ui.copy(notes = it)) }
-                    TextButton({ onAction(PurchaseAction.PickImage) }) { Text("صورة") }
                 }
             }
             PurchaseCard {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
-                    Field(ui.itemQuery, "اكتب اسم الصنف أو الباركود", Modifier.weight(1f)) { onChange(ui.copy(itemQuery = it)) }
+                    Field(ui.itemQuery, "اكتب اسم الصنف", Modifier.weight(1f)) { onChange(ui.copy(itemQuery = it)) }
                     Button({ onAction(PurchaseAction.AddItem) }, Modifier.size(40.dp), contentPadding = PaddingValues(0.dp)) {
                         Text("+", fontSize = 22.sp)
                     }
@@ -116,34 +115,28 @@ fun PurchaseInvoiceScreen(
 
 @Composable
 private fun TopBar(ui: PurchaseUi, onAction: (PurchaseAction) -> Unit) {
-    var menu by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(BlueDark, Blue)))
             .height(56.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // RTL: the first child sits on the right — save, centred title, back on the left.
+        BarIcon("save", ui.canSave) { onAction(PurchaseAction.Save) }
         Text(
             if (ui.title.isNotBlank()) ui.title else if (ui.isReturn) "مرتجع شراء" else if (ui.credit) "شراء آجل" else "شراء نقدي",
-            Modifier.weight(1f).padding(start = 12.dp),
-            color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1
+            Modifier.weight(1f), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            maxLines = 1, textAlign = TextAlign.Center
         )
-        BarButton("حفظ", ui.canSave) { onAction(PurchaseAction.Save) }
-        BarButton("طباعة") { onAction(PurchaseAction.Print) }
-        BarButton("PDF") { onAction(PurchaseAction.Pdf) }
-        Box {
-            BarButton("⋮") { menu = true }
-            DropdownMenu(menu, { menu = false }) {
-                listOf(
-                    "بحث" to PurchaseAction.Search, "حذف" to PurchaseAction.Delete,
-                    "مشاركة" to PurchaseAction.Share, "إشعار رسالة" to PurchaseAction.Sms,
-                    "إشعار واتساب" to PurchaseAction.WhatsApp, "طابعة حرارية" to PurchaseAction.Thermal
-                ).forEach { (label, action) ->
-                    DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; onAction(action) })
-                }
-            }
-        }
-        BarButton("←") { onAction(PurchaseAction.Back) }
+        BarIcon("back", true) { onAction(PurchaseAction.Back) }
     }
+}
+
+@Composable
+private fun BarIcon(kind: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp).clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Glyph(kind, if (enabled) Color.White else Color.White.copy(alpha = 0.4f), Modifier.size(24.dp)) }
 }
 
 @Composable
@@ -218,21 +211,23 @@ private fun Footer(ui: PurchaseUi, onChange: (PurchaseUi) -> Unit) {
     Column(Modifier.fillMaxWidth().background(Color.White).border(1.dp, Blue).padding(horizontal = 12.dp, vertical = 4.dp)) {
         if (ui.notice != null) Text(ui.notice, color = Color(0xFF16A34A), fontSize = 13.sp)
         if (ui.error != null) Text(ui.error, color = Color(0xFFDC2626), fontSize = 13.sp)
-        Entry("الخصم", ui.discount, "الأصناف", ui.lines.size.toString(), editable = ui.discountEnabled) { onChange(ui.copy(discount = it)) }
-        Entry("الضريبة %", ui.tax, "الصافي", ui.net) { onChange(ui.copy(tax = it)) }
-        Entry("تكاليف أخرى", ui.otherCosts, "مبلغ الضريبة", ui.taxAmount, editable = ui.otherCostsEnabled) { onChange(ui.copy(otherCosts = it)) }
-        Entry("المدفوع", ui.paid, "المتبقي", ui.remaining, editable = ui.credit) { onChange(ui.copy(paid = it)) }
+        Entry("الخصم", ui.discount, "الصافي", ui.net, editable = ui.discountEnabled) { onChange(ui.copy(discount = it)) }
+        Entry("الضريبة %", ui.tax, "المبلغ المتبقي", ui.remaining) { onChange(ui.copy(tax = it)) }
+        Entry("رسوم أخرى", ui.otherCosts, "", "", editable = ui.otherCostsEnabled) { onChange(ui.copy(otherCosts = it)) }
+        Entry("المبلغ المدفوع", ui.paid, "", "", editable = ui.credit) { onChange(ui.copy(paid = it)) }
     }
 }
 
 @Composable
 private fun Entry(label: String, value: String, resultLabel: String, result: String, editable: Boolean = true, onValue: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(88.dp), color = Muted, fontSize = 13.sp)
+        Text(label, Modifier.width(100.dp), color = Muted, fontSize = 13.sp)
         if (editable) Field(value, "0", Modifier.width(80.dp), true, height = 36, onValue = onValue)
         else Text(value.ifBlank { "0" }, Modifier.width(80.dp).padding(horizontal = 4.dp), color = Muted, fontSize = 14.sp)
         Spacer(Modifier.weight(1f))
-        Text(resultLabel, color = Muted, fontSize = 13.sp)
-        Text(result, Modifier.padding(start = 8.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        if (resultLabel.isNotEmpty()) {
+            Text(resultLabel, color = Muted, fontSize = 13.sp)
+            Text(result, Modifier.padding(start = 8.dp), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
