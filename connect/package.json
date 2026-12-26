@@ -1,0 +1,12 @@
+{
+  "name": "oyo-connect",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "miniflare": "4.20260730.0"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4"
+  }
+}

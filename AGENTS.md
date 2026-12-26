@@ -48,6 +48,13 @@
 - هذه الطبقة لا تتجاوز ما ورد أعلاه: المستودع والفرع وكود Oyo النحيف وفريق `skills/` لها الأولوية.
 - لا تُنشئ وحدات Gradle أو تبعيات جديدة (Koin/Room/Ktor…) بناءً على اقتراح مهارة؛ اقترح أولاً.
 
+## Skill Usage Rules
+
+- **لا تستدعِ:** `kmp-mvi` · `kmp-dependency-injection` · `kmp-network-layer` · `kmp-sqldelight-setup` · `kmp-clean-architecture` — OYO لا تستخدم Koin/Ktor/SQLDelight/Navigation.
+- **استخدم:** `kmp-audit` · `compose-ui` · `kmp-compose-design-system` · `kmp-roborazzi` (اختبارات لاحقاً).
+- لا تحاول إدخال Koin أو Ktor أو أي طبقة معمارية غير موجودة في `libs.versions.toml`.
+- مهارات `skills/vendor/` مرجعية للقراءة فقط؛ لا تُستدعى تلقائياً.
+
 ## Lean Code Rules
 
 1. لا تدمج ملفين إلا إذا أثبتّ أن الفرق بينهما < 30% من حجم الأصغر، وقياسك بالأسطر والبايتات (وليس بالانطباع).
