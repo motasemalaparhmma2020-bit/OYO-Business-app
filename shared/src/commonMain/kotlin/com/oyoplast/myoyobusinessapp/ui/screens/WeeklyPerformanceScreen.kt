@@ -21,7 +21,7 @@ import kotlin.time.Clock
 private const val PERF_DAY = 86_400_000L
 private const val PERF_OFFSET = 10_800_000L
 private fun perfDayStart(now: Long) = ((now + PERF_OFFSET) / PERF_DAY) * PERF_DAY - PERF_OFFSET
-private fun Long.perfMoney() = rials().substringBefore(" ") + " ريال"
+private fun Long.perfMoney() = moneyText(this) + " ريال"
 
 @Composable
 internal fun WeeklyPerformanceScreen(repository: BusinessRepository, onBack: () -> Unit) {

@@ -23,11 +23,6 @@ import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
-private fun quantityText(quantity: Double): String =
-    if (quantity % 1.0 == 0.0) quantity.toLong().toString() else quantity.toString()
-
-private fun moneyText(minor: Long): String = minor.rials().substringBefore(" ")
-
 /**
  * OYO-LEAN-01: one host for the purchase and the sale invoice (the screen, pickers and sheets are
  * shared already — only the direction differs): party picker, price default, preview/posting call
