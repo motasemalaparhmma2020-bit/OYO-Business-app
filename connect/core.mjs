@@ -197,6 +197,24 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   function publicStore(b,ip){
     check(b&&typeof b.op==='string')
     if(edge)limit('store-ip:'+ip,80,60000)
+    if(b.op==='directory'){
+      // OYO-SHOP-DIR-01: public list of published shops so a buyer can find a shop without knowing its phone.
+      check(b.q===undefined||(typeof b.q==='string'&&b.q.length<=60))
+      if(edge)limit('store-dir:'+ip,30,60000)
+      const term=(b.q||'').trim(),like='%'+term.replace(/[%_\\]/g,'')+'%'
+      const rows=q(`SELECT u.name,u.phone,u.shop_name,u.activity,u.governorate,u.market,c.body
+        FROM store_catalogs c JOIN users u ON u.id=c.owner
+        WHERE (?='' OR u.shop_name LIKE ? OR u.name LIKE ? OR u.activity LIKE ? OR u.governorate LIKE ? OR u.market LIKE ?)
+        ORDER BY c.changed DESC LIMIT 60`).all(term,like,like,like,like,like)
+      const stores=[]
+      for(const r of rows){
+        const products=catalog(r.body).length
+        if(!products)continue
+        stores.push({name:r.shop_name||r.name,phone:r.phone.slice(-9),activity:r.activity||'',governorate:r.governorate||'',
+          market:r.market||'',products})
+      }
+      return {stores}
+    }
     if(b.op==='catalog'){
       check(phone(b.phone))
       const row=q('SELECT c.revision,c.body,u.name,u.phone FROM store_catalogs c JOIN users u ON u.id=c.owner WHERE u.phone=?').get(b.phone)

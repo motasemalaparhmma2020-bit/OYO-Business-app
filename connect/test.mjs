@@ -234,6 +234,9 @@ try{
   }
   const publicCatalog=await storeApi({op:'catalog',phone:'+967700000000'})
   assert.equal(publicCatalog.products[0].name,'أكياس تسوق')
+  const directory=await storeApi({op:'directory'})
+  assert.deepEqual(directory.stores,[{name:'اختبار 0',phone:'700000000',activity:'',governorate:'',market:'',products:1}])
+  assert.equal((await storeApi({op:'directory',q:'لا يوجد'})).stores.length,0)
   const order={op:'order',id:randomUUID(),storePhone:'+967700000000',customerPhone:'+967711222333',
     customerName:'عميل المتجر',note:'توصيل',items:[{id:'p1',quantity:2}]}
   assert.equal((await storeApi(order)).status,'pending')
