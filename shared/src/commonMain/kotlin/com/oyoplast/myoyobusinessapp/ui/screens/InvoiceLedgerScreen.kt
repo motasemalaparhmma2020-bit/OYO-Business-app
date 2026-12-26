@@ -82,7 +82,10 @@ internal fun InvoiceLedgerScreen(
         return
     }
     if (opened != null) {
-        InvoiceLedgerDetail(repository, opened) { openedId = null }
+        when (kind) {
+            InvoiceLedgerKind.SALES -> OyoSaleInvoiceScreen(repository, call, existing = opened) { openedId = null }
+            InvoiceLedgerKind.PURCHASES -> OyoPurchaseInvoiceScreen(repository, call, existing = opened) { openedId = null }
+        }
         return
     }
 

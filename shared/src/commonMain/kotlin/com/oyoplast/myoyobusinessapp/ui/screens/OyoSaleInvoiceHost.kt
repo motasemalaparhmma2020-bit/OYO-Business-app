@@ -16,7 +16,9 @@ import com.oyoplast.myoyobusinessapp.data.parsePersonalMoney
 import com.oyoplast.myoyobusinessapp.data.personalDate
 import com.oyoplast.myoyobusinessapp.data.sendInvoiceDoc
 import com.oyoplast.myoyobusinessapp.model.Contact
+import com.oyoplast.myoyobusinessapp.model.Invoice
 import com.oyoplast.myoyobusinessapp.model.InvoiceItem
+import com.oyoplast.myoyobusinessapp.model.InvoiceType
 import com.oyoplast.myoyobusinessapp.model.Product
 import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
 import kotlinx.coroutines.launch
@@ -38,18 +40,21 @@ private fun moneyText(minor: Long): String = minor.rials().substringBefore(" ")
  * Unregistered numbers (404) and every other case keep the local save.
  */
 @Composable
-internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend (String) -> String)? = null, onBack: () -> Unit) {
-    var credit by remember { mutableStateOf(false) }
-    var notes by remember { mutableStateOf("") }
-    var number by remember { mutableStateOf("") }
-    var paidInput by remember { mutableStateOf("") }
-    var customerId by remember { mutableStateOf<String?>(null) }
-    var isReturn by remember { mutableStateOf(false) }
-    var warehouseId by remember { mutableStateOf("MAIN") }
+internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend (String) -> String)? = null, existing: Invoice? = null, onBack: () -> Unit) {
+    // OYO-LOOK-05: فاتورة محفوظة تُفتح بنفس واجهة الفاتورة (قراءة فقط) معبّأة ببياناتها.
+    val readOnly = existing != null
+    val key = existing?.id
+    var credit by remember(key) { mutableStateOf(existing != null && existing.paidAmount < existing.totalAmount) }
+    var notes by remember(key) { mutableStateOf(existing?.notes ?: "") }
+    var number by remember(key) { mutableStateOf(existing?.id ?: "") }
+    var paidInput by remember(key) { mutableStateOf(if (existing != null && existing.paidAmount > 0L) moneyText(existing.paidAmount) else "") }
+    var customerId by remember(key) { mutableStateOf(existing?.contactId) }
+    var isReturn by remember(key) { mutableStateOf(existing?.type == InvoiceType.SALE_RETURN) }
+    var warehouseId by remember(key) { mutableStateOf(existing?.warehouseId ?: "MAIN") }
     var currencyName by remember { mutableStateOf("ريال يمني") }
     var fundCode by remember { mutableStateOf(BusinessRepository.FundsAccount.CASH) }
     var itemQuery by remember { mutableStateOf("") }
-    var items by remember { mutableStateOf(listOf<InvoiceItem>()) }
+    var items by remember(key) { mutableStateOf(existing?.items ?: listOf<InvoiceItem>()) }
     var error by remember { mutableStateOf<String?>(null) }
     var showCustomer by remember { mutableStateOf(false) }
     var showItem by remember { mutableStateOf(false) }
@@ -59,7 +64,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
     val books = LocalDeviceBooks.current
     val scope = rememberCoroutineScope()
     var sending by remember { mutableStateOf(false) }
-    var discountMinor by remember { mutableStateOf(0L) }
+    var discountMinor by remember(key) { mutableStateOf(existing?.discount ?: 0L) }
     var showDiscount by remember { mutableStateOf(false) }
 
     val customer = repository.contacts.firstOrNull { it.id == customerId }
@@ -76,7 +81,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
     val taxText = if (repository.taxRateBp % 100L == 0L) (repository.taxRateBp / 100L).toString()
         else (repository.taxRateBp / 100.0).toString()
     // Saving is allowed with lines, paid ≤ net, and a customer when the sale is on credit.
-    val canSave = !sending && items.isNotEmpty() && total != null && total > 0L &&
+    val canSave = !readOnly && !sending && items.isNotEmpty() && total != null && total > 0L &&
         paidMinor in 0L..total && (!credit || customer != null)
 
     fun saveLocally(chosen: Contact?, totalMinor: Long) {
@@ -112,7 +117,8 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
         notes = notes,
         itemQuery = itemQuery,
         lines = items.mapIndexed { index, item ->
-            PurchaseLine(index.toString(), item.productName, quantityText(item.quantity), moneyText(item.unitPrice), moneyText(item.total))
+            PurchaseLine(index.toString(), item.productName, quantityText(item.quantity), moneyText(item.unitPrice), moneyText(item.total),
+                repository.products.firstOrNull { it.id == item.productId }?.unit.orEmpty())
         },
         discount = if (discountMinor > 0L) moneyText(discountMinor) else "0",
         tax = taxText,
@@ -127,6 +133,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
         otherCostsEnabled = false,
         notice = notice,
         suggestions = suggestions,
+        readOnly = readOnly,
         title = (if (isReturn) "مرتجع بيع " else "بيع ") + (if (credit) "آجل" else "نقدي"),
         partnerCaption = "العميل",
         partnerPlaceholder = "اختر العميل"
@@ -135,7 +142,8 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
     Box(Modifier.fillMaxSize()) {
         PurchaseInvoiceScreen(
             ui = ui,
-            onChange = { next ->
+            onChange = change@{ next ->
+                if (readOnly) return@change
                 credit = next.credit
                 isReturn = next.isReturn
                 notes = next.notes
@@ -148,7 +156,8 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
                 error = null
                 notice = null
             },
-            onAction = { action ->
+            onAction = act@{ action ->
+                if (readOnly) { if (action == PurchaseAction.Back) onBack(); return@act }
                 when (action) {
                     PurchaseAction.Back -> onBack()
                     PurchaseAction.Save -> {

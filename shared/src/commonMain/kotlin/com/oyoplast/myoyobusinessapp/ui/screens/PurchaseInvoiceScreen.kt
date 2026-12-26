@@ -48,7 +48,7 @@ private val Hair = Color(0xFFABABAB)
 private val ReturnPink = Color(0xFFE8467C)
 private val Page = Color(0xFFFAFAFA)
 
-data class PurchaseLine(val id: String, val name: String, val qty: String, val price: String, val total: String)
+data class PurchaseLine(val id: String, val name: String, val qty: String, val price: String, val total: String, val unit: String = "")
 
 data class PurchaseUi(
     val credit: Boolean, val isReturn: Boolean,
@@ -74,7 +74,9 @@ data class PurchaseUi(
     val warehouses: List<String> = emptyList(),
     val currencies: List<String> = emptyList(),
     // OYO-LOOK-04: اقتراحات الأصناف أثناء الكتابة (اختيار حر).
-    val suggestions: List<String> = emptyList()
+    val suggestions: List<String> = emptyList(),
+    // OYO-LOOK-05: فاتورة محفوظة تُفتح بنفس الواجهة للعرض فقط.
+    val readOnly: Boolean = false
 )
 
 enum class PurchaseAction {
@@ -171,15 +173,15 @@ fun PurchaseInvoiceScreen(
                     .border(1.dp, Edge, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Field(ui.itemQuery, "اكتب اسم الصنف", Modifier.weight(1f), height = 36) { onChange(ui.copy(itemQuery = it)) }
+                Field(ui.itemQuery, "اكتب اسم الصنف", Modifier.weight(1f), height = 36, enabled = !ui.readOnly) { onChange(ui.copy(itemQuery = it)) }
                 Spacer(Modifier.width(6.dp))
                 Box(
                     Modifier.size(24.dp).clip(CircleShape).background(Edge)
-                        .clickable { onAction(PurchaseAction.AddItem) },
+                        .clickable(enabled = !ui.readOnly) { onAction(PurchaseAction.AddItem) },
                     contentAlignment = Alignment.Center
                 ) { Glyph("plus", Color.White, Modifier.size(15.dp)) }
             }
-            if (ui.suggestions.isNotEmpty()) {
+            if (!ui.readOnly && ui.suggestions.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 1.5.dp).background(Color.White).border(1.dp, Hair)) {
                     ui.suggestions.forEach { suggestion ->
                         Text(suggestion, Modifier.fillMaxWidth().clickable { onSuggestion(suggestion) }.padding(horizontal = 12.dp, vertical = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1)
@@ -190,12 +192,12 @@ fun PurchaseInvoiceScreen(
             Spacer(Modifier.height(1.dp))
             // ترويسة الجدول: 33dp (403→452px) وخط فاصل #ABABAB.
             Column(Modifier.fillMaxWidth().background(Color.White)) {
-                Cells("الصنف", "الكمية", "السعر", "الاجمالي", header = true)
+                Cells("الصنف", "الوحدة", "الكمية", "السعر", "الاجمالي", header = true)
                 HorizontalDivider(color = Hair)
             }
             LazyColumn(Modifier.weight(1f).background(Color.White)) {
                 items(ui.lines, key = { it.id }) { line ->
-                    Cells(line.name, line.qty, line.price, line.total, onClick = { onLineClick(line) })
+                    Cells(line.name, line.unit, line.qty, line.price, line.total, onClick = { onLineClick(line) })
                     HorizontalDivider(color = Color(0xFFE9E9E9))
                 }
             }
@@ -302,7 +304,7 @@ private fun Field(
 }
 
 @Composable
-private fun Cells(name: String, qty: String, price: String, total: String, header: Boolean = false, onClick: (() -> Unit)? = null) {
+private fun Cells(name: String, unit: String, qty: String, price: String, total: String, header: Boolean = false, onClick: (() -> Unit)? = null) {
     val color = if (header) Color(0xFF2B2B2B) else Ink
     val size = if (header) 14.sp else 14.sp
     Row(
@@ -312,10 +314,12 @@ private fun Cells(name: String, qty: String, price: String, total: String, heade
         verticalAlignment = Alignment.CenterVertically
     ) {
         // مراكز أعمدة المرجع (px): الاجمالي 105 · السعر 248 · الكمية 351 · الصنف 503 → أوزان 0.92/0.72/0.85/1.2
-        Text(name, Modifier.weight(0.92f), color = color, fontSize = size, maxLines = 1, textAlign = TextAlign.Start)
-        Text(qty, Modifier.weight(0.72f), color = color, fontSize = size, textAlign = TextAlign.Center)
-        Text(price, Modifier.weight(0.85f), color = color, fontSize = size, textAlign = TextAlign.Center)
-        Text(total, Modifier.weight(1.2f), color = color, fontSize = size, textAlign = TextAlign.End)
+        // خمسة أعمدة كما في المرجع: الصنف · الوحدة · الكمية · السعر · الاجمالي
+        Text(name, Modifier.weight(1.05f), color = color, fontSize = size, maxLines = 1, textAlign = TextAlign.Start)
+        Text(unit, Modifier.weight(0.5f), color = color, fontSize = if (header) size else 12.sp, maxLines = 1, textAlign = TextAlign.Center)
+        Text(qty, Modifier.weight(0.62f), color = color, fontSize = size, textAlign = TextAlign.Center)
+        Text(price, Modifier.weight(0.78f), color = color, fontSize = size, textAlign = TextAlign.Center)
+        Text(total, Modifier.weight(1.0f), color = color, fontSize = size, textAlign = TextAlign.End)
     }
 }
 
@@ -329,10 +333,11 @@ private fun Footer(ui: PurchaseUi, onChange: (PurchaseUi) -> Unit, onAction: (Pu
         if (ui.notice != null) Text(ui.notice, color = Color(0xFF16A34A), fontSize = 13.sp)
         if (ui.error != null) Text(ui.error, color = Color(0xFFDC2626), fontSize = 13.sp)
         // صفوف المرجع: الخصم↔الصافي · الضريبة % · رسوم أخرى · المبلغ المدفوع↔المبلغ المتبقي
-        Entry("الخصم", ui.discount, "الصافي", ui.net, editable = ui.discountEnabled, onOpen = { onAction(PurchaseAction.OpenDiscount) }) { onChange(ui.copy(discount = it)) }
-        Entry("الضريبة %", ui.tax, "", "", onOpen = { onAction(PurchaseAction.OpenDiscount) }) { onChange(ui.copy(tax = it)) }
-        Entry("رسوم أخرى", ui.otherCosts, "", "", editable = ui.otherCostsEnabled, onOpen = { onAction(PurchaseAction.OpenDiscount) }) { onChange(ui.copy(otherCosts = it)) }
-        Entry("المبلغ المدفوع", ui.paid, "المبلغ المتبقي", ui.remaining, editable = ui.credit, onOpen = { onAction(PurchaseAction.OpenDiscount) }) { onChange(ui.copy(paid = it)) }
+        val openDiscount: (() -> Unit)? = if (ui.readOnly) null else ({ onAction(PurchaseAction.OpenDiscount) })
+        Entry("الخصم", ui.discount, "الصافي", ui.net, editable = ui.discountEnabled && !ui.readOnly, onOpen = openDiscount) { onChange(ui.copy(discount = it)) }
+        Entry("الضريبة %", ui.tax, "", "", editable = !ui.readOnly, onOpen = openDiscount) { onChange(ui.copy(tax = it)) }
+        Entry("رسوم أخرى", ui.otherCosts, "", "", editable = ui.otherCostsEnabled && !ui.readOnly, onOpen = openDiscount) { onChange(ui.copy(otherCosts = it)) }
+        Entry("المبلغ المدفوع", ui.paid, "المبلغ المتبقي", ui.remaining, editable = ui.credit && !ui.readOnly, onOpen = openDiscount) { onChange(ui.copy(paid = it)) }
     }
 }
 
