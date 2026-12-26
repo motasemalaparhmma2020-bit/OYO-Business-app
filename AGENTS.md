@@ -38,6 +38,6 @@
 ## فريق العمل (رئيس ← عمال)
 
 قبل أي طلب: صنّفه ثم وجّهه — التفاصيل في `skills/README.md`:
-`oyo-orchestrator` (المنسق) → `oyo-purchases` (المشتريات) · `oyo-sales` (المبيعات) · `oyo-returns` (المرتجعات) · `oyo-items` (الأصناف والمخزون) · `oyo-sync` (الخادم والمزامنة) → `oyo-verifier` (المراجعة والنشر).
+`oyo-orchestrator` (المنسق) → `oyo-purchases` (المشتريات) · `oyo-sales` (المبيعات) · `oyo-returns` (المرتجعات) · `oyo-items` (الأصناف والمخزون) · `oyo-sync` (الخادم والمزامنة) · `oyo-storefront` (واجهة المتجر) · `oyo-orders` (طلبات المتجر) · `oyo-design-code` (تصميم→كود) → `oyo-verifier` (المراجعة والنشر).
 - المنسق لا يكتب الميزة بنفسه، والعامل لا يخرج عن ملفاته، والمراجع لا يعدّل.
 - `OyoInvoiceHost.kt` و`PurchaseInvoiceScreen.kt` مشتركة بين المشتريات والمبيعات — تُعدَّل مرة واحدة.

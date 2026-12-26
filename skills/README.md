@@ -10,10 +10,16 @@
 | عامل المرتجعات | `oyo-returns` | `returnInvoice*` في `BusinessRepository.kt` + زر «مرتجع» في الفاتورة/السجل |
 | عامل الأصناف والمخزون | `oyo-items` | `Product` · `addProduct` · `QuantitySheet`/`ItemPickerSheet` · أرصدة المخازن |
 | عامل المزامنة والخادم | `oyo-sync` | `connect/*.mjs` · `InvoiceDocs.kt` · `DocOutbox.kt` · `ConnectPosting.kt` · `ConnectBookFeed.kt` · FCM |
+| عامل واجهة المتجر | `oyo-storefront` | `connect/store.html` · `connect/store.js` · `storeCatalogEnvelope` · `ProductStorefront` · `publicStore` (catalog/directory) |
+| عامل طلبات المتجر | `oyo-orders` | `StoreOrder` · `submitStoreOrder`/`approveStoreOrder`/`rejectStoreOrder`/`deliverStoreOrder` · `receiveStoreOrder` · `store-feed`/`store-status` |
+| التصميم إلى كود | `oyo-design-code` | لا يملك ملفات: يحوّل تصميمًا/صورة إلى واجهة بـ`OyoTokens` و`OyoComponents` ثم يتحقق بصريًا |
 | المراجع | `oyo-verifier` | لا يعدّل: يشغّل الاختبارات وCI ويرفض المخالفات |
 
+## مرجع التجارة الإلكترونية (مستورد)
+`skills/vendor/` يحوي 22 مهارة مفتوحة المصدر (MIT) للمتاجر: الكتالوج، الدفع، الطلبات، الإرجاع، RTL، الأداء، الترتيب، التسويات. للقراءة عند الحاجة فقط، وليست بديلًا عن العمال أعلاه — التفاصيل والالتزامات في [vendor/README.md](vendor/README.md).
+
 ## التثبيت
-- هذا الوكيل: `oyo-orchestrator` مسجَّلة في سجل المهارات.
+- هذا الوكيل: `oyo-orchestrator` · `oyo-lean-code` · `oyo-storefront` · `oyo-orders` · `oyo-design-code` مسجَّلة في سجل المهارات.
 - Claude Code: `cp -r skills/oyo-* ~/.claude/skills/` · Codex: `~/.codex/skills/` · Cursor: `~/.cursor/skills/` · Gemini: `~/.gemini/skills/`.
 
 ## مثال أمر للمنسق
