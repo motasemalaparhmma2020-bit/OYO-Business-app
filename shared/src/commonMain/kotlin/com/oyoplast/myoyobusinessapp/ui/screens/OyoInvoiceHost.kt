@@ -176,7 +176,7 @@ internal fun OyoInvoiceHost(
                             error = when {
                                 items.isEmpty() -> "أضف صنفًا واحدًا على الأقل"
                                 chosen == null && partyRequired -> if (sale) "اختر العميل أولًا للبيع الآجل" else "اختر المورد أولًا"
-                                paidMinor > total -> "المدفوع أكبر من الصافي"
+                                paidMinor > (total ?: 0L) -> "المدفوع أكبر من الصافي"
                                 else -> "تحقق من بيانات الفاتورة"
                             }
                             notice = null
