@@ -33,6 +33,8 @@ internal fun googleOriginHint(origin: String): String =
 
 val LocalOyoSessionReady = staticCompositionLocalOf<(() -> Unit)> { {} }
 val LocalOyoInboxRequest = staticCompositionLocalOf { 0 }
+/** OYO-SYNC-04: a tapped document notification asks for the incoming documents box directly. */
+val LocalOyoDocsRequest = staticCompositionLocalOf { 0 }
 val LocalOyoJaibCapture = staticCompositionLocalOf<((String) -> String)?> { null }
 val LocalOyoReceiptReader = staticCompositionLocalOf<(suspend (String) -> String)?> { null }
 val LocalOyoProofPicker = staticCompositionLocalOf<(((String) -> Unit) -> Unit)?> { null }
@@ -189,7 +191,7 @@ internal fun OyoExchangeScreen(initialPage:String, initialName:String, initialPh
     LaunchedEffect(me?.str("id"),me?.books(),currentBook){
         val account=me ?: return@LaunchedEffect
         while(true){
-            delay(15000)
+            delay(5000)
             if(!busy)try{readRows(account)}catch(e:CancellationException){throw e}catch(_:Exception){}
         }
     }
@@ -667,7 +669,7 @@ internal val LocalOyoInbox = staticCompositionLocalOf<OyoInboxState?> { null }
             }catch(_:Exception){
                 state.connected=false;state.error="تعذر تحديث الإشعارات؛ ستُعاد المحاولة تلقائيًا."
             }
-            delay(15000)
+            delay(5000)
         }
     }
     LaunchedEffect(state,jaib){

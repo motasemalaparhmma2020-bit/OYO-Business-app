@@ -84,6 +84,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     } }
     var exchangePage by remember { mutableStateOf<String?>(null) }
     val inboxRequest = LocalOyoInboxRequest.current
+    val docsRequest = LocalOyoDocsRequest.current
     var binding by remember { mutableStateOf("") }
     // OYO-SYNC-01: phone is a search identity, not proof of account ownership.
     // Saved device links are read for automatic sync only; there is no manual
@@ -197,6 +198,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
             if(appMode==AppMode.BUSINESS){exchangePage=null;showBackup=false;selectedTab=10}
             else exchangePage="notifications"
         }
+    }
+    // OYO-SYNC-04: a tapped document notification opens the incoming documents box directly.
+    LaunchedEffect(docsRequest, binding) {
+        if (docsRequest > 0 && binding == "none" && !cartOpen && !demoShowcase) exchangePage="inbox"
     }
     val openExchange: (String) -> Unit = { page ->
         val notificationRoute=page=="account" || page=="notifications" || page.substringAfter(':').startsWith("record/")
@@ -484,7 +489,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         }
                                         1 -> PosScreen(repository, onBack = { open(0) }) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
-                                        3 -> OyoPurchaseInvoiceScreen(repository) { open(0) }
+                                        3 -> OyoPurchaseInvoiceScreen(repository, call) { open(0) }
                                         4 -> CustomersSuppliersScreen(repository)
                                         13 -> OyoVoucherFlow(repository, call, 0, books) { open(0) }
                                         14 -> OyoVoucherFlow(repository, call, 1, books) { open(0) }

@@ -4,6 +4,13 @@ const enc=new TextEncoder()
 const b64url=data=>Buffer.from(data).toString('base64url')
 import {Buffer} from 'node:buffer'
 const oauth='https://oauth2.googleapis.com/token'
+/** Event kind only. Amounts, phone numbers and document ids never leave the ledger. */
+export function eventKind(event=''){
+  if(/^test:[a-f0-9-]{36}$/.test(event))return 'test'
+  if(/^(sent|decision):[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(event))return 'doc'
+  if(typeof event==='string'&&event.startsWith('staff'))return 'staff'
+  return 'other'
+}
 export function createFcm(secret,{request=fetch,clock=()=>Date.now()}={}){
   if(!secret)return null
   const account=JSON.parse(secret)
@@ -27,7 +34,7 @@ export function createFcm(secret,{request=fetch,clock=()=>Date.now()}={}){
   }
   return async (registration,event='')=>{
     const testId=/^test:[a-f0-9-]{36}$/.test(event)?event.slice(5):''
-    const response=await request(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,{method:'POST',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify({message:{token:registration,data:{type:'oyo_connect_refresh',...(testId?{testId}:{})},android:{priority:'HIGH',ttl:testId?'300s':'86400s',...(testId?{}:{collapse_key:'oyo-connect'})}}}),signal:AbortSignal.timeout(10000)})
+    const response=await request(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`,{method:'POST',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/json'},body:JSON.stringify({message:{token:registration,data:{type:'oyo_connect_refresh',kind:eventKind(event),...(testId?{testId}:{})},android:{priority:'HIGH',ttl:testId?'300s':'86400s',...(testId?{}:{collapse_key:'oyo-connect'})}}}),signal:AbortSignal.timeout(10000)})
     if(response.ok)return 'sent'
     const error=await response.json().catch(()=>({}))
     if(error.error?.details?.some(d=>d.errorCode==='UNREGISTERED'))return 'expired'

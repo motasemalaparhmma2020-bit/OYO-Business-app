@@ -34,10 +34,22 @@ class OyoConnectMessagingService : FirebaseMessagingService() {
         val enabled=permission && androidx.core.app.NotificationManagerCompat.from(this).areNotificationsEnabled() &&
             (Build.VERSION.SDK_INT<26 || manager.getNotificationChannel(CHANNEL)?.importance!=NotificationManager.IMPORTANCE_NONE)
         val displayed=if(enabled)runCatching{
-            val launch = PendingIntent.getActivity(this, 9408, Intent(this, MainActivity::class.java).putExtra("oyo.inbox",true).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            // OYO-SYNC-04: `kind=doc` (sent/decision) opens the incoming documents box directly;
+            // other events keep the general alerts path. No amounts or numbers travel in the payload.
+            val document = testId == null && message.data["kind"] == "doc"
+            val open = Intent(this, MainActivity::class.java)
+                .putExtra(if (document) "oyo.docs" else "oyo.inbox", true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val launch = PendingIntent.getActivity(this, 9408, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val title = when { testId != null -> "أويو • اختبار الإشعارات"; document -> "أويو • مستند مالي جديد"; else -> "أويو • تحديث مالي" }
+            val text = when {
+                testId != null -> "وصل إشعار الاختبار إلى هذا الجهاز."
+                document -> "لديك مستند وارد بانتظار مراجعتك؛ اضغط للفتح."
+                else -> "لديك تحديث مالي؛ افتح أويو للمراجعة."
+            }
             manager.notify(if(testId==null)9408 else 9409, NotificationCompat.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_email)
-                .setContentTitle(if(testId==null)"أويو • تحديث مالي" else "أويو • اختبار الإشعارات")
-                .setContentText(if(testId==null)"لديك تحديث مالي؛ افتح أويو للمراجعة." else "وصل إشعار الاختبار إلى هذا الجهاز.")
+                .setContentTitle(title)
+                .setContentText(text)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setAutoCancel(true).setContentIntent(launch).build())
             true
         }.getOrDefault(false) else false

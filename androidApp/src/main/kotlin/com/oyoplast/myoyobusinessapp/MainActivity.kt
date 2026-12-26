@@ -8,6 +8,7 @@ import android.Manifest
 import androidx.compose.runtime.mutableStateOf
 import com.oyoplast.myoyobusinessapp.ui.LocalOyoSessionReady
 import com.oyoplast.myoyobusinessapp.ui.LocalOyoInboxRequest
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoDocsRequest
 import com.oyoplast.myoyobusinessapp.data.SqliteBusinessStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,6 +20,7 @@ import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
     private val inboxRequest = mutableStateOf(0)
+    private val docsRequest = mutableStateOf(0)
     private var pushStarted = false
     private var lastPushAttempt = -60_000L
 
@@ -38,10 +40,17 @@ class MainActivity : ComponentActivity() {
         OyoConnectMessagingService.enable(this)
     }
 
+    // OYO-SYNC-04: a document notification opens the incoming documents box; any other
+    // OYO notification keeps the existing alerts path.
+    private fun consumeInboxIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra("oyo.docs", false) == true) docsRequest.value++
+        else if (intent?.getBooleanExtra("oyo.inbox", false) == true) inboxRequest.value++
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra("oyo.inbox", false)) inboxRequest.value++
+        consumeInboxIntent(intent)
     }
     private val googleDrive by lazy { AndroidGoogleDriveBackup(this) }
     private val businessStore by lazy { SqliteBusinessStore(applicationContext) }
@@ -63,11 +72,12 @@ class MainActivity : ComponentActivity() {
         OyoSnapshotJobService.activityOpened()
         runCatching { OyoSnapshotJobService.schedule(this) }
 
-        if (intent?.getBooleanExtra("oyo.inbox", false) == true) inboxRequest.value++
+        consumeInboxIntent(intent)
         setContent {
             CompositionLocalProvider(LocalGoogleDriveBackup provides googleDrive,
                 LocalOyoSessionReady provides { enableOyoNotifications() },
-                LocalOyoInboxRequest provides inboxRequest.value) {
+                LocalOyoInboxRequest provides inboxRequest.value,
+                LocalOyoDocsRequest provides docsRequest.value) {
                 OyoGoogleIdentityProvider { OyoJaibCaptureProvider { OyoProofProvider { App(businessStore, personalStore, books = books) } } }
             }
         }
