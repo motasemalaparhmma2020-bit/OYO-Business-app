@@ -216,6 +216,139 @@ globalThis.oyoDocument = (mode,title,body) => {
   setTimeout(()=>frame.remove(),60000)
 }
 
+// OYO-SHARE-02: bilingual document PNG (WhatsApp) + A4 PDF/print + SMS deep link (no API, no SEND_SMS).
+globalThis.oyoShareDocCard = (mode, phone, message, cardJson) => {
+  const digits = String(phone || '').replace(/[^0-9]/g, '')
+  const cleanPhone = digits.length === 9 && digits.startsWith('7') ? '967' + digits : digits.length === 10 && digits.startsWith('07') ? '967' + digits.slice(1) : digits
+  const text = String(message || '')
+  if (mode === 'sms') {
+    const uri = (cleanPhone ? 'sms:+' + cleanPhone : 'sms:') + '?body=' + encodeURIComponent(text)
+    window.open(uri, '_self')
+    return
+  }
+  let card = {}
+  try { card = JSON.parse(String(cardJson || '{}')) } catch {}
+  const rows = Array.isArray(card.rows) ? card.rows : []
+  const esc = v => String(v || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))
+
+  if (mode === 'whatsapp') {
+    const W = 900, pad = 34, inner = W - pad * 2
+    const canvas = document.createElement('canvas')
+    canvas.width = W; canvas.height = Math.max(460, 320 + rows.length * 52)
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.strokeStyle = '#1f2937'; ctx.lineWidth = 2
+    // Header box
+    ctx.strokeRect(pad, pad, inner, 108)
+    ctx.fillStyle = '#1677ff'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center'
+    ctx.fillText(String(card.logoText || 'OYO').slice(0, 6), W / 2, pad + 64)
+    ctx.fillStyle = '#111827'; ctx.font = 'bold 17px sans-serif'; ctx.textAlign = 'right'
+    ctx.fillText(String(card.nameAr || ''), W - pad - 12, pad + 32)
+    ctx.font = '14px sans-serif'
+    ctx.fillText(String(card.addressAr || '').slice(0, 44), W - pad - 12, pad + 58)
+    ctx.fillText(String(card.phones || '').slice(0, 44), W - pad - 12, pad + 84)
+    ctx.textAlign = 'left'; ctx.font = 'bold 16px sans-serif'
+    ctx.fillText(String(card.nameEn || ''), pad + 12, pad + 32)
+    ctx.font = '13px sans-serif'
+    ctx.fillText(String(card.addressEn || '').slice(0, 44), pad + 12, pad + 58)
+    ctx.fillText(String(card.phones || '').slice(0, 44), pad + 12, pad + 84)
+    // Metadata row
+    let y = pad + 138
+    ctx.font = 'bold 20px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(String(card.docType || ''), W / 2, y + 18)
+    ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'right'
+    ctx.fillText('رقم المستند: ' + String(card.number || ''), W - pad, y)
+    ctx.fillText(String(card.accountHeader || ''), W - pad, y + 26)
+    ctx.textAlign = 'left'
+    ctx.fillText('التاريخ: ' + String(card.date || ''), pad, y)
+    ctx.fillText('المبلغ: ' + String(card.totalAmountText || ''), pad, y + 26)
+    // 4-column table
+    y += 50
+    const cols = [inner * 0.14, inner * 0.22, inner * 0.36, inner * 0.28]
+    const xs = [pad, pad + cols[0], pad + cols[0] + cols[1], pad + cols[0] + cols[1] + cols[2], W - pad]
+    ctx.fillStyle = '#f1f5f9'; ctx.fillRect(pad, y, inner, 38)
+    ctx.strokeRect(pad, y, inner, 38)
+    for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(xs[i], y); ctx.lineTo(xs[i], y + 38); ctx.stroke() }
+    ctx.fillStyle = '#111827'; ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'
+    ['العملة', 'المبلغ', 'البيان', 'الحساب'].forEach((h, i) => ctx.fillText(h, (xs[i] + xs[i + 1]) / 2, y + 25))
+    y += 38
+    ctx.font = '14px sans-serif'
+    rows.forEach(r => {
+      ctx.strokeRect(pad, y, inner, 46)
+      for (let i = 1; i < 4; i++) { ctx.beginPath(); ctx.moveTo(xs[i], y); ctx.lineTo(xs[i], y + 46); ctx.stroke() }
+      ctx.fillText(String(r.currency || '').slice(0, 8), (xs[0] + xs[1]) / 2, y + 28)
+      ctx.fillText(String(r.amount || '').slice(0, 18), (xs[1] + xs[2]) / 2, y + 28)
+      ctx.fillText(String(r.note || '').slice(0, 34), (xs[2] + xs[3]) / 2, y + 28)
+      ctx.fillText(String(r.account || '').slice(0, 26), (xs[3] + xs[4]) / 2, y + 28)
+      y += 46
+    })
+    y += 28; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'right'
+    if (card.balanceLine) { ctx.fillText('* ' + String(card.balanceLine), W - pad, y); y += 36 }
+    if (card.showSignature !== false) {
+      ctx.font = '15px sans-serif'
+      ctx.fillText('توقيع المستلم', W - pad - 20, y)
+      ctx.fillText('________________', W - pad - 6, y + 34)
+    }
+    const openWaLink = () => {
+      const url = (cleanPhone ? 'https://wa.me/' + cleanPhone : 'https://wa.me/') + '?text=' + encodeURIComponent(text)
+      window.open(url, '_blank', 'noopener')
+    }
+    canvas.toBlob(blob => {
+      if (!blob) { openWaLink(); return }
+      const file = new File([blob], 'oyo-document.png', { type: 'image/png' })
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], text }).catch(e => { if (e && e.name !== 'AbortError') openWaLink() })
+      } else {
+        const a = document.createElement('a')
+        const url = URL.createObjectURL(blob)
+        a.href = url; a.download = 'oyo-' + String(card.number || 'doc') + '.png'; a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1500)
+        openWaLink()
+      }
+    }, 'image/png')
+    return
+  }
+
+  // mode === 'pdf' or 'print': clean bilingual A4 printable document.
+  const frame = document.createElement('iframe')
+  Object.assign(frame.style, { position: 'fixed', width: '1px', height: '1px', opacity: '0', pointerEvents: 'none' })
+  document.body.append(frame)
+  const doc = frame.contentDocument
+  const rowsHtml = rows.map(r =>
+    `<tr><td>${esc(r.account)}</td><td>${esc(r.note)}</td><td style="text-align:center;font-weight:700">${esc(r.amount)}</td><td style="text-align:center">${esc(r.currency)}</td></tr>`
+  ).join('')
+  doc.open()
+  doc.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>
+    @page{size:A4;margin:14mm}body{font:13px "IBM Plex Sans Arabic",Arial,sans-serif;color:#1f2937}
+    .hdr{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;border:1.5px solid #1f2937;padding:12px;align-items:center}
+    .en{direction:ltr;text-align:left;font-size:12px}.ar{text-align:right;font-size:12px}
+    .logo{color:#1677ff;font-size:26px;font-weight:800;text-align:center;padding:0 12px}
+    .meta{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;margin:14px 0 10px;align-items:center;font-weight:600}
+    .meta h1{margin:0;font-size:18px;text-align:center}
+    table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border:1px solid #1f2937;padding:8px;font-size:13px}
+    th{background:#f1f5f9}.bal{margin-top:14px;font-weight:700;font-size:14px}
+    .sig{margin-top:36px;width:200px;text-align:center}
+  </style></head><body>
+    <div class="hdr">
+      <div class="ar"><b>${esc(card.nameAr)}</b><br>${esc(card.addressAr)}<br>${esc(card.phones)}</div>
+      <div class="logo">${esc(card.logoText || 'OYO')}</div>
+      <div class="en"><b>${esc(card.nameEn)}</b><br>${esc(card.addressEn)}<br>${esc(card.phones)}</div>
+    </div>
+    <div class="meta">
+      <div>رقم المستند: ${esc(card.number)}<br>${esc(card.accountHeader)}</div>
+      <h1>${esc(card.docType)}</h1>
+      <div style="text-align:left">التاريخ: ${esc(card.date)}<br>المبلغ: ${esc(card.totalAmountText)}</div>
+    </div>
+    <table><thead><tr><th>الحساب</th><th>البيان</th><th>المبلغ</th><th>العملة</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+    ${card.balanceLine ? `<div class="bal">* ${esc(card.balanceLine)}</div>` : ''}
+    ${card.showSignature !== false ? '<div class="sig">توقيع المستلم<br><br>________________</div>' : ''}
+  </body></html>`)
+  doc.close()
+  const win = frame.contentWindow
+  win.addEventListener('afterprint', () => frame.remove(), { once: true })
+  win.focus(); win.print()
+  setTimeout(() => frame.remove(), 60000)
+}
+
 // --- OYO-WEB-GOOGLE: Google Identity Services (sign-in + Drive app data) ---
 globalThis.oyoGoogleSignIn = (clientId, nonce, done) => {
   let finished = false
