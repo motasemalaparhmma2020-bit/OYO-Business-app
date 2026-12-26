@@ -42,6 +42,7 @@ jobs:
           node connect/google-verify-test.mjs
           node connect/notice-test.mjs
           node connect/docs-voucher-test.mjs
+          node connect/firebase-auth-test.mjs
           node connect/staff-order-test.mjs
           node connect/statement-test.mjs
           node connect/pilot-test.mjs

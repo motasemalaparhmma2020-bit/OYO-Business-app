@@ -1,4 +1,5 @@
 import {Buffer} from 'node:buffer'
+import {firebaseCerts, verifyFirebaseIdToken} from './firebase-auth.mjs'
 import {getVapid} from './webpush.mjs'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
 const hash=x=>createHash('sha256').update(x).digest('hex')
@@ -37,7 +38,7 @@ export async function verifyGoogleIdentity(idToken,audience,nonce,fetchKeys=fetc
   check(await crypto.subtle.verify('RSASSA-PKCS1-v1_5',key,Buffer.from(parts[2],'base64url'),Buffer.from(parts[0]+'.'+parts[1])),'توقيع Google غير صالح',401)
   return claims.sub
 }
-export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient='',push,legacyEnrollment=false,ai=null}){
+export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient='',push,legacyEnrollment=false,ai=null,firebaseProject='',firebaseCertsMap=null}){
   const dev=/^http:\/\/127\.0\.0\.1(:\d+)?$/.test(origin)
   check(dev||new URL(origin).protocol==='https:')
 
@@ -619,6 +620,42 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
           res.setHeader('Set-Cookie',[cookie+'='+sessionKey+flags+'; Max-Age=2592000',deviceCookie+'='+deviceKey+flags+'; Max-Age=31536000'])
         }
         return ok({linked:true})
+      }
+      if(b.op==='phoneVerify'){
+        // OYO-AUTH-01: Firebase Phone Auth ID token verified here; opens a new device or restores the account by phone.
+        check(firebaseProject,'تحقق الرقم غير مهيأ على الخادم',503)
+        limit('phoneVerify',120,60000)
+        let ident
+        try{ident=verifyFirebaseIdToken(b.firebaseToken,{projectId:firebaseProject,certs:firebaseCertsMap||await firebaseCerts()})}
+        catch(e){check(false,e.message||'رمز التحقق غير صالح',401)}
+        const raw=String(ident.phone||'').replace(/[^0-9+]/g,'')
+        let n=raw
+        if(/^9677[0-9]{8}$/.test(raw))n='+'+raw
+        if(/^07[0-9]{8}$/.test(raw))n='+9677'+raw.slice(2)
+        if(/^7[0-9]{8}$/.test(raw))n='+967'+raw
+        check(phone(n),'رمز التحقق لا يحمل رقمًا يمنيًا صالحًا',400)
+        const now=Date.now()
+        if(edge)limit('phoneverify-ip:'+req.headers['cf-connecting-ip'],60,60000)
+        const existing=q('SELECT id FROM users WHERE phone=?').get(n)
+        let user,deviceKey=''
+        tx(()=>{
+          if(existing)user=existing
+          else{
+            check(clean(b.name,70)&&['personal','shop','supplier'].includes(b.kind),'أكمل بيانات الحساب',400)
+            user={id:randomUUID()}
+            q('INSERT INTO users(id,phone,name,kind) VALUES(?,?,?,?)').run(user.id,n,b.name.trim(),b.kind)
+            q('INSERT INTO account_books VALUES(?,?)').run(user.id,defaultScope(b))
+          }
+          deviceKey=randomBytes(32).toString('hex')
+          q('INSERT INTO phone_devices VALUES(?,?,?)').run(hash(deviceKey),user.id,now)
+        })
+        const key=randomBytes(32).toString('hex')
+        q('DELETE FROM push_devices WHERE session=?').run(token)
+        q('DELETE FROM sessions WHERE expires<=? OR token=?').run(now,token)
+        q('INSERT INTO sessions VALUES(?,?,?)').run(hash(key),user.id,now+2592000000)
+        const flags='; Path=/; HttpOnly; SameSite=Strict'+(dev?'':'; Secure')
+        res.setHeader('Set-Cookie',[cookie+'='+key+flags+'; Max-Age=2592000',deviceCookie+'='+deviceKey+flags+'; Max-Age=31536000'])
+        return ok({id:user.id,created:!existing})
       }
       if(b.op==='login'){
         check(phone(b.phone),'أدخل رقمًا يمنيًا من ٩ أرقام')
