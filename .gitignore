@@ -31,3 +31,6 @@ google-services.json
 .wrangler/
 assistant-ui.json
 build-web*.log
+# AI skills (vendored, restored from skills-lock.json via `npx skills install`)
+.claude/skills/
+.agents/skills/
