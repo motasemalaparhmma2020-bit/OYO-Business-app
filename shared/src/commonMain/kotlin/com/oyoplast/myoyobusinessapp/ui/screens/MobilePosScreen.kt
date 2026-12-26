@@ -77,6 +77,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     val documentAction=platformDocumentAction()
     val shareActions=platformDocShareActions()
     val books=LocalDeviceBooks.current
+    val sendCall=postingReader()
     val letterhead=remember(books){ShopLetterhead.load(books)}
     var step by remember { mutableStateOf(PosStep.CATALOG) }
     var query by remember { mutableStateOf("") }
@@ -740,8 +741,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                  val oyoPhone = contact?.phone?.let { normalizeYemeniPhone(it) }
                                  val doc = if (payment == PaymentKind.CREDIT && saleTax == 0L && oyoPhone != null)
                                      buildInvoiceDoc(posting, discount) else null
-                                 val sendCall = postingReader()
-                                 if (doc != null && oyoPhone != null && sendCall != null) {
+                                 if (doc != null && oyoPhone != null) {
                                      sendingDoc = true
                                      message = null
                                      scope.launch {
