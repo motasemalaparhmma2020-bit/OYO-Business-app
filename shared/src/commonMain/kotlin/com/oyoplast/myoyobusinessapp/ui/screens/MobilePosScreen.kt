@@ -55,7 +55,7 @@ import com.oyoplast.myoyobusinessapp.ui.platformDocumentAction
 import com.oyoplast.myoyobusinessapp.ui.theme.*
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
-private fun Long.amount(): String = rials().substringBefore(" ")
+private fun Long.amount(): String = moneyText(this)
 
 private enum class PosStep { CATALOG, CART, CUSTOMER, PAYMENT, RECEIPT }
 private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("آجل"), PARTIAL("جزئي وآجل") }

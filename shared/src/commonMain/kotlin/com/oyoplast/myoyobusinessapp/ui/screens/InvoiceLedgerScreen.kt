@@ -41,7 +41,7 @@ internal enum class InvoiceLedgerKind(val title: String, val singular: String) {
     PURCHASES("قائمة المشتريات", "فاتورة شراء")
 }
 
-private fun Long.wholeRials(): String = rials().substringBefore(" ")
+private fun Long.wholeRials(): String = moneyText(this)
 
 private fun invoiceNumber(invoice: Invoice): String = invoice.id.substringAfterLast('-').takeLast(6)
 
@@ -53,9 +53,6 @@ private fun invoiceTypeTitle(invoice: Invoice): String = when (invoice.type) {
     Invoice.InvoiceType.SALE_RETURN -> "مرتجع بيع"
     Invoice.InvoiceType.PURCHASE_RETURN -> "مرتجع شراء"
 }
-
-private fun quantityText(quantity: Double): String =
-    if (quantity % 1.0 == 0.0) quantity.toLong().toString() else quantity.toString()
 
 /**
  * The purchase / sales ledger: a full-height table (رقم · التاريخ · الاسم · المخزن · المبلغ) with the

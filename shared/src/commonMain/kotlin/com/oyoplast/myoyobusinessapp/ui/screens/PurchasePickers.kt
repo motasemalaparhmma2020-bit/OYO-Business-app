@@ -41,7 +41,7 @@ private val Muted = Color(0xFF6B7280)
 private val Line = Color(0xFFE5E7EB)
 private val Blue = Color(0xFF1677FF)
 
-private fun minorText(minor: Long): String = minor.rials().substringBefore(" ")
+private fun minorText(minor: Long): String = moneyText(minor)
 
 @Composable
 private fun Sheet(title: String, onClose: () -> Unit, body: @Composable ColumnScope.() -> Unit) {

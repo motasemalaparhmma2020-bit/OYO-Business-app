@@ -42,7 +42,7 @@ internal fun Long.rials():String {
 private const val OYO_DAY = 86_400_000L
 private const val OYO_OFFSET = 10_800_000L // Yemen time, UTC+3, same convention as personalDate().
 private fun dayStart(now: Long): Long = ((now + OYO_OFFSET) / OYO_DAY) * OYO_DAY - OYO_OFFSET
-private fun Long.amountText(): String = rials().substringBefore(" ")
+private fun Long.amountText(): String = moneyText(this)
 
 // ---------------------------------------------------------------------------
 // Home hero: today's sales, cash, receivables, yesterday comparison and chart
