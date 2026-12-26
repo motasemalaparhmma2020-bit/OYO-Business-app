@@ -90,22 +90,22 @@ internal class ConnectPosting private constructor(
         return matched.takeIf { it.distinctBy { row -> row.productId }.size==it.size }
     }
     /**
-     * OYO-SYNC-04: the receiving book may not know the sender yet. An approved invoice carries the
-     * peer name/phone and its line names/prices, so the missing supplier/customer contact — and,
-     * when this book is the buyer, the missing products at their invoice cost — are created once
-     * before posting. Ambiguous or non-invoice matches are never invented: they return null.
+     * OYO-SYNC-04: a buyer's book may not know the sender yet. An approved `buy` invoice carries
+     * the supplier name/phone and its line names/prices, so the missing supplier contact and the
+     * missing products (at their invoice cost) are created once before posting. The seller side
+     * (`sale`), vouchers, ambiguous rows and non-owner books never invent anything: they return null.
      */
     fun prepareInvoice(repo: BusinessRepository): String? {
         val wanted = if (owed) Contact.ContactType.SUPPLIER else Contact.ContactType.CUSTOMER
         val known = repo.contacts.filter { matches(it.phone, peerPhone) && it.type == wanted }
         if (known.size == 1) return known[0].id
-        if (known.size > 1 || !invoice || personal || !repo.hasDurableStore || repo.demoRole != DemoRole.OWNER) return null
+        if (known.size > 1 || kind != "buy" || personal || !repo.hasDurableStore || repo.demoRole != DemoRole.OWNER) return null
         var contactIndex = repo.contacts.size + 1000
         while (repo.contacts.any { it.id == "C-$contactIndex" }) contactIndex++
         val contactId = "C-$contactIndex"
         val name = peerName.trim().ifBlank { peerPhone }.take(120)
         if (!repo.addContact(Contact(contactId, name, peerPhone, wanted, 0L))) return null
-        if (owed) for (line in lines) {
+        for (line in lines) {
             if (findProduct(repo.products, line.name) != null) continue
             var productIndex = repo.products.size + 1000
             while (repo.products.any { it.id == "p-$productIndex" }) productIndex++

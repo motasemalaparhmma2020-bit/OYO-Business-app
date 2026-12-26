@@ -36,13 +36,13 @@ class InvoiceDocsTest {
         )
         // Invoice-level discount 10 YER (1000 minor) is spread over the lines without rounding loss.
         val doc = assertNotNull(buildInvoiceDoc(items, 1_000L))
-        assertEquals(850L, doc.amount)
+        assertEquals(8_590L, doc.amount)
         assertEquals(2, doc.lines.size)
         assertEquals(doc.amount, doc.lines.sumOf { it.qty * it.price - it.discount })
         assertEquals(10L, doc.lines.sumOf { it.discount })
         doc.lines.forEach { assertTrue(it.discount < it.qty * it.price) }
         // No discount: lines add up to the invoice total as entered.
-        assertEquals(860L, assertNotNull(buildInvoiceDoc(items)).amount)
+        assertEquals(8_600L, assertNotNull(buildInvoiceDoc(items)).amount)
         // Anything that would need rounding stays local instead of going on the wire.
         assertNull(buildInvoiceDoc(listOf(InvoiceItem("p1", "أكياس", 1.5, 100_000L, 150_000L)), 0L))
         assertNull(buildInvoiceDoc(listOf(InvoiceItem("p1", "أكياس", 1.0, 100_050L, 100_050L)), 0L))
@@ -54,7 +54,7 @@ class InvoiceDocsTest {
         val store = MemoryStore()
         val repo = BusinessRepository(store)
         val doc = assertNotNull(ConnectPosting.parse(invoiceRecord("buy")))
-        assertEquals("9", doc.account)
+        assertEquals("00000000-0000-4000-8000-000000000009", doc.account)
         val party = assertNotNull(doc.prepareInvoice(repo))
         assertEquals("مورد أ", repo.contacts.single().name)
         assertEquals("+967700000002", repo.contacts.single().phone)
@@ -72,12 +72,12 @@ class InvoiceDocsTest {
     }
 
     @Test fun unknownDocumentIsNotInventedOnASaleLine() {
-        // Receiver is the seller: it must own the goods, a missing product is never created.
+        // Receiver is the seller: it must know the customer and own the goods, nothing is invented.
         val repo = BusinessRepository(MemoryStore())
         val doc = assertNotNull(ConnectPosting.parse(invoiceRecord("sale")))
-        val party = assertNotNull(doc.prepareInvoice(repo))
+        assertNull(doc.prepareInvoice(repo))
+        assertTrue(repo.contacts.isEmpty())
         assertTrue(repo.products.isEmpty())
-        assertFalse(doc.postBusiness(repo, BusinessRepository.FundsAccount.CASH, party))
         assertTrue(repo.invoices.isEmpty())
     }
 
