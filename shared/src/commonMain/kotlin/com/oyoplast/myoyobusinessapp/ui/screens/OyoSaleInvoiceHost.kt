@@ -18,7 +18,6 @@ import com.oyoplast.myoyobusinessapp.data.sendInvoiceDoc
 import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.Invoice
 import com.oyoplast.myoyobusinessapp.model.InvoiceItem
-import com.oyoplast.myoyobusinessapp.model.InvoiceType
 import com.oyoplast.myoyobusinessapp.model.Product
 import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
 import kotlinx.coroutines.launch
@@ -49,7 +48,7 @@ internal fun OyoSaleInvoiceScreen(repository: BusinessRepository, call: (suspend
     var number by remember(key) { mutableStateOf(existing?.id ?: "") }
     var paidInput by remember(key) { mutableStateOf(if (existing != null && existing.paidAmount > 0L) moneyText(existing.paidAmount) else "") }
     var customerId by remember(key) { mutableStateOf(existing?.contactId) }
-    var isReturn by remember(key) { mutableStateOf(existing?.type == InvoiceType.SALE_RETURN) }
+    var isReturn by remember(key) { mutableStateOf(existing?.type == Invoice.InvoiceType.SALE_RETURN) }
     var warehouseId by remember(key) { mutableStateOf(existing?.warehouseId ?: "MAIN") }
     var currencyName by remember { mutableStateOf("ريال يمني") }
     var fundCode by remember { mutableStateOf(BusinessRepository.FundsAccount.CASH) }
