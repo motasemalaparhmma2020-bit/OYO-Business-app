@@ -489,7 +489,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         }
                                         1 -> PosScreen(repository, onBack = { open(0) }) { cartOpen=it }
                                         2 -> InventoryScreen(repository)
-                                        3 -> OyoPurchaseInvoiceScreen(repository, call) { open(0) }
+                                        3,12 -> InvoiceLedgerScreen(repository, InvoiceLedgerKind.PURCHASES, call) { open(0) }
                                         4 -> CustomersSuppliersScreen(repository)
                                         13 -> OyoVoucherFlow(repository, call, 0, books) { open(0) }
                                         14 -> OyoVoucherFlow(repository, call, 1, books) { open(0) }
@@ -605,13 +605,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         44 -> QuotesScreen(repository) { open(directoryOrigin) }
                                         45 -> OyoVoucherFlow(repository, call) { open(directoryOrigin) }
                                         7 -> CashStatementScreen(repository){open(0)}
-                                        8,11,12 -> Column(Modifier.fillMaxSize()){
-                                            Box(Modifier.weight(1f)){InvoiceControlsScreen(repository,when(tab){
-                                                11 -> InvoiceGroup.SALES
-                                                12 -> InvoiceGroup.PURCHASES
-                                                else -> InvoiceGroup.ALL
-                                            }){open(0)}}
-                                        }
+                                        8 -> InvoiceControlsScreen(repository, InvoiceGroup.ALL) { open(0) }
+                                        11 -> InvoiceLedgerScreen(repository, InvoiceLedgerKind.SALES, call) { open(0) }
                                         9 -> JournalList(repository)
                                         10 -> BusinessNoticesScreen(
                                             notices = notices,
