@@ -122,6 +122,54 @@ internal fun SupplierPickerSheet(repository: BusinessRepository, onPick: (Contac
     }
 }
 
+/** OYO-SALE-01: the customer picker of the sale invoice — same sheet as the supplier picker. */
+@Composable
+internal fun CustomerPickerSheet(repository: BusinessRepository, onPick: (Contact) -> Unit, onClose: () -> Unit) {
+    var query by remember { mutableStateOf("") }
+    var adding by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var opening by remember { mutableStateOf("") }
+    val customers = repository.contacts.filter { it.type == Contact.ContactType.CUSTOMER }
+        .filter { query.isBlank() || it.name.contains(query) || it.phone.contains(query) }
+    Sheet("العميل", onClose) {
+        SheetField(query, "بحث بالاسم أو الهاتف") { query = it }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = { adding = !adding }) { Text(if (adding) "إلغاء" else "عميل جديد") }
+        }
+        if (adding) {
+            SheetField(name, "الاسم") { name = it }
+            SheetField(phone, "الهاتف", number = true) { phone = it.filter { ch -> ch.isDigit() } }
+            SheetField(opening, "رصيد افتتاحي", number = true) { opening = it.filter { ch -> ch.isDigit() } }
+            Box(
+                Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (name.isBlank()) Line else Blue)
+                    .clickable(enabled = name.isNotBlank()) {
+                        val id = "C-" + Clock.System.now().toEpochMilliseconds()
+                        val fresh = Contact(id, name.trim(), phone, Contact.ContactType.CUSTOMER, parsePersonalMoney(opening) ?: 0L)
+                        if (repository.addContact(fresh)) onPick(fresh)
+                    }.padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) { Text("إضافة واختيار", color = Color.White, fontWeight = FontWeight.Bold) }
+        }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+            items(customers, key = { it.id }) { customer ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { onPick(customer) }.padding(vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(customer.name, color = Ink, fontSize = 15.sp)
+                        if (customer.phone.isNotBlank()) Text(customer.phone, color = Muted, fontSize = 12.sp)
+                    }
+                    Text(minorText(customer.balance), color = Muted, fontSize = 13.sp)
+                }
+                HorizontalDivider(color = Line)
+            }
+        }
+    }
+}
+
 /** (ب) منتقي الصنف: بحث + قائمة (المتاح وآخر سعر شراء) + «صنف جديد». */
 @Composable
 internal fun ItemPickerSheet(repository: BusinessRepository, initialQuery: String, onPick: (Product) -> Unit, onClose: () -> Unit) {

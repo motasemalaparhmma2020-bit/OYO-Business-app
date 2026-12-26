@@ -48,7 +48,12 @@ data class PurchaseUi(
     val taxAmount: String = "",
     val discountEnabled: Boolean = false,
     val otherCostsEnabled: Boolean = false,
-    val notice: String? = null
+    val notice: String? = null,
+    // OYO-SALE-01: the same screen also draws a sale invoice; the host supplies its own title and
+    // partner labels, purchases keep the defaults.
+    val title: String = "",
+    val partnerCaption: String = "المورد",
+    val partnerPlaceholder: String = "اختر المورد"
 )
 
 enum class PurchaseAction {
@@ -79,7 +84,7 @@ fun PurchaseInvoiceScreen(
                     if (ui.rate != null) Field(ui.rate, "سعر الصرف", Modifier.weight(1f), true) { onChange(ui.copy(rate = it)) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Pick(ui.supplier.ifBlank { "اختر المورد" }, Modifier.weight(1f), caption = "المورد") { onAction(PurchaseAction.PickSupplier) }
+                    Pick(ui.supplier.ifBlank { ui.partnerPlaceholder }, Modifier.weight(1f), caption = ui.partnerCaption) { onAction(PurchaseAction.PickSupplier) }
                     Pick(ui.date, Modifier.width(120.dp)) { onAction(PurchaseAction.PickDate) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -118,7 +123,7 @@ private fun TopBar(ui: PurchaseUi, onAction: (PurchaseAction) -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            if (ui.isReturn) "مرتجع شراء" else if (ui.credit) "شراء آجل" else "شراء نقدي",
+            if (ui.title.isNotBlank()) ui.title else if (ui.isReturn) "مرتجع شراء" else if (ui.credit) "شراء آجل" else "شراء نقدي",
             Modifier.weight(1f).padding(start = 12.dp),
             color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1
         )

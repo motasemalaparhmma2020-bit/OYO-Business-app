@@ -60,7 +60,8 @@ private fun quantityText(quantity: Double): String =
 /**
  * The purchase / sales ledger: a full-height table (رقم · التاريخ · الاسم · المخزن · المبلغ) with the
  * running total and a «+» button that opens a new purchase invoice on the purchases tile and a new
- * sales invoice (POS) on the sales tile. Tapping any row opens that invoice in full.
+ * sale invoice (the same entry screen as the purchase invoice) on the sales tile. Tapping any row
+ * opens that invoice in full.
  */
 @Composable
 internal fun InvoiceLedgerScreen(
@@ -75,7 +76,7 @@ internal fun InvoiceLedgerScreen(
 
     if (showNew) {
         when (kind) {
-            InvoiceLedgerKind.SALES -> MobilePosScreen(repository, onBack = { showNew = false })
+            InvoiceLedgerKind.SALES -> OyoSaleInvoiceScreen(repository, call) { showNew = false }
             InvoiceLedgerKind.PURCHASES -> OyoPurchaseInvoiceScreen(repository, call) { showNew = false }
         }
         return
