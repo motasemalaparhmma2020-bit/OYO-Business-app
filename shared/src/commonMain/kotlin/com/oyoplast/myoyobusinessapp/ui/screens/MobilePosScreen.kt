@@ -35,6 +35,13 @@ import androidx.compose.ui.unit.sp
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.JsonObject
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import com.oyoplast.myoyobusinessapp.data.DocOutbox
+import com.oyoplast.myoyobusinessapp.data.InvoiceSendResult
+import com.oyoplast.myoyobusinessapp.data.buildInvoiceDoc
+import com.oyoplast.myoyobusinessapp.data.newDocUuid
+import com.oyoplast.myoyobusinessapp.data.normalizeYemeniPhone
+import com.oyoplast.myoyobusinessapp.data.sendInvoiceDoc
 import com.oyoplast.myoyobusinessapp.ui.str
 import com.oyoplast.myoyobusinessapp.ui.req
 import com.oyoplast.myoyobusinessapp.ui.postingReader
@@ -52,6 +59,13 @@ private fun Long.amount(): String = rials().substringBefore(" ")
 
 private enum class PosStep { CATALOG, CART, CUSTOMER, PAYMENT, RECEIPT }
 private enum class PaymentKind(val title: String) { CASH("مدفوع"), CREDIT("آجل"), PARTIAL("جزئي وآجل") }
+
+/** OYO-SYNC-04: a credit sale handed to the documents path — nothing is posted on this device
+ *  until the customer approves; [queued] means it is waiting in the outbox for connectivity. */
+private data class PendingSaleDoc(
+    val id: String, val peerName: String, val items: List<InvoiceItem>,
+    val discount: Long, val total: Long, val queued: Boolean
+)
 
 /**
  * Mobile selling flow. Real repository data only: prices, stock, customers
@@ -80,6 +94,9 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     var customerId by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var receipt by remember { mutableStateOf<Invoice?>(null) }
+    var sendingDoc by remember { mutableStateOf(false) }
+    var sentDoc by remember { mutableStateOf<PendingSaleDoc?>(null) }
+    val scope = rememberCoroutineScope()
     val subtotal = try { cart.fold(0L) { sum, item -> checkedAdd(sum, item.total) } } catch (_: ArithmeticException) { null }
     val discountPct = discountText.trim().toLongOrNull()
     val discount: Long? = if (discountPercent) {
@@ -133,6 +150,7 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
         payment = PaymentKind.CASH
         funds = FundsAccount.CASH
         receipt = null
+        sentDoc = null
         message = null
         step = PosStep.CATALOG
     }
@@ -710,23 +728,59 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             }
                         }
                     }
-                    BigButton(onClick = {
-                        if (amount != null && paid != null && discount != null) {
-                            val contact = if (needsCustomer) selectedCustomer else null
-                            val posting = postingItems()
-                            if (posting == null) {
-                                message = "تعذر دمج أسعار الصنف بدقة محاسبية. افصل البيع في فاتورتين."
-                            } else if (repository.processSale(contact?.id, contact?.name, posting, paid, discount, funds, costCenterId = costCenter, warehouseId = warehouse)) {
-                                receipt = repository.invoices.lastOrNull()
-                                message = null
-                                step = PosStep.RECEIPT
-                            } else message = "لم تُحفظ الفاتورة. راجع الكمية والأرصدة أو أعد فتح التطبيق."
-                        }
-                    }, enabled = validPaid && (!needsCustomer || selectedCustomer != null)) {
-                        Glyph("check", OyoCss.primaryForeground, Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("تأكيد البيع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
+                     BigButton(onClick = {
+                         if (amount != null && paid != null && discount != null && !sendingDoc) {
+                             val contact = if (needsCustomer) selectedCustomer else null
+                             val posting = postingItems()
+                             if (posting == null) {
+                                 message = "تعذر دمج أسعار الصنف بدقة محاسبية. افصل البيع في فاتورتين."
+                             } else {
+                                 // OYO-SYNC-04: a credit sale to an OYO subscriber travels as a `sale`
+                                 // document (no local posting); anything else keeps the local save.
+                                 val oyoPhone = contact?.phone?.let { normalizeYemeniPhone(it) }
+                                 val doc = if (payment == PaymentKind.CREDIT && saleTax == 0L && oyoPhone != null)
+                                     buildInvoiceDoc(posting, discount) else null
+                                 val sendCall = postingReader()
+                                 if (doc != null && oyoPhone != null && sendCall != null) {
+                                     sendingDoc = true
+                                     message = null
+                                     scope.launch {
+                                         val result = sendInvoiceDoc(sendCall, books?.let { DocOutbox(it) },
+                                             newDocUuid(), oyoPhone, "sale", doc, note = "فاتورة بيع")
+                                         when (result) {
+                                             is InvoiceSendResult.Sent -> {
+                                                 sentDoc = PendingSaleDoc(result.id, result.peerName, posting, discount, doc.amount, false)
+                                                 receipt = null
+                                                 step = PosStep.RECEIPT
+                                             }
+                                             is InvoiceSendResult.Queued -> {
+                                                 sentDoc = PendingSaleDoc(result.id, contact?.name ?: oyoPhone, posting, discount, doc.amount, true)
+                                                 receipt = null
+                                                 step = PosStep.RECEIPT
+                                             }
+                                             InvoiceSendResult.NotSubscriber -> {
+                                                 if (repository.processSale(contact?.id, contact?.name, posting, paid, discount, funds, costCenterId = costCenter, warehouseId = warehouse)) {
+                                                     receipt = repository.invoices.lastOrNull()
+                                                     message = null
+                                                     step = PosStep.RECEIPT
+                                                 } else message = "لم تُحفظ الفاتورة. راجع الكمية والأرصدة أو أعد فتح التطبيق."
+                                             }
+                                             is InvoiceSendResult.Failed -> message = result.message
+                                         }
+                                         sendingDoc = false
+                                     }
+                                 } else if (repository.processSale(contact?.id, contact?.name, posting, paid, discount, funds, costCenterId = costCenter, warehouseId = warehouse)) {
+                                     receipt = repository.invoices.lastOrNull()
+                                     message = null
+                                     step = PosStep.RECEIPT
+                                 } else message = "لم تُحفظ الفاتورة. راجع الكمية والأرصدة أو أعد فتح التطبيق."
+                             }
+                         }
+                     }, enabled = validPaid && (!needsCustomer || selectedCustomer != null) && !sendingDoc) {
+                         Glyph("check", OyoCss.primaryForeground, Modifier.size(20.dp))
+                         Spacer(Modifier.width(6.dp))
+                         Text(if (sendingDoc) "جارٍ الإرسال…" else "تأكيد البيع", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                     }
                     if (customerSheet) {
                         OyoSheet(onDismiss = { customerSheet = false }, title = "اختر العميل") {
                             if (customers.isEmpty()) {
@@ -744,9 +798,82 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                         }
                     }
                 }
-                PosStep.RECEIPT -> {
-                    val invoice = receipt
-                    if (invoice != null) {
+                 PosStep.RECEIPT -> {
+                     val invoice = receipt
+                     val pendingDoc = sentDoc
+                     if (pendingDoc != null) {
+                         // OYO-SYNC-04: the credit sale was sent to an OYO customer and is posted on
+                         // both books (already inverted for the buyer) once the customer approves.
+                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                             item {
+                                 Column(
+                                     Modifier.fillMaxWidth().clip(OyoRadius.cardShape)
+                                         .background(OyoCss.primarySoft).padding(12.dp),
+                                     horizontalAlignment = Alignment.CenterHorizontally,
+                                     verticalArrangement = Arrangement.spacedBy(4.dp),
+                                 ) {
+                                     Box(Modifier.size(40.dp).clip(RoundedCornerShape(50)).background(OyoCss.primary),
+                                         contentAlignment = Alignment.Center) {
+                                         Glyph("check", OyoCss.primaryForeground, Modifier.size(24.dp))
+                                     }
+                                     Text(
+                                         if (pendingDoc.queued) "أُضيفت الفاتورة إلى طابور الإرسال"
+                                         else "أُرسلت الفاتورة إلى " + pendingDoc.peerName,
+                                         fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep,
+                                         fontSize = 15.sp, textAlign = TextAlign.Center,
+                                     )
+                                     Text(
+                                         if (pendingDoc.queued) "لا يوجد اتصال — ستُرسل تلقائيًا للموافقة عند عودة الإنترنت."
+                                         else "بانتظار موافقة العميل؛ تُقيَّد الفاتورة تلقائيًا في الدفترين بعد موافقته.",
+                                         color = OyoCss.foreground, fontSize = 12.sp, textAlign = TextAlign.Center,
+                                     )
+                                 }
+                             }
+                             item {
+                                 Panel(Modifier.fillMaxWidth()) {
+                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                                         horizontalArrangement = Arrangement.SpaceBetween) {
+                                         Text("فاتورة بيع — إرسال عبر أويو", fontSize = 16.sp,
+                                             fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                                         OyoPill(if (pendingDoc.queued) "في الطابور" else "قيد الموافقة", OyoTone.Info, "cloud")
+                                     }
+                                     Spacer(Modifier.height(6.dp))
+                                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                                         .background(OyoCss.muted).padding(horizontal = 8.dp, vertical = 6.dp)) {
+                                         Text("الصنف", Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                         Text("الكمية", Modifier.width(42.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                         Text("السعر", Modifier.width(56.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                         Text("الإجمالي", Modifier.width(64.dp), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
+                                     }
+                                     pendingDoc.items.forEach { line ->
+                                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                             verticalAlignment = Alignment.CenterVertically) {
+                                             Text(line.productName, Modifier.weight(1f), fontSize = 13.sp,
+                                                 fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                             Text(line.quantity.toLong().toString(), Modifier.width(42.dp),
+                                                 fontSize = 12.sp, textAlign = TextAlign.Center)
+                                             Text(line.unitPrice.rials(), Modifier.width(56.dp),
+                                                 fontSize = 12.sp, textAlign = TextAlign.Center, maxLines = 1)
+                                             Text(line.total.rials(), Modifier.width(64.dp),
+                                                 fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1)
+                                         }
+                                         HorizontalDivider(color = OyoCss.border)
+                                     }
+                                     PosRow("الخصم", pendingDoc.discount)
+                                     Row(
+                                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                             .background(OyoCss.primarySoft).padding(horizontal = 12.dp, vertical = 10.dp),
+                                         verticalAlignment = Alignment.CenterVertically,
+                                         horizontalArrangement = Arrangement.SpaceBetween,
+                                     ) {
+                                         Text("الصافي", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                                         Text((pendingDoc.total * 100L).rials(), fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
+                                     }
+                                     Text("رقم المستند: " + pendingDoc.id, fontSize = 11.5.sp, color = OyoCss.mutedForeground)
+                                 }
+                             }
+                         }
+                     } else if (invoice != null) {
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             // Reference success banner (receipt.tsx:95-101): bg-success-soft rounded-2xl.
                             item {

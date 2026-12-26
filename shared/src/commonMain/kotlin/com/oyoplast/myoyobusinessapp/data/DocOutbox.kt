@@ -9,6 +9,7 @@ import com.oyoplast.myoyobusinessapp.ui.str
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -65,16 +66,19 @@ internal fun newDocUuid(random: Random = Random.Default): String {
 internal data class QueuedDoc(
     val id: String,
     val toPhone: String,
-    val kind: String,          // "pay" | "receive"
+    val kind: String,          // "pay" | "receive" (voucher) or "sale" | "buy" (credit invoice)
     val amount: Long,          // whole YER
-    val method: String,        // "cash" | "jaib" | "bank"
+    val method: String,        // "cash" | "jaib" | "bank" for vouchers, "credit" for invoices
     val reference: String,     // "" for cash, 5..60 chars otherwise
     val note: String,
     val authorScope: String = "business",
     val proof: String = "",    // optional JPEG data URL (kept only if <= 250 KB)
     val createdAt: Long = 0L,
-    val lastError: String = ""
+    val lastError: String = "",
+    val items: List<DocInvoiceLine> = emptyList()  // OYO-SYNC-04: invoice lines, empty for vouchers
 ) {
+    val invoice: Boolean get() = kind == "sale" || kind == "buy"
+
     fun toJson(): JsonObject = buildJsonObject {
         put("id", id)
         put("toPhone", toPhone)
@@ -87,6 +91,14 @@ internal data class QueuedDoc(
         if (proof.startsWith("data:image/jpeg;base64,") && proof.length <= MAX_PROOF_CHARS) {
             put("proof", proof)
         }
+        if (items.isNotEmpty()) put("items", buildJsonArray {
+            for (line in items) add(buildJsonObject {
+                put("name", line.name)
+                put("qty", line.qty)
+                put("price", line.price)
+                if (line.discount > 0L) put("discount", line.discount)
+            })
+        })
         put("createdAt", createdAt)
         if (lastError.isNotBlank()) put("lastError", lastError)
     }
@@ -94,14 +106,41 @@ internal data class QueuedDoc(
     companion object {
         const val MAX_PROOF_CHARS = 250_000
 
+        private fun parseItems(obj: JsonObject): List<DocInvoiceLine>? {
+            val raw = obj["items"] ?: return emptyList()
+            val array = raw as? JsonArray ?: return null
+            if (array.size > 100) return null
+            val rows = ArrayList<DocInvoiceLine>(array.size)
+            for (element in array) {
+                val row = element as? JsonObject ?: return null
+                val name = row.str("name").trim()
+                val qty = row["qty"]?.jsonPrimitive?.longOrNull ?: return null
+                val price = row["price"]?.jsonPrimitive?.longOrNull ?: return null
+                val discount = row["discount"]?.jsonPrimitive?.longOrNull ?: 0L
+                if (name.isEmpty() || name.length > 100 || qty !in 1L..1_000_000_000L) return null
+                if (price !in 1L..1_000_000_000_000L || qty > 1_000_000_000_000L / price) return null
+                if (discount < 0L || discount >= qty * price) return null
+                rows.add(DocInvoiceLine(name, qty, price, discount))
+            }
+            return rows
+        }
+
         fun fromJson(obj: JsonObject): QueuedDoc? = runCatching {
             val id = obj.str("id")
             val toPhone = obj.str("toPhone")
             val kind = obj.str("kind")
             val amount = obj["amount"]?.jsonPrimitive?.longOrNull ?: return null
             val method = obj.str("method")
-            if (id.isBlank() || toPhone.isBlank() || kind !in listOf("pay", "receive") || amount <= 0L) return null
-            if (method !in listOf("cash", "jaib", "bank")) return null
+            if (id.isBlank() || toPhone.isBlank() || amount <= 0L) return null
+            if (kind !in listOf("pay", "receive", "sale", "buy")) return null
+            val items = parseItems(obj) ?: return null
+            val invoice = kind == "sale" || kind == "buy"
+            if (invoice) {
+                if (method != "credit" || items.isEmpty()) return null
+                if (items.sumOf { it.qty * it.price - it.discount } != amount) return null
+            } else {
+                if (method !in listOf("cash", "jaib", "bank") || items.isNotEmpty()) return null
+            }
             QueuedDoc(
                 id = id,
                 toPhone = toPhone,
@@ -113,7 +152,8 @@ internal data class QueuedDoc(
                 authorScope = obj.str("authorScope").ifBlank { "business" },
                 proof = obj.str("proof"),
                 createdAt = obj["createdAt"]?.jsonPrimitive?.longOrNull ?: 0L,
-                lastError = obj.str("lastError")
+                lastError = obj.str("lastError"),
+                items = items
             )
         }.getOrNull()
     }
@@ -199,7 +239,7 @@ internal class DocOutbox(private val books: DeviceBooks) {
                     failed++
                     continue
                 }
-                val beneficiary = if (doc.method == "jaib") {
+                val beneficiary = if (!doc.invoice && doc.method == "jaib") {
                     if (doc.kind == "pay") doc.toPhone else myPhone
                 } else ""
                 api(call, req("send", myId) {
@@ -207,12 +247,20 @@ internal class DocOutbox(private val books: DeviceBooks) {
                     put("peer", peerId)
                     put("kind", doc.kind)
                     put("amount", doc.amount)
-                    put("method", doc.method)
-                    put("reference", if (doc.method == "cash") "" else doc.reference)
+                    put("method", if (doc.invoice) "credit" else doc.method)
+                    put("reference", if (doc.invoice || doc.method == "cash") "" else doc.reference)
                     put("note", doc.note)
                     put("authorScope", doc.authorScope)
                     if (beneficiary.isNotBlank()) put("beneficiary", beneficiary)
                     if (doc.proof.startsWith("data:image/jpeg;base64,")) put("proof", doc.proof)
+                    if (doc.invoice) put("items", buildJsonArray {
+                        for (line in doc.items) add(buildJsonObject {
+                            put("name", line.name)
+                            put("qty", line.qty)
+                            put("price", line.price)
+                            if (line.discount > 0L) put("discount", line.discount)
+                        })
+                    })
                 })
                 remove(doc.id)
                 sent++

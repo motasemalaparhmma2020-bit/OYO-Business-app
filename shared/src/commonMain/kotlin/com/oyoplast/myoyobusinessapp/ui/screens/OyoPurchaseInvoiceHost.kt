@@ -7,10 +7,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.DocOutbox
+import com.oyoplast.myoyobusinessapp.data.InvoiceSendResult
+import com.oyoplast.myoyobusinessapp.data.buildInvoiceDoc
+import com.oyoplast.myoyobusinessapp.data.newDocUuid
+import com.oyoplast.myoyobusinessapp.data.normalizeYemeniPhone
 import com.oyoplast.myoyobusinessapp.data.parsePersonalMoney
 import com.oyoplast.myoyobusinessapp.data.personalDate
+import com.oyoplast.myoyobusinessapp.data.sendInvoiceDoc
+import com.oyoplast.myoyobusinessapp.model.Contact
 import com.oyoplast.myoyobusinessapp.model.InvoiceItem
 import com.oyoplast.myoyobusinessapp.model.Product
+import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
+import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
 private fun quantityText(quantity: Double): String =
@@ -20,12 +29,16 @@ private fun moneyText(minor: Long): String = minor.rials().substringBefore(" ")
 
 /**
  * OYO-PUR-01: hosts the supplied [PurchaseInvoiceScreen]. Supplier and item pickers and the
- * quantity sheet are the approved designs (أ)(ب)(ج). Saving is still not wired on purpose.
+ * quantity sheet are the approved designs (أ)(ب)(ج).
  * Net, tax and remaining come from [BusinessRepository.previewPurchaseTotals] — the same
  * arithmetic the posting uses. Cash forces paid = net; credit starts at 0 and is editable.
+ *
+ * OYO-SYNC-04: a credit purchase from a supplier registered in OYO is sent as a `buy` document
+ * through the documents path and is NOT posted on this device; both books are written once the
+ * supplier approves. Unregistered numbers (404) and every other case keep the local save.
  */
 @Composable
-internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: () -> Unit) {
+internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (suspend (String) -> String)? = null, onBack: () -> Unit) {
     var credit by remember { mutableStateOf(false) }
     var notes by remember { mutableStateOf("") }
     var number by remember { mutableStateOf("") }
@@ -39,6 +52,9 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
     var qtyProduct by remember { mutableStateOf<Product?>(null) }
     var editingIndex by remember { mutableStateOf(-1) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val books = LocalDeviceBooks.current
+    val scope = rememberCoroutineScope()
+    var sending by remember { mutableStateOf(false) }
 
     val supplier = repository.contacts.firstOrNull { it.id == supplierId }
     val warehouse = repository.warehouses.firstOrNull { it.id == "MAIN" } ?: repository.warehouses.first()
@@ -50,7 +66,19 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
     val taxText = if (repository.taxRateBp % 100L == 0L) (repository.taxRateBp / 100L).toString()
         else (repository.taxRateBp / 100.0).toString()
     // OYO-PUR-04: saving is allowed only with a supplier, lines, and paid ≤ net (posted total).
-    val canSave = supplier != null && items.isNotEmpty() && total != null && total > 0L && paidMinor in 0L..total
+    val canSave = !sending && supplier != null && items.isNotEmpty() && total != null && total > 0L && paidMinor in 0L..total
+
+    fun saveLocally(chosen: Contact, totalMinor: Long) {
+        if (repository.processPurchase(chosen.id, chosen.name, items, paidMinor,
+                BusinessRepository.FundsAccount.CASH, notes = notes, warehouseId = warehouse.id)) {
+            notice = "تم حفظ فاتورة الشراء: " + items.size + " صنف بمبلغ " + moneyText(totalMinor) + " ر.ي"
+            items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
+            error = null
+        } else {
+            error = "تعذر الحفظ: تحقق من رصيد الصندوق أو المبلغ"
+            notice = null
+        }
+    }
 
     val ui = PurchaseUi(
         credit = credit,
@@ -108,14 +136,35 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, onBack: ()
                                 else -> "تحقق من بيانات الفاتورة"
                             }
                             notice = null
-                        } else if (repository.processPurchase(chosen.id, chosen.name, items, paidMinor,
-                                BusinessRepository.FundsAccount.CASH, notes = notes, warehouseId = warehouse.id)) {
-                            notice = "تم حفظ فاتورة الشراء: " + items.size + " صنف بمبلغ " + netText + " ر.ي"
-                            items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
-                            error = null
                         } else {
-                            error = "تعذر الحفظ: تحقق من رصيد الصندوق أو المبلغ"
-                            notice = null
+                            // OYO-SYNC-04: credit purchase from an OYO subscriber → `buy` document.
+                            // No local posting here; book-feed writes both books after approval.
+                            val phone = normalizeYemeniPhone(chosen.phone)
+                            val doc = if (credit && paidMinor == 0L && preview?.tax == 0L && phone != null)
+                                buildInvoiceDoc(items, 0L) else null
+                            val send = call
+                            if (doc != null && phone != null && send != null && !sending) {
+                                sending = true
+                                error = null
+                                notice = null
+                                scope.launch {
+                                    val result = sendInvoiceDoc(send, books?.let { DocOutbox(it) }, newDocUuid(), phone,
+                                        "buy", doc, note = notes.trim().take(300))
+                                    when (result) {
+                                        is InvoiceSendResult.Sent -> {
+                                            notice = "أُرسلت فاتورة الشراء إلى " + result.peerName + " — تُقيَّد في الدفاترين بعد موافقته."
+                                            items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
+                                        }
+                                        is InvoiceSendResult.Queued -> {
+                                            notice = "لا يوجد اتصال — أُضيفت الفاتورة إلى طابور الإرسال وستُرسل تلقائيًا."
+                                            items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
+                                        }
+                                        InvoiceSendResult.NotSubscriber -> saveLocally(chosen, total)
+                                        is InvoiceSendResult.Failed -> { error = result.message; notice = null }
+                                    }
+                                    sending = false
+                                }
+                            } else saveLocally(chosen, total)
                         }
                     }
                     PurchaseAction.PickSupplier -> showSupplier = true

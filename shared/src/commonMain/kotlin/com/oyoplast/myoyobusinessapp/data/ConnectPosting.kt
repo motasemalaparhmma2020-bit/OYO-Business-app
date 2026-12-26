@@ -71,15 +71,48 @@ internal class ConnectPosting private constructor(
     fun contact(repo: BusinessRepository): Contact? = repo.contacts.singleOrNull {
         matches(it.phone,peerPhone) && it.type==(if (owed) Contact.ContactType.SUPPLIER else Contact.ContactType.CUSTOMER)
     }
+    /** Exact trimmed name first; a single case-insensitive hit is accepted as the same product. */
+    private fun findProduct(products: List<Product>, name: String): Product? {
+        val trimmed = name.trim()
+        val exact = products.filter { it.name.trim() == trimmed }
+        if (exact.size == 1) return exact[0]
+        if (exact.size > 1) return null
+        return products.filter { it.name.trim().equals(trimmed, ignoreCase = true) }.singleOrNull()
+    }
     fun items(repo: BusinessRepository): List<InvoiceItem>? {
-        val products = repo.products.groupBy { it.name.trim() }
+        val products = repo.products
         val matched = lines.map { line ->
-            val p = products[line.name]?.singleOrNull() ?: return null
+            val p = findProduct(products, line.name) ?: return null
             val units=line.quantity+line.free
             val net=(line.price*line.quantity-line.discount)*100
             InvoiceItem(p.id,p.name,units.toDouble(),net/units,net)
         }
         return matched.takeIf { it.distinctBy { row -> row.productId }.size==it.size }
+    }
+    /**
+     * OYO-SYNC-04: the receiving book may not know the sender yet. An approved invoice carries the
+     * peer name/phone and its line names/prices, so the missing supplier/customer contact — and,
+     * when this book is the buyer, the missing products at their invoice cost — are created once
+     * before posting. Ambiguous or non-invoice matches are never invented: they return null.
+     */
+    fun prepareInvoice(repo: BusinessRepository): String? {
+        val wanted = if (owed) Contact.ContactType.SUPPLIER else Contact.ContactType.CUSTOMER
+        val known = repo.contacts.filter { matches(it.phone, peerPhone) && it.type == wanted }
+        if (known.size == 1) return known[0].id
+        if (known.size > 1 || !invoice || personal || !repo.hasDurableStore || repo.demoRole != DemoRole.OWNER) return null
+        var contactIndex = repo.contacts.size + 1000
+        while (repo.contacts.any { it.id == "C-$contactIndex" }) contactIndex++
+        val contactId = "C-$contactIndex"
+        val name = peerName.trim().ifBlank { peerPhone }.take(120)
+        if (!repo.addContact(Contact(contactId, name, peerPhone, wanted, 0L))) return null
+        if (owed) for (line in lines) {
+            if (findProduct(repo.products, line.name) != null) continue
+            var productIndex = repo.products.size + 1000
+            while (repo.products.any { it.id == "p-$productIndex" }) productIndex++
+            val cost = line.price * 100
+            if (!repo.addProduct(Product("p-$productIndex", line.name, "", cost, cost, 0.0, "عام", "حبة"))) return null
+        }
+        return repo.contacts.firstOrNull { it.id == contactId }?.id
     }
     fun postBusiness(repo: BusinessRepository, funds: BusinessRepository.FundsAccount, contactId: String): Boolean {
         if (personal || !repo.hasDurableStore || repo.demoRole!=DemoRole.OWNER ||

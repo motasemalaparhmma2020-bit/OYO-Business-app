@@ -58,8 +58,8 @@ internal data class ConnectBookPage(val account:String,val phone:String,val kind
                 "bank"->BusinessRepository.FundsAccount.BANK
                 else->null
             }?:return -1
-            val party=d.contact(business)?:return -1
-            return if(d.postBusiness(business,fund,party.id))1 else -1
+            val party=d.prepareInvoice(business)?:return -1
+            return if(d.postBusiness(business,fund,party))1 else -1
         }
         return -1
     }
