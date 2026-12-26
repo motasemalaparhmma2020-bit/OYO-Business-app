@@ -297,7 +297,7 @@ internal fun OnboardingScreen(
                 }
 
                 4 -> {
-                    StepTitle("اربط Google للنسخ الاحتياطي", "نسخة مشفّرة يوميًا إلى Google Drive الخاص بإيميلك، وتبقى بياناتك محفوظة على هاتفك أيضًا.")
+                    StepTitle("اربط Google للنسخ الاحتياطي", "نسخة يومية إلى Google Drive الخاص بإيميلك، وتبقى بياناتك محفوظة على هاتفك أيضًا.")
                     LinkCard(
                         badge = "G", tone = if (googleLinked) "ok" else "idle",
                         label = "حساب Google", title = if (googleLinked) name.trim().ifBlank { "حسابك" } else "غير مرتبط",
@@ -307,7 +307,7 @@ internal fun OnboardingScreen(
                     LinkCard(
                         badge = "▲", tone = if (googleLinked && googleDrive != null) "ok" else "idle",
                         label = "Google Drive",
-                        title = if (googleDrive != null) "نسخة يومية مشفّرة" else "غير متوفر على هذا الجهاز",
+                        title = if (googleDrive != null) "نسخة يومية" else "غير متوفر على هذا الجهاز",
                         subtitle = if (googleDrive != null) "تُحفظ تلقائيًا في حسابك ولا تُرسل لأي طرف آخر" else "متاح في تطبيق الأندرويد",
                         pill = if (googleLinked && googleDrive != null) "جاهز" else "بانتظار الربط",
                     )

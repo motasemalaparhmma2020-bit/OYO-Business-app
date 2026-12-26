@@ -5,18 +5,16 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessAction
 import com.oyoplast.myoyobusinessapp.data.PersonalRepository
-import com.oyoplast.myoyobusinessapp.data.encryptPersonalBackup
-import com.oyoplast.myoyobusinessapp.data.decryptPersonalBackup
 
-/** Native platform service. Only authenticated Drive requests receive encrypted exports. */
+/** Native platform service. Drive receives the plain ledger export; no password or encryption. */
 class DriveBook(
     val kind: String,
     val canManage: () -> Boolean,
     val snapshot: () -> String,
     val canUpload: () -> Boolean,
     val canRestore: () -> Boolean,
-    val seal: suspend (String, String) -> String?,
-    val restore: suspend (String, String) -> Boolean,
+    val seal: suspend (String) -> String?,
+    val restore: suspend (String) -> Boolean,
 )
 interface GoogleDriveBackup {
     @Composable fun Controls(book: DriveBook, restoreOnly: Boolean = false)
@@ -28,13 +26,13 @@ internal fun businessDriveBook(repo: BusinessRepository) = DriveBook(
     "business", { repo.canPerform(BusinessAction.BACKUP) }, { repo.exportBusinessBackup() },
     { repo.canPerform(BusinessAction.BACKUP) && !repo.emptyForSync },
     { repo.canPerform(BusinessAction.BACKUP) && repo.emptyForSync },
-    { data, password -> encryptPersonalBackup(data, password) },
-    { data, password -> decryptPersonalBackup(data, password)?.let { repo.restoreBusinessBackupIntoEmpty(it) } == true },
+    { data -> data },
+    { data -> repo.restoreBusinessBackupIntoEmpty(data) },
 )
 internal fun personalDriveBook(repo: PersonalRepository) = DriveBook(
     "personal", { true }, { repo.exportBackup() }, { !repo.emptyForSync }, { repo.emptyForSync },
-    { data, password -> encryptPersonalBackup(data, password) },
-    { data, password -> decryptPersonalBackup(data, password)?.let { decoded -> repo.perform { restoreEmpty(decoded) } } == true },
+    { data -> data },
+    { data -> repo.perform { restoreEmpty(data) } },
 )
 
 /** Yemen calendar day index (UTC+3) used to guarantee one backup per day. */

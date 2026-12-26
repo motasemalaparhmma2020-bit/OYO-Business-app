@@ -6,28 +6,25 @@ import kotlin.test.assertTrue
 
 class DriveBackupActionsTest {
     private val fresh = DriveBackupActions(
-        permitted = true, linked = false, protectionReady = false,
+        permitted = true, linked = false,
         hasUploadableData = false, emptyForRestore = true, busy = false,
     )
 
-    @Test fun newEmptyAccountCanConnectGoogleBeforeAnyDataOrRecoverySecret() {
+    @Test fun newEmptyAccountCanConnectGoogleBeforeAnyData() {
         assertTrue(fresh.canLink)
         assertTrue(fresh.canRestore)
         assertFalse(fresh.canBackup)
     }
 
-    @Test fun connectedAccountNeedsProtectionBeforeUpload() {
+    @Test fun connectedAccountUploadsWithoutProtectionStep() {
         val linked = fresh.copy(linked = true, hasUploadableData = true, emptyForRestore = false)
-        assertTrue(linked.canProtect)
-        assertFalse(linked.canBackup)
-        assertTrue(linked.copy(protectionReady = true).canBackup)
-        assertFalse(linked.copy(protectionReady = true).canRestore)
+        assertTrue(linked.canBackup)
+        assertFalse(linked.canRestore)
     }
 
     @Test fun restoreEntryNeverOffersNewBackup() {
         val restoring = fresh.copy(restoreOnly = true)
         assertFalse(restoring.canLink)
-        assertFalse(restoring.canProtect)
         assertFalse(restoring.canBackup)
         assertTrue(restoring.canRestore)
     }
@@ -35,7 +32,6 @@ class DriveBackupActionsTest {
     @Test fun permissionBusyAndInvalidLinkPreventOperations() {
         listOf(fresh.copy(permitted = false), fresh.copy(busy = true), fresh.copy(unreadableLink = true)).forEach {
             assertFalse(it.canLink)
-            assertFalse(it.canProtect)
             assertFalse(it.canBackup)
             assertFalse(it.canRestore)
         }

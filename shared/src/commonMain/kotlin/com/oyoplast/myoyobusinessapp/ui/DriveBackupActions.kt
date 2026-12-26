@@ -4,7 +4,6 @@ package com.oyoplast.myoyobusinessapp.ui
 internal data class DriveBackupActions(
     val permitted: Boolean,
     val linked: Boolean,
-    val protectionReady: Boolean,
     val hasUploadableData: Boolean,
     val emptyForRestore: Boolean,
     val busy: Boolean,
@@ -13,7 +12,6 @@ internal data class DriveBackupActions(
 ) {
     private val available get() = permitted && !busy && !unreadableLink
     val canLink get() = available && !restoreOnly && !linked
-    val canProtect get() = available && !restoreOnly && linked && !protectionReady
-    val canBackup get() = available && !restoreOnly && linked && protectionReady && hasUploadableData
+    val canBackup get() = available && !restoreOnly && linked && hasUploadableData
     val canRestore get() = available && emptyForRestore
 }
