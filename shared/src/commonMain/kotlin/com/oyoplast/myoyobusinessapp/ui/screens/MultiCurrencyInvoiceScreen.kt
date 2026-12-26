@@ -41,7 +41,12 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
     val rate=if(code=="YER")FX_RATE_SCALE else parseFxDecimal(rateText,4)?.takeIf{it in 1..10_000_000_000L}
     val subtotal=runCatching{items.fold(0L){a,b->checkedAdd(a,b.total)}}.getOrNull()
     val discount=if(sale)parseFxDecimal(discountText,2) else 0L
-    val total=if(subtotal!=null&&discount!=null&&discount in 0..subtotal)subtotal-discount else null
+    // OYO-TAX-02: a YER invoice here posts through processSale/processPurchase, so it carries VAT;
+    // show the posted total. Foreign-currency invoices post without VAT by design.
+    val yerTotals=if(code=="YER"&&subtotal!=null&&discount!=null&&discount in 0L..subtotal)
+        (if(sale)repository.previewSaleTotals(items.toList(),discount) else repository.previewPurchaseTotals(items.toList())) else null
+    val yerTax=if(code=="YER")yerTotals?.tax?:0L else 0L
+    val total=if(code=="YER")yerTotals?.total else if(subtotal!=null&&discount!=null&&discount in 0L..subtotal)subtotal-discount else null
     val paid=when(payment){0->total;1->0L;else->parseFxDecimal(paidText,2)}
     val parties=repository.contacts.filter{it.type==if(sale)Contact.ContactType.CUSTOMER else Contact.ContactType.SUPPLIER}
     val available=if(code=="YER")repository.fundsBalance(funds) else repository.currencyCash.balance(code).amount
@@ -107,6 +112,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
                         }
                     }
                     if(sale)OutlinedTextField(discountText,{discountText=it.take(18)},Modifier.fillMaxWidth(),label={Text("الخصم")},singleLine=true)
+                    if(yerTax>0L)InvoiceAmount("ضريبة القيمة المضافة",money(yerTax))
                     InvoiceAmount("الإجمالي",money(total))
                     if(code!="YER")InvoiceAmount("القيمة الدفترية",baseTotal?.let{catalog.nativeMoney("YER",it)}?:"—")
                 }
@@ -133,7 +139,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
                 }
                 Panel(Modifier.fillMaxWidth()){
                     Heading("ملخص الفاتورة")
-                    InvoiceAmount("الإجمالي",money(total));InvoiceAmount("المدفوع",money(paid))
+                    InvoiceAmount("الإجمالي",money(total));if(yerTax>0L)InvoiceAmount("منها ضريبة",money(yerTax));InvoiceAmount("المدفوع",money(paid))
                     InvoiceAmount("المتبقي",if(total!=null&&paid!=null&&paid in 0..total)money(total-paid)else "—")
                     if(code!="YER"){InvoiceAmount("سعر الصرف",rateText+" ر.ي");InvoiceAmount("القيمة الدفترية",baseTotal?.let{catalog.nativeMoney("YER",it)}?:"—")}
                 }

@@ -16,6 +16,11 @@ import androidx.compose.ui.window.ComposeViewport
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    // OYO-PREVIEW-01: static screenshots of one screen (?preview=purchase). Removal before merge.
+    if (oyoPreviewName() == "purchase") {
+        ComposeViewport { PurchaseInvoicePreview() }
+        return
+    }
     val store = platformBusinessStore()
     val books = com.oyoplast.myoyobusinessapp.data.DeviceBooks { id ->
         object : com.oyoplast.myoyobusinessapp.data.BusinessStore {
@@ -44,5 +49,6 @@ fun main() {
     }
 }
 
+internal expect fun oyoPreviewName(): String?
 internal expect fun readBookValue(key: String): String?
 internal expect fun writeBookValue(key: String, value: String)

@@ -85,7 +85,6 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
     val discount: Long? = if (discountPercent) {
         if (discountPct == null || discountPct !in 0L..100L || subtotal == null) null else subtotal * discountPct / 100
     } else parseRialMinor(discountText)
-    val due = if (subtotal != null && discount != null && discount in 0L..subtotal) subtotal - discount else null
     val customers = repository.contacts.filter { it.type == Contact.ContactType.CUSTOMER }
     val selectedCustomer = customers.find { it.id == customerId }
 
@@ -119,6 +118,11 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
             }
         } catch (_: ArithmeticException) { null }
     }
+
+    // OYO-TAX-02: net payable shown to the cashier is the amount processSale will post (VAT included).
+    val salePreview = if (discount != null) postingItems()?.let { repository.previewSaleTotals(it, discount) } else null
+    val due = salePreview?.total
+    val saleTax = salePreview?.tax ?: 0L
 
     fun reset() {
         cart.clear()
@@ -497,8 +501,9 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                             Panel(Modifier.fillMaxWidth()) {
                                 PosRow("إجمالي الفاتورة", subtotal)
                                 PosRow("الخصم", discount)
+                                if (saleTax > 0L) PosRow("ضريبة القيمة المضافة", saleTax)
                                 HorizontalDivider(color = OyoCss.border)
-                                PosRow("الإجمالي بعد الخصم", due, strong = true)
+                                PosRow("الإجمالي المطلوب", due, strong = true)
                             }
                         }
                     }
@@ -649,6 +654,10 @@ internal fun MobilePosScreen(repository: BusinessRepository, onCart: (Boolean) -
                                         color = if (discount != null && discount > 0L) OyoCss.destructive else OyoCss.foreground,
                                         fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                                     )
+                                }
+                                if (saleTax > 0L) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("ضريبة القيمة المضافة", color = OyoCss.mutedForeground, fontSize = 14.sp)
+                                    Text(saleTax.rials(), color = OyoCss.foreground, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 }
                                 Row(
                                     Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
