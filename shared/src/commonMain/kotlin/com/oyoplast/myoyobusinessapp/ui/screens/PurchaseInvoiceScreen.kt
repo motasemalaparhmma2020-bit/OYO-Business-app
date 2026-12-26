@@ -16,6 +16,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -43,6 +45,7 @@ private val Gray = Color(0xFF8C8C8C)
 private val Hint = Color(0xFF9E9E9E)
 private val Underline = Color(0xFF8A8A8A)
 private val Hair = Color(0xFFABABAB)
+private val ReturnPink = Color(0xFFE8467C)
 private val Page = Color(0xFFFAFAFA)
 
 data class PurchaseLine(val id: String, val name: String, val qty: String, val price: String, val total: String)
@@ -64,7 +67,12 @@ data class PurchaseUi(
     // partner labels, purchases keep the defaults.
     val title: String = "",
     val partnerCaption: String = "المورد",
-    val partnerPlaceholder: String = "اختر المورد"
+    val partnerPlaceholder: String = "اختر المورد",
+    // OYO-LOOK-03: القوائم المنسدلة — الصندوق (عند نقد) والمخازن والعملات المسجّلة.
+    val fund: String = "",
+    val funds: List<String> = emptyList(),
+    val warehouses: List<String> = emptyList(),
+    val currencies: List<String> = emptyList()
 )
 
 enum class PurchaseAction {
@@ -89,45 +97,40 @@ fun PurchaseInvoiceScreen(
                     .background(Color.White).border(1.dp, Edge, RoundedCornerShape(3.dp))
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
-                // صف 1: الآجل (مفتاح + نص) يمينًا · المخزن وسطًا · مرتجع يسارًا.
+                // صف 1: آجل/نقد + الصندوق يمينًا (ينزل تحت المفتاح عند «نقد») · المخزن وسطًا · مرتجع يسارًا.
                 Row(
                     Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MiniSwitch(ui.credit) { onChange(ui.copy(credit = it)) }
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (ui.credit) "آجل" else "نقدي", color = Ink, fontSize = 15.sp, maxLines = 1)
+                    Column {
+                        Row(
+                            Modifier.clickable { onChange(ui.copy(credit = !ui.credit)) },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MiniSwitch(ui.credit) { onChange(ui.copy(credit = it)) }
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (ui.credit) "آجل" else "نقد", color = Ink, fontSize = 15.sp, maxLines = 1)
+                        }
+                        if (!ui.credit) {
+                            Spacer(Modifier.height(2.dp))
+                            PickMenu(ui.fund.ifBlank { "الصندوق" }, ui.funds, size = 14) { onChange(ui.copy(fund = it)) }
+                        }
                     }
-                    Row(
-                        Modifier.clickable { onAction(PurchaseAction.PickWarehouse) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("▾", color = Ink, fontSize = 11.sp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(ui.warehouse, color = Ink, fontSize = 15.sp, maxLines = 1)
-                    }
+                    PickMenu(ui.warehouse, ui.warehouses, size = 15) { onChange(ui.copy(warehouse = it)) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("مرتجع", color = Ink, fontSize = 15.sp, maxLines = 1)
                         Spacer(Modifier.width(6.dp))
                         SquareCheck(ui.isReturn) { onChange(ui.copy(isReturn = it)) }
                     }
                 }
-                // صف 2: العملة في الوسط.
+                // صف 2: العملة في الوسط — الضغط يفتح العملات المسجّلة سابقًا.
                 Row(
                     Modifier.fillMaxWidth().height(26.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        Modifier.clickable { onAction(PurchaseAction.PickCurrency) },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(ui.currency, color = Ink, fontSize = 14.sp, maxLines = 1)
-                        Spacer(Modifier.width(8.dp))
-                        Text("▾", color = Ink, fontSize = 11.sp)
-                    }
+                    PickMenu(ui.currency, ui.currencies, size = 14) { onChange(ui.copy(currency = it)) }
                     if (ui.rate != null) Field(ui.rate, "سعر الصرف", Modifier.width(90.dp), true) { onChange(ui.copy(rate = it)) }
                 }
                 // صف 3: العميل يمينًا بخط وردي · التاريخ يسارًا.
@@ -234,11 +237,32 @@ private fun MiniSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
 @Composable
 private fun SquareCheck(on: Boolean, onChange: (Boolean) -> Unit) {
     Box(
-        Modifier.size(18.dp).clip(RoundedCornerShape(2.dp)).background(Color.White)
-            .border(1.5.dp, if (on) Edge else Ink, RoundedCornerShape(2.dp))
+        Modifier.size(18.dp).clip(RoundedCornerShape(2.dp)).background(if (on) ReturnPink else Color.White)
+            .border(1.5.dp, if (on) ReturnPink else Ink, RoundedCornerShape(2.dp))
             .clickable { onChange(!on) },
         contentAlignment = Alignment.Center
-    ) { if (on) Glyph("check", Edge, Modifier.size(13.dp)) }
+    ) { if (on) Glyph("check", Color.White, Modifier.size(13.dp)) }
+}
+
+/** قائمة منسدلة بنفس المرجع: نص + ▾، وعند الضغط قائمة خيارات بيضاء. */
+@Composable
+private fun PickMenu(label: String, options: List<String>, size: Int = 15, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier.clickable(enabled = options.isNotEmpty()) { open = true },
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = Ink, fontSize = size.sp, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            Text("▾", color = Ink, fontSize = 11.sp)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(option, color = Ink, fontSize = 15.sp) }, onClick = { open = false; onPick(option) })
+            }
+        }
+    }
 }
 
 @Composable

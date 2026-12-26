@@ -44,6 +44,10 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
     var number by remember { mutableStateOf("") }
     var paidInput by remember { mutableStateOf("") }
     var supplierId by remember { mutableStateOf<String?>(null) }
+    var isReturn by remember { mutableStateOf(false) }
+    var warehouseId by remember { mutableStateOf("MAIN") }
+    var currencyName by remember { mutableStateOf("ريال يمني") }
+    var fundCode by remember { mutableStateOf(BusinessRepository.FundsAccount.CASH) }
     var itemQuery by remember { mutableStateOf("") }
     var items by remember { mutableStateOf(listOf<InvoiceItem>()) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -57,7 +61,11 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
     var sending by remember { mutableStateOf(false) }
 
     val supplier = repository.contacts.firstOrNull { it.id == supplierId }
-    val warehouse = repository.warehouses.firstOrNull { it.id == "MAIN" } ?: repository.warehouses.first()
+    val warehouse = repository.warehouses.firstOrNull { it.id == warehouseId } ?: repository.warehouses.first()
+    val warehouseNames = repository.warehouses.map { it.name }
+    val fundNames = BusinessRepository.FundsAccount.entries.map { it.title }
+    val currencyNames = repository.currencyCatalog.currencies.map { it.name }
+    val currencyCode = repository.currencyCatalog.currencies.firstOrNull { it.name == currencyName }?.code ?: "YER"
     val preview = repository.previewPurchaseTotals(items)
     val total = preview?.total
     val netText = total?.let { moneyText(it) } ?: "—"
@@ -69,8 +77,11 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
     val canSave = !sending && supplier != null && items.isNotEmpty() && total != null && total > 0L && paidMinor in 0L..total
 
     fun saveLocally(chosen: Contact, totalMinor: Long) {
-        if (repository.processPurchase(chosen.id, chosen.name, items, paidMinor,
-                BusinessRepository.FundsAccount.CASH, notes = notes, warehouseId = warehouse.id)) {
+        val rateScaled = repository.currencyCatalog.rate(currencyCode)?.scaled ?: 0L
+        val saved = if (currencyCode == "YER")
+            repository.processPurchase(chosen.id, chosen.name, items, paidMinor, fundCode, notes = notes, warehouseId = warehouse.id)
+        else repository.processCurrencyInvoice(false, chosen.id, items, paidMinor, 0L, currencyCode, rateScaled, fundCode)
+        if (saved) {
             notice = "تم حفظ فاتورة الشراء: " + items.size + " صنف بمبلغ " + moneyText(totalMinor) + " ر.ي"
             items = emptyList(); supplierId = null; notes = ""; number = ""; paidInput = ""
             error = null
@@ -82,10 +93,14 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
 
     val ui = PurchaseUi(
         credit = credit,
-        isReturn = false,
+        isReturn = isReturn,
         warehouse = warehouse.name,
-        currency = "ريال",
+        currency = currencyName,
         rate = null,
+        fund = fundCode.title,
+        funds = fundNames,
+        warehouses = warehouseNames,
+        currencies = currencyNames,
         supplier = supplier?.name.orEmpty(),
         date = personalDate(Clock.System.now().toEpochMilliseconds()),
         number = number,
@@ -105,23 +120,25 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
         taxAmount = preview?.tax?.let { moneyText(it) } ?: "0",
         discountEnabled = false,
         otherCostsEnabled = false,
-        notice = notice
+        notice = notice,
+        title = (if (isReturn) "مرتجع شراء " else "شراء ") + (if (credit) "آجل" else "نقدي")
     )
 
     Box(Modifier.fillMaxSize()) {
         PurchaseInvoiceScreen(
             ui = ui,
             onChange = { next ->
-                if (next.isReturn) error = "مرتجع الشراء غير مدعوم: لا توجد دالة ترحيل لمرتجع شراء جديد"
-                else {
-                    credit = next.credit
-                    notes = next.notes
-                    number = next.number
-                    itemQuery = next.itemQuery
-                    if (next.credit) paidInput = next.paid.filter { it.isDigit() || it == '.' }
-                    error = null
-                    notice = null
-                }
+                credit = next.credit
+                isReturn = next.isReturn
+                notes = next.notes
+                number = next.number
+                itemQuery = next.itemQuery
+                if (next.credit) paidInput = next.paid.filter { it.isDigit() || it == '.' }
+                if (next.warehouse != warehouse.name) warehouseId = repository.warehouses.firstOrNull { it.name == next.warehouse }?.id ?: warehouseId
+                if (next.fund != fundCode.title) fundCode = BusinessRepository.FundsAccount.entries.firstOrNull { it.title == next.fund } ?: fundCode
+                currencyName = next.currency
+                error = null
+                notice = null
             },
             onAction = { action ->
                 when (action) {
@@ -135,6 +152,9 @@ internal fun OyoPurchaseInvoiceScreen(repository: BusinessRepository, call: (sus
                                 paidMinor > (total ?: 0L) -> "المدفوع أكبر من الصافي"
                                 else -> "تحقق من بيانات الفاتورة"
                             }
+                            notice = null
+                        } else if (isReturn) {
+                            error = "المرتجع يُسجَّل من الفاتورة الأصلية: افتح الفاتورة ثم «إرجاع»"
                             notice = null
                         } else {
                             // OYO-SYNC-04: credit purchase from an OYO subscriber → `buy` document.
