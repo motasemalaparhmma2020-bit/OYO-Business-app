@@ -122,12 +122,15 @@ internal object BusinessSnapshotCodec {
      *  damaged trailing segment instead of refusing to open the book at all. */
     fun open(text: String): Pair<String, BusinessSnapshot> {
         try { return text to decode(text) } catch (e: Exception) {
+            // OYO-STORE-07: a segment starts with its length prefix (`13:OYO-SEGMENT-1`). Walking back
+            // over the digits alone is not enough: the value before the prefix often ends with a
+            // digit too (a number or a chat text), so the cut landed inside the previous value and
+            // the book could not be opened at all. Match the whole prefix, not just its digits.
+            val prefix = SEGMENT.length.toString() + ":"
             var end = text.lastIndexOf(SEGMENT)
             while (end > 0) {
-                var cut = end
-                while (cut > 0 && text[cut - 1].isDigit()) cut--
-                if (cut > 0 && text[cut - 1] == ':') {
-                    val candidate = text.substring(0, cut - 1)
+                if (end >= prefix.length && text.regionMatches(end - prefix.length, prefix, 0, prefix.length)) {
+                    val candidate = text.substring(0, end - prefix.length)
                     try { return candidate to decode(candidate) } catch (_: Exception) {}
                 }
                 end = text.lastIndexOf(SEGMENT, end - 1)
