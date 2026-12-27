@@ -17,7 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +61,7 @@ internal fun AccountStatementScreen(
     val last = rows.firstOrNull()?.balance ?: 0L
     val lak = if (last >= 0) last else 0L
     val alaik = if (last < 0) -last else 0L
+    var selected by remember { mutableStateOf<StatementRow?>(null) }
 
     Column(Modifier.fillMaxSize().background(OyoCss.background)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -80,7 +84,7 @@ internal fun AccountStatementScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEach { row ->
                 val positive = row.amount >= 0
-                Panel(Modifier.fillMaxWidth()) {
+                Panel(Modifier.fillMaxWidth().oyoTap { selected = row }) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(personalDate(row.timestamp), fontSize = 11.sp, color = OyoCss.mutedForeground,
@@ -107,5 +111,10 @@ internal fun AccountStatementScreen(
             Text("عليك: " + alaik.rials() + "    لك: " + lak.rials(), fontSize = 13.sp,
                 fontWeight = FontWeight.Bold, color = OyoCss.foreground)
         }
+    }
+    val picked = selected
+    if (picked != null) {
+        EntryDetailsDialog(title = accountName, amount = picked.amount, timestamp = picked.timestamp,
+            description = picked.description, onDismiss = { selected = null })
     }
 }
