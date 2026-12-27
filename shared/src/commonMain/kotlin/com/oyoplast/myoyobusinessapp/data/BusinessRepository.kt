@@ -852,22 +852,6 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 true
             }
         }
-    /**
-     * Wipes the current book back to an empty ledger (products, contacts, invoices, vouchers,
-     * journal, orders, transfers, FX). Owner only; durable stores only.
-     */
-    fun resetAllData(): Boolean {
-        val store = storage ?: return false
-        if (demoRole != DemoRole.OWNER) return false
-        val fresh = BusinessRepository(nowMillis = nowMillis)
-        val state = fresh.snapshot()
-        val next = BusinessSnapshotCodec.encode(state)
-        if (!store.compareAndSet(persisted, next)) return false
-        persisted = next
-        install(state)
-        return true
-    }
-
     /** Manual accountant journal entry: one debit account and one credit account, equal amounts. */
     fun postManualEntry(timestamp: Long, description: String, debitAccount: String, creditAccount: String, amount: Money): Boolean {
         if (description.isBlank() || amount <= 0L || debitAccount == creditAccount) return false

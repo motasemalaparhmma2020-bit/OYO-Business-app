@@ -48,7 +48,6 @@ internal fun AccountTabScreen(
     onStaff: () -> Unit,
     onJournal: () -> Unit,
     onBackup: () -> Unit,
-    onReset: () -> Unit,
 ) {
     var showInfo by remember { mutableStateOf(false) }
     Column(
@@ -104,13 +103,6 @@ internal fun AccountTabScreen(
             }
         }
 
-        Panel(Modifier.fillMaxWidth()) {
-            Text("منطقة الخطر", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OyoCss.destructive)
-            Text("تصفير الدفتر يحذف كل الأصناف والعملاء والفواتير والسندات والقيود ولا يمكن التراجع.", fontSize = 12.sp, color = OyoCss.mutedForeground)
-            BigButton(onClick = onReset, variant = OyoButtonVariant.Outline) {
-                Text("تصفير بيانات الدفتر", color = OyoCss.destructive, fontWeight = FontWeight.Bold)
-            }
-        }
         Spacer(Modifier.height(12.dp))
     }
 

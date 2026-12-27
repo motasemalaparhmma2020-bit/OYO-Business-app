@@ -112,8 +112,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var selectedTab by remember { mutableStateOf(0) }
     var showRole by remember { mutableStateOf(false) }
     var showBackup by remember { mutableStateOf(false) }
-    var showResetData by remember { mutableStateOf(false) }
-    var resetNote by remember { mutableStateOf("") }
     var showJournal by remember { mutableStateOf(false) }
     var showStaff by remember { mutableStateOf(false) }
     var showShops by remember { mutableStateOf(false) }
@@ -466,17 +464,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     }) else null
                                 )
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                                    if(showResetData){
-                                        AlertDialog(onDismissRequest={showResetData=false}, title={Text("تصفير بيانات الدفتر؟")},
-                                            text={Text("سيتم حذف كل الأصناف والعملاء والموردين والفواتير والسندات والقيود والطلبات. لا يمكن التراجع.")},
-                                            confirmButton={ TextButton(onClick={
-                                                showResetData=false
-                                                val ok=repository.resetAllData()
-                                                if(ok){ books?.saveSetting("design.seed.v1","1"); resetNote="تم تصفير البيانات بالكامل؛ الدفتر جاهز كدفتر جديد." }
-                                                else resetNote="تعذر تصفير البيانات. تحقق من الصلاحية والحفظ."
-                                            }){ Text("تصفير نهائي", color=OyoCss.destructive) } },
-                                            dismissButton={ TextButton(onClick={showResetData=false}){ Text("إلغاء") } })
-                                    }
                                     if(showBackup && repository.canPerform(BusinessAction.BACKUP)){
                                         EncryptedBusinessBackup(repository, cloudAvailable = !demoShowcase && additional == null && storage != null,
                                             books = books, noticeScope = noticeScope){showBackup=false}
@@ -500,7 +487,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             onStaff = { selectedTab = 24; showStaff = true },
                                             onJournal = { selectedTab = 24; showJournal = true },
                                             onBackup = { showBackup = true },
-                                            onReset = { showResetData = true },
                                         )
                                         15 -> Column(
                                             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -526,14 +512,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                                 if(additional==null) MenuRow("قيد يومي (محاسبي)","clipboard",{showJournal=true})
                                                 if(additional==null) MenuRow("الموظفون والصلاحيات","people",{showStaff=true})
                                             }
-                                                if(additional==null && !demoShowcase && repository.canPerform(BusinessAction.BACKUP)) {
-                                                    Panel(Modifier.fillMaxWidth()) {
-                                                        Text("منطقة الخطر", fontSize=13.sp, fontWeight=FontWeight.Bold, color=OyoCss.destructive)
-                                                        Text("تصفير الدفتر يحذف كل الأصناف والعملاء والفواتير والسندات والقيود المحاسبية ولا يمكن التراجع.", fontSize=12.sp, color=OyoCss.mutedForeground)
-                                                        BigButton({showResetData=true}, variant=OyoButtonVariant.Outline) { Text("تصفير بيانات الدفتر", color=OyoCss.destructive, fontWeight=FontWeight.Bold) }
-                                                    }
-                                                }
-                                                if(resetNote.isNotBlank()) Text(resetNote, fontSize=12.5.sp, color=OyoCss.success)
                                             if(additional==null && !demoShowcase) OyoTools(repository,null,businessLink,false,books)
                                         }
                                         25 -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),

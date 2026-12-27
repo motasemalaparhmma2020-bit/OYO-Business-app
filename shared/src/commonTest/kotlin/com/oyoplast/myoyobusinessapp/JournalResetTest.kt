@@ -44,24 +44,4 @@ class JournalResetTest {
         assertFalse(repo.postManualEntry(1_700_000_002_000L, "خطأ", AccountingEngine.ACC_CASH, AccountingEngine.ACC_CAPITAL, 0))
         assertFalse(repo.postManualEntry(1_700_000_003_000L, "  ", AccountingEngine.ACC_CASH, AccountingEngine.ACC_CAPITAL, 100))
     }
-
-    @Test fun resetClearsTheWholeBook() {
-        val repo = repoWithSale()
-        assertTrue(repo.postManualEntry(1_700_000_000_000L, "قيد", AccountingEngine.ACC_CASH, AccountingEngine.ACC_CAPITAL, 5000))
-        assertTrue(repo.resetAllData())
-        assertTrue(repo.products.isEmpty())
-        assertTrue(repo.contacts.isEmpty())
-        assertTrue(repo.invoices.isEmpty())
-        assertTrue(repo.vouchers.isEmpty())
-        assertTrue(repo.accountingEngine.getJournalEntries().isEmpty())
-        assertTrue(repo.accountingEngine.getAccounts().all { it.balance == 0L })
-        // The book is usable again right after the reset.
-        assertTrue(repo.addProduct(Product("p9", "سكر", "009", 1000, 1500, 5.0, "عام", "كيس")))
-    }
-
-    @Test fun resetIsRefusedForWipedDemoRole() {
-        val memoryOnly = BusinessRepository(null)
-        assertTrue(memoryOnly.addProduct(Product("p1", "أرز", "001", 1000, 1500, 10.0, "عام", "كيس")))
-        assertFalse(memoryOnly.resetAllData())
-    }
 }
