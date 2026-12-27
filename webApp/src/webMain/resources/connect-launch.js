@@ -326,7 +326,7 @@ globalThis.oyoShareDocCard = (mode, phone, message, cardJson) => {
     .meta h1{margin:0;font-size:18px;text-align:center}
     table{width:100%;border-collapse:collapse;margin-top:6px}th,td{border:1px solid #1f2937;padding:8px;font-size:13px}
     th{background:#f1f5f9}.bal{margin-top:14px;font-weight:700;font-size:14px}
-    .sig{margin-top:36px;width:200px;text-align:center}
+    .sigs{display:flex;justify-content:space-between;margin-top:36px}.sig{width:200px;text-align:center}.foot{margin-top:18px;font-size:11px;color:#64748b;text-align:center}
   </style></head><body>
     <div class="hdr">
       <div class="ar"><b>${esc(card.nameAr)}</b><br>${esc(card.addressAr)}<br>${esc(card.phones)}</div>
@@ -340,7 +340,8 @@ globalThis.oyoShareDocCard = (mode, phone, message, cardJson) => {
     </div>
     <table><thead><tr><th>الحساب</th><th>البيان</th><th>المبلغ</th><th>العملة</th></tr></thead><tbody>${rowsHtml}</tbody></table>
     ${card.balanceLine ? `<div class="bal">* ${esc(card.balanceLine)}</div>` : ''}
-    ${card.showSignature !== false ? '<div class="sig">توقيع المستلم<br><br>________________</div>' : ''}
+    ${card.showSignature !== false ? '<div class="sigs"><div class="sig">توقيع المستلم<br><br>________________</div><div class="sig">توقيع أمين الصندوق<br><br>________________</div></div>' : ''}
+    <div class="foot">صفحة 1/1 — ${esc(card.date)}</div>
   </body></html>`)
   doc.close()
   const win = frame.contentWindow

@@ -196,7 +196,7 @@ private fun measureDocCardHeight(card: DocCard, width: Int, pad: Int, s: Float):
         val h3 = makeLayout(r.amount, rowW[2] - (8 * s).toInt(), 12f * s).height
         tableH += maxOf(h1, h2, h3, (28f * s).toInt()) + (14f * s).toInt()
     }
-    return pad * 2 + headerBoxH + (86f * s).toInt() + tableH + (110f * s).toInt()
+    return pad * 2 + headerBoxH + (86f * s).toInt() + tableH + (150f * s).toInt()
 }
 
 private fun drawDocCard(canvas: Canvas, card: DocCard, width: Int, pad: Int, s: Float) {
@@ -298,9 +298,14 @@ private fun drawDocCard(canvas: Canvas, card: DocCard, width: Int, pad: Int, s: 
         y += bal.height + 24f * s
     }
     if (card.showSignature) {
-        val sig = makeLayout("توقيع المستلم\n\n________________", (inner * 0.4f).toInt(), 12.5f * s, false, Layout.Alignment.ALIGN_CENTER, true)
-        canvas.save(); canvas.translate((width - pad - inner * 0.4f), y); sig.draw(canvas); canvas.restore()
+        val sigRight = makeLayout("توقيع أمين الصندوق\n\n________________", (inner * 0.4f).toInt(), 12.5f * s, false, Layout.Alignment.ALIGN_CENTER, true)
+        val sigLeft = makeLayout("توقيع المستلم\n\n________________", (inner * 0.4f).toInt(), 12.5f * s, false, Layout.Alignment.ALIGN_CENTER, true)
+        canvas.save(); canvas.translate((width - pad - inner * 0.4f), y); sigRight.draw(canvas); canvas.restore()
+        canvas.save(); canvas.translate(pad.toFloat(), y); sigLeft.draw(canvas); canvas.restore()
+        y += maxOf(sigRight.height, sigLeft.height) + 14f * s
     }
+    val foot = makeLayout("صفحة 1/1 — ${card.date}", inner, 9.5f * s, false, Layout.Alignment.ALIGN_CENTER, true)
+    canvas.save(); canvas.translate(pad.toFloat(), y); foot.draw(canvas); canvas.restore()
 }
 
 private fun renderDocCardBitmap(card: DocCard, width: Int): Bitmap {
