@@ -34,6 +34,7 @@ import com.oyoplast.myoyobusinessapp.model.JournalEntry
 import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
 import com.oyoplast.myoyobusinessapp.ui.platformDocShareActions
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
+import kotlin.time.Clock
 
 private data class StatementRow(
     val entry: JournalEntry,
@@ -67,6 +68,7 @@ internal fun AccountStatementScreen(
     val lak = if (last >= 0) last else 0L
     val alaik = if (last < 0) -last else 0L
     var selected by remember { mutableStateOf<StatementRow?>(null) }
+    var editing by remember { mutableStateOf<StatementRow?>(null) }
     val books = LocalDeviceBooks.current
     val letterhead = remember(books) { ShopLetterhead.load(books) }
     val shareActions = platformDocShareActions()
@@ -122,8 +124,22 @@ internal fun AccountStatementScreen(
     }
     val picked = selected
     if (picked != null) {
+        val lines = picked.entry.lines
+        val debitLine = lines.firstOrNull { it.debit > 0 }
+        val creditLine = lines.firstOrNull { it.credit > 0 }
         EntryDetailsDialog(title = accountName, amount = picked.amount, timestamp = picked.timestamp,
             description = picked.description, onDismiss = { selected = null },
-            onPdf = shareActions?.let { actions -> { actions.sharePdf(journalCard(letterhead, picked.entry, accountName)) } })
+            onPdf = shareActions?.let { actions -> { actions.sharePdf(journalCard(letterhead, picked.entry, accountName)) } },
+            onEdit = if (lines.size == 2 && debitLine != null && creditLine != null) ({
+                repository.postManualEntry(Clock.System.now().toEpochMilliseconds(),
+                    "عكس: " + picked.entry.description, creditLine.accountId, debitLine.accountId, debitLine.debit)
+                selected = null
+                editing = picked
+            }) else null)
+    }
+    val edit = editing
+    if (edit != null) {
+        AddEntryDialog(title = accountName, accountCode = accountId, repository = repository,
+            onDismiss = { editing = null }, initialAmount = edit.amount.toString(), initialNote = edit.description)
     }
 }

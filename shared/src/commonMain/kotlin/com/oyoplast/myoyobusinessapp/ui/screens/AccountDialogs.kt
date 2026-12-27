@@ -50,13 +50,20 @@ internal fun AddEntryDialog(
     accountCode: String,
     repository: BusinessRepository,
     onDismiss: () -> Unit,
+    initialAmount: String = "",
+    initialNote: String = "",
 ) {
-    var amountText by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
+    var amountText by remember { mutableStateOf(initialAmount) }
+    var note by remember { mutableStateOf(initialNote) }
     var currency by remember { mutableStateOf(0) }
+    var error by remember { mutableStateOf("") }
     val amount = amountText.toLongOrNull() ?: 0L
     val timestamp = remember { Clock.System.now().toEpochMilliseconds() }
     val date = remember { personalDate(timestamp) }
+    val books = LocalDeviceBooks.current
+    val limits = parseAccountLimits(books?.setting("accounts.limits").orEmpty())[accountCode]
+    val debitLimit = limits?.first?.toLongOrNull() ?: 0L
+    val creditLimit = limits?.second?.toLongOrNull() ?: 0L
 
     Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(OyoCss.card).padding(20.dp),
@@ -74,18 +81,27 @@ internal fun AddEntryDialog(
                 }
             }
             Text("التاريخ: $date", fontSize = 12.sp, color = OyoCss.mutedForeground)
+            if (error.isNotBlank()) Text(error, fontSize = 12.sp, color = OyoCss.destructive)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = {
-                    if (amount > 0L) repository.postManualEntry(timestamp, note.ifBlank { "قيد يدوي" },
-                        AccountingEngine.ACC_EXPENSES, accountCode, amount)
-                    if (amount > 0L) onDismiss()
+                    if (amount <= 0L) { error = "أدخل مبلغًا صحيحًا"; return@Button }
+                    if (creditLimit > 0L && amount > creditLimit) {
+                        error = "تجاوز سقف الدائن المسموح ($creditLimit)"; return@Button
+                    }
+                    if (repository.postManualEntry(timestamp, note.ifBlank { "قيد يدوي" },
+                            AccountingEngine.ACC_EXPENSES, accountCode, amount)) onDismiss()
+                    else error = "تعذر الترحيل"
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = OyoCss.destructive)) {
                     Text("عليكم ▼", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Button(onClick = {
-                    if (amount > 0L) repository.postManualEntry(timestamp, note.ifBlank { "قيد يدوي" },
-                        accountCode, AccountingEngine.ACC_SALES, amount)
-                    if (amount > 0L) onDismiss()
+                    if (amount <= 0L) { error = "أدخل مبلغًا صحيحًا"; return@Button }
+                    if (debitLimit > 0L && amount > debitLimit) {
+                        error = "تجاوز سقف المدين المسموح ($debitLimit)"; return@Button
+                    }
+                    if (repository.postManualEntry(timestamp, note.ifBlank { "قيد يدوي" },
+                            accountCode, AccountingEngine.ACC_SALES, amount)) onDismiss()
+                    else error = "تعذر الترحيل"
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = OyoCss.success)) {
                     Text("لكم ▲", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
@@ -103,6 +119,7 @@ internal fun EntryDetailsDialog(
     description: String,
     onDismiss: () -> Unit,
     onPdf: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(OyoCss.card).padding(20.dp),
@@ -115,7 +132,7 @@ internal fun EntryDetailsDialog(
             if (onPdf != null) Button(onClick = onPdf, modifier = Modifier.fillMaxWidth()) { Text("PDF قيود يومية") }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("موافقة") }
-                TextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("تعديل") }
+                TextButton(onClick = { onEdit?.invoke() ?: onDismiss() }, modifier = Modifier.weight(1f)) { Text("تعديل") }
             }
         }
     }
