@@ -154,6 +154,12 @@ internal fun TransferScreen(
     val targets = remember(fromCode) {
         repository.accountingEngine.getAccounts().filter { it.id != fromCode && it.type == Account.AccountType.ASSET }
     }
+    val books = LocalDeviceBooks.current
+    var error by remember { mutableStateOf("") }
+    val fromLimit = parseAccountLimits(books?.setting("accounts.limits").orEmpty())[fromCode]
+    val fromCreditLimit = fromLimit?.second?.toLongOrNull() ?: 0L
+    val toLimit = parseAccountLimits(books?.setting("accounts.limits").orEmpty())[toCode]
+    val toDebitLimit = toLimit?.first?.toLongOrNull() ?: 0L
 
     Column(Modifier.fillMaxSize().background(OyoCss.background)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -181,12 +187,19 @@ internal fun TransferScreen(
             OutlinedTextField(amountText, { value -> amountText = value.filter { it.isDigit() } },
                 label = { Text("المبلغ") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(note, { note = it }, label = { Text("ملاحظات") }, modifier = Modifier.fillMaxWidth())
+            if (error.isNotBlank()) Text(error, fontSize = 12.sp, color = OyoCss.destructive)
             Button(onClick = {
-                if (amount > 0L && toCode.isNotBlank()) {
-                    val ok = repository.postManualEntry(Clock.System.now().toEpochMilliseconds(),
-                        note.ifBlank { "تحويل من $fromName إلى $toName" }, toCode, fromCode, amount)
-                    if (ok) onBack()
+                error = ""
+                if (amount <= 0L || toCode.isBlank()) { error = "اختر الحساب وأدخل مبلغًا صحيحًا"; return@Button }
+                if (fromCreditLimit > 0L && amount > fromCreditLimit) {
+                    error = "تجاوز سقف الدائن للحساب المُحوِّل ($fromCreditLimit)"; return@Button
                 }
+                if (toDebitLimit > 0L && amount > toDebitLimit) {
+                    error = "تجاوز سقف المدين للحساب المستقبل ($toDebitLimit)"; return@Button
+                }
+                if (repository.postManualEntry(Clock.System.now().toEpochMilliseconds(),
+                        note.ifBlank { "تحويل من $fromName إلى $toName" }, toCode, fromCode, amount)) onBack()
+                else error = "تعذر الترحيل"
             }, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("حفظ", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
             Box(Modifier.height(24.dp))
         }
@@ -206,6 +219,11 @@ internal fun PaymentScreen(repository: BusinessRepository, onBack: () -> Unit) {
     val timestamp = remember { Clock.System.now().toEpochMilliseconds() }
     val date = remember { personalDate(timestamp) }
     val fundAccount = if (tab == 0) AccountingEngine.ACC_CASH else AccountingEngine.ACC_BANK
+    val books = LocalDeviceBooks.current
+    var error by remember { mutableStateOf("") }
+    val limits = parseAccountLimits(books?.setting("accounts.limits").orEmpty())[fundAccount]
+    val debitLimit = limits?.first?.toLongOrNull() ?: 0L
+    val creditLimit = limits?.second?.toLongOrNull() ?: 0L
 
     Column(Modifier.fillMaxSize().background(OyoCss.background)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -230,18 +248,27 @@ internal fun PaymentScreen(repository: BusinessRepository, onBack: () -> Unit) {
             Text("التاريخ: $date", fontSize = 12.sp, color = OyoCss.mutedForeground)
             val net = (amount - discount).coerceAtLeast(0L).let { if (it > 0L) it else amount }
             val desc = listOf("سداد", name, note).filter { it.isNotBlank() }.joinToString(" - ")
+            if (error.isNotBlank()) Text(error, fontSize = 12.sp, color = OyoCss.destructive)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = {
-                    if (net > 0L) repository.postManualEntry(timestamp, desc.ifBlank { "سداد" },
-                        AccountingEngine.ACC_EXPENSES, fundAccount, net)
-                    if (net > 0L) onBack()
+                    error = ""
+                    if (net <= 0L) { error = "أدخل مبلغًا صحيحًا"; return@Button }
+                    if (creditLimit > 0L && net > creditLimit) {
+                        error = "تجاوز سقف الدائن المسموح ($creditLimit)"; return@Button
+                    }
+                    if (repository.postManualEntry(timestamp, desc.ifBlank { "سداد" },
+                            AccountingEngine.ACC_EXPENSES, fundAccount, net)) onBack() else error = "تعذر الترحيل"
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = OyoCss.destructive)) {
                     Text("عليكم ▼", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
                 Button(onClick = {
-                    if (net > 0L) repository.postManualEntry(timestamp, desc.ifBlank { "سداد" },
-                        fundAccount, AccountingEngine.ACC_SALES, net)
-                    if (net > 0L) onBack()
+                    error = ""
+                    if (net <= 0L) { error = "أدخل مبلغًا صحيحًا"; return@Button }
+                    if (debitLimit > 0L && net > debitLimit) {
+                        error = "تجاوز سقف المدين المسموح ($debitLimit)"; return@Button
+                    }
+                    if (repository.postManualEntry(timestamp, desc.ifBlank { "سداد" },
+                            fundAccount, AccountingEngine.ACC_SALES, net)) onBack() else error = "تعذر الترحيل"
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = OyoCss.success)) {
                     Text("لكم ▲", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
