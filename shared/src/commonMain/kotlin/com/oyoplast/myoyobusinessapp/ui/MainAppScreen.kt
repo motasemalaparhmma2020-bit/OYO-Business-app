@@ -328,8 +328,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","الإشعارات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي","دليل الحسابات","الضريبة","أعمار الديون","التدفقات النقدية","التقارير التحليلية","الرواتب","الأصول الثابتة","التسوية البنكية","عروض الأسعار وأوامر الشراء","سند قبض وصرف")
                         var directoryOrigin by remember { mutableStateOf(6) }
                         // Compose mirrors Row order in RTL, so keep the reference's semantic order here.
-                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(1,"المبيعات","cart"),
-                            OyoTab(2,"المخزون","boxes"),OyoTab(5,"التقارير","chart"),OyoTab(15,"المزيد","more"))
+                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(36,"الحسابات","wallet"),
+                            OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         // Notification bell: entries are derived from the live book and persisted
                         // device events; read state is stored per book scope on this device.
@@ -635,7 +635,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     tab==9 -> 5
                                     tab==10 || tab==35 -> 0
                                     else -> tab
-                                },"business",{ open(it) }, onQuickAdd = if (staff) null else ({ quickAdd = true }))
+                                },"business",{ open(it) })
                             }
                         }
                         if(assistantOpen&&!staff) OyoAssistantChat(repository,null,false, askCloud = { q ->

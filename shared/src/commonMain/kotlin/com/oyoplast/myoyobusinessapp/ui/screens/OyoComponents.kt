@@ -460,8 +460,9 @@ internal data class OyoTab(val id: Int, val label: String, val icon: String)
 @Composable
 internal fun OyoNavigation(items: List<OyoTab>, current: Int, prefix: String, select: (Int) -> Unit,
     onQuickAdd: (() -> Unit)? = null) {
-    val topShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    Box(Modifier.fillMaxWidth().shadow(OyoElevation.nav, topShape, clip = false).background(Color.White, topShape)) {
+    val pillShape = RoundedCornerShape(26.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
+        .shadow(OyoElevation.nav, pillShape, clip = false).background(Color.White, pillShape)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             val split = if (onQuickAdd != null) 2 else items.size
             items.take(split).forEach { NavItem(it, current, prefix, select) }
@@ -489,9 +490,13 @@ private fun RowScope.NavItem(item: OyoTab, current: Int, prefix: String, select:
     Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
         .testTag("$prefix-tab-" + item.id).semantics { contentDescription = item.label; selected = active }
         .clickable(role = Role.Tab) { select(item.id) }
-        .heightIn(min = 54.dp).padding(vertical = 5.dp, horizontal = 1.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically)) {
-        Glyph(item.icon, tint, Modifier.size(24.dp), active && item.icon == "home")
+        .heightIn(min = 54.dp).padding(vertical = 4.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)) {
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (active) OyoCss.primarySoft else Color.Transparent),
+            contentAlignment = Alignment.Center) {
+            Glyph(item.icon, tint, Modifier.size(22.dp))
+        }
         Text(item.label, color = tint, fontSize = OyoType.navLabel, lineHeight = 14.sp,
             fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, maxLines = 1,
             overflow = TextOverflow.Ellipsis)
