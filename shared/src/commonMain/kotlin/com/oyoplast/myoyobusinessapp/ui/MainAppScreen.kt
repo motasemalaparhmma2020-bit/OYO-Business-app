@@ -323,10 +323,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             else -> (0..46).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","الإشعارات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي","دليل الحسابات","الضريبة","أعمار الديون","التدفقات النقدية","التقارير التحليلية","الرواتب","الأصول الثابتة","التسوية البنكية","عروض الأسعار وأوامر الشراء","سند قبض وصرف")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","الإشعارات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي","دليل الحسابات","الضريبة","أعمار الديون","التدفقات النقدية","التقارير التحليلية","الرواتب","الأصول الثابتة","التسوية البنكية","عروض الأسعار وأوامر الشراء","سند قبض وصرف","الحسابات")
                         var directoryOrigin by remember { mutableStateOf(6) }
                         // Compose mirrors Row order in RTL, so keep the reference's semantic order here.
-                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(36,"الحسابات","wallet"),
+                        val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(46,"الحسابات","wallet"),
                             OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","person"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         // Notification bell: entries are derived from the live book and persisted
@@ -573,6 +573,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         23 -> SectionsScreen(::open)
                                         35 -> ControlDashboardScreen(repository, ::open, onBack = { open(0) }, demoMode = demoShowcase)
                                         36 -> ChartOfAccountsScreen(repository) { open(directoryOrigin) }
+                                        46 -> AccountsHubScreen(repository) { open(it) }
                                         37 -> TaxScreen(repository) { open(directoryOrigin) }
                                         38 -> AgingScreen(repository) { open(directoryOrigin) }
                                         39 -> CashFlowScreen(repository) { open(directoryOrigin) }
