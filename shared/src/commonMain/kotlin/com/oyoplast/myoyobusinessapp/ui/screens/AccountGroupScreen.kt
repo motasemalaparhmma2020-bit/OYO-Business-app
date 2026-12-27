@@ -43,8 +43,12 @@ internal fun AccountGroupScreen(
     var query by remember { mutableStateOf("") }
     var addRow by remember { mutableStateOf<AccountGroupRow?>(null) }
     var transferRow by remember { mutableStateOf<AccountGroupRow?>(null) }
+    var showPayment by remember { mutableStateOf(false) }
+    var showLimits by remember { mutableStateOf(false) }
     val rows = allRows.filter { query.isBlank() || it.name.contains(query.trim(), ignoreCase = true) }
 
+    if (showPayment) { PaymentScreen(repository) { showPayment = false }; return }
+    if (showLimits) { AccountLimitsScreen(group, repository) { showLimits = false }; return }
     val transfer = transferRow
     if (transfer != null) {
         TransferScreen(fromCode = transfer.code, fromName = transfer.name, repository = repository,
@@ -64,6 +68,10 @@ internal fun AccountGroupScreen(
                 Text("عام#" + group.title, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
                 Text("المجموعة المحاسبية • " + allRows.size + " حساب", fontSize = 12.sp, color = OyoCss.mutedForeground)
             }
+            Box(Modifier.size(38.dp).clip(CircleShape).background(OyoCss.card).oyoTap(onClick = { showPayment = true }),
+                contentAlignment = Alignment.Center) { Glyph("receipt", OyoCss.primary, Modifier.size(20.dp)) }
+            Box(Modifier.size(38.dp).clip(CircleShape).background(OyoCss.card).oyoTap(onClick = { showLimits = true }),
+                contentAlignment = Alignment.Center) { Glyph("clipboard", OyoCss.primary, Modifier.size(20.dp)) }
         }
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             placeholder = { Text("ابحث في الحسابات...", fontSize = 13.sp) },

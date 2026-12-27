@@ -28,10 +28,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.ShopLetterhead
 import com.oyoplast.myoyobusinessapp.data.personalDate
+import com.oyoplast.myoyobusinessapp.model.JournalEntry
+import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
+import com.oyoplast.myoyobusinessapp.ui.platformDocShareActions
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 private data class StatementRow(
+    val entry: JournalEntry,
     val timestamp: Long,
     val description: String,
     val amount: Long,
@@ -54,7 +59,7 @@ internal fun AccountStatementScreen(
             val line = entry.lines.firstOrNull { it.accountId == accountId } ?: return@forEach
             val amount = line.debit - line.credit
             running += amount
-            out.add(StatementRow(entry.timestamp, entry.description, amount, running))
+            out.add(StatementRow(entry, entry.timestamp, entry.description, amount, running))
         }
         out.reversed()
     }
@@ -62,6 +67,9 @@ internal fun AccountStatementScreen(
     val lak = if (last >= 0) last else 0L
     val alaik = if (last < 0) -last else 0L
     var selected by remember { mutableStateOf<StatementRow?>(null) }
+    val books = LocalDeviceBooks.current
+    val letterhead = remember(books) { ShopLetterhead.load(books) }
+    val shareActions = platformDocShareActions()
 
     Column(Modifier.fillMaxSize().background(OyoCss.background)) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -115,6 +123,7 @@ internal fun AccountStatementScreen(
     val picked = selected
     if (picked != null) {
         EntryDetailsDialog(title = accountName, amount = picked.amount, timestamp = picked.timestamp,
-            description = picked.description, onDismiss = { selected = null })
+            description = picked.description, onDismiss = { selected = null },
+            onPdf = shareActions?.let { actions -> { actions.sharePdf(journalCard(letterhead, picked.entry, accountName)) } })
     }
 }
