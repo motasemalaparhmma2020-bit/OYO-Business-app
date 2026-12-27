@@ -84,7 +84,7 @@ internal fun AccountStatementScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             rows.forEach { row ->
                 val positive = row.amount >= 0
-                Panel(Modifier.fillMaxWidth().oyoTap { selected = row }) {
+                Panel(Modifier.fillMaxWidth().oyoTap(onClick = { selected = row })) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(personalDate(row.timestamp), fontSize = 11.sp, color = OyoCss.mutedForeground,
