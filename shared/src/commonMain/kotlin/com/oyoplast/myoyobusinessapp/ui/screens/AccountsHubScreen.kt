@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,7 +65,7 @@ private val hubTiles: List<HubTileSpec> = listOf(
     HubTileSpec("chart", "الدليل المحاسبي", "clipboard", tab = 36),
 )
 
-/** حاوية «الحسابات»: بلاطات بيضاء شبيهة بالمرجع، قابلة للسحب وإعادة الترتيب، وفتح الحساب بنقرة. */
+/** حاوية «الحسابات»: شبكة بلاطات بيضاء قابلة للسحب إلى أي مكان مع حفظ الترتيب. */
 @Composable
 internal fun AccountsHubScreen(repository: BusinessRepository, open: (Int) -> Unit) {
     var activeGroupKey by remember { mutableStateOf<String?>(null) }
@@ -105,8 +103,6 @@ internal fun AccountsHubScreen(repository: BusinessRepository, open: (Int) -> Un
             }
         )
     }
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf(0) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragOffset by remember { mutableStateOf(Offset.Zero) }
     var gridWidth by remember { mutableStateOf(0f) }
@@ -115,7 +111,6 @@ internal fun AccountsHubScreen(repository: BusinessRepository, open: (Int) -> Un
     val cellH = with(density) { 104.dp.toPx() }
     val cellW = if (gridWidth > 0f) (gridWidth - 2 * gapPx) / 3f else 1f
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val canDrag = query.isBlank() && filter == 0
 
     fun drop(key: String) {
         val from = order.indexOf(key)
@@ -141,65 +136,42 @@ internal fun AccountsHubScreen(repository: BusinessRepository, open: (Int) -> Un
         dragOffset = Offset.Zero
     }
 
-    Column(Modifier.fillMaxSize().background(OyoCss.background)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedTextField(query, { query = it }, Modifier.weight(1f),
-                placeholder = { Text("ابحث عن بلاطة أو حساب...", fontSize = 13.sp) },
-                leadingIcon = { Glyph("search", OyoCss.mutedForeground, Modifier.size(18.dp)) }, singleLine = true)
-            FilterChip(selected = filter == 0, onClick = { filter = 0 }, label = { Text("الكل", fontSize = 11.sp) })
-            FilterChip(selected = filter == 1, onClick = { filter = 1 }, label = { Text("تشغيلي", fontSize = 11.sp) })
-            FilterChip(selected = filter == 2, onClick = { filter = 2 }, label = { Text("محاسبي", fontSize = 11.sp) })
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (filter != 2) {
-                SectionTitle("العمليات اليومية")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HubTile("العملاء والموردون", "people", Modifier.weight(1f)) { open(4) }
-                    HubTile("الأصناف والمخزون", "boxes", Modifier.weight(1f)) { open(2) }
-                }
-            }
-            if (filter != 1) {
-                SectionTitle("الحسابات")
-                val visible = order.mapNotNull { key -> hubTiles.firstOrNull { it.key == key } }
-                    .filter { query.isBlank() || it.title.contains(query.trim(), ignoreCase = true) }
-                Column(Modifier.fillMaxWidth().onSizeChanged { size ->
-                    gridWidth = size.width.toFloat()
-                }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    visible.chunked(3).forEach { rowTiles ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            rowTiles.forEach { tile ->
-                                val isDragging = dragging == tile.key
-                                Box(Modifier.weight(1f).height(104.dp)
-                                    .zIndex(if (isDragging) 2f else 0f)
-                                    .graphicsLayer {
-                                        translationX = if (isDragging) dragOffset.x else 0f
-                                        translationY = if (isDragging) dragOffset.y else 0f
-                                        scaleX = if (isDragging) 1.04f else 1f
-                                        scaleY = if (isDragging) 1.04f else 1f
-                                    }
-                                    .pointerInput(tile.key, order, canDrag) {
-                                        if (!canDrag) return@pointerInput
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = { dragging = tile.key; dragOffset = Offset.Zero },
-                                            onDrag = { change, amount -> change.consume(); dragOffset += amount },
-                                            onDragEnd = { drop(tile.key) },
-                                            onDragCancel = { dragging = null; dragOffset = Offset.Zero },
-                                        )
-                                    }) {
-                                    HubTile(tile.title, tile.icon, Modifier.fillMaxSize()) {
-                                        if (tile.tab != null) open(tile.tab) else activeGroupKey = tile.groupKey
-                                    }
-                                }
+    Column(Modifier.fillMaxSize().background(OyoCss.background).verticalScroll(rememberScrollState())
+        .padding(horizontal = 12.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val ordered = order.mapNotNull { key -> hubTiles.firstOrNull { it.key == key } }
+        Column(Modifier.fillMaxWidth().onSizeChanged { size ->
+            gridWidth = size.width.toFloat()
+        }, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ordered.chunked(3).forEach { rowTiles ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowTiles.forEach { tile ->
+                        val isDragging = dragging == tile.key
+                        Box(Modifier.weight(1f).height(104.dp)
+                            .zIndex(if (isDragging) 2f else 0f)
+                            .graphicsLayer {
+                                translationX = if (isDragging) dragOffset.x else 0f
+                                translationY = if (isDragging) dragOffset.y else 0f
+                                scaleX = if (isDragging) 1.04f else 1f
+                                scaleY = if (isDragging) 1.04f else 1f
                             }
-                            repeat(3 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
+                            .pointerInput(tile.key, order) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = { dragging = tile.key; dragOffset = Offset.Zero },
+                                    onDrag = { change, amount -> change.consume(); dragOffset += amount },
+                                    onDragEnd = { drop(tile.key) },
+                                    onDragCancel = { dragging = null; dragOffset = Offset.Zero },
+                                )
+                            }) {
+                            HubTile(tile.title, tile.icon, Modifier.fillMaxSize()) {
+                                if (tile.tab != null) open(tile.tab) else activeGroupKey = tile.groupKey
+                            }
                         }
                     }
+                    repeat(3 - rowTiles.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Spacer(Modifier.height(16.dp))
         }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -209,6 +181,6 @@ private fun HubTile(title: String, icon: String, modifier: Modifier, onClick: ()
         .background(OyoCss.card).oyoTap(onClick).padding(vertical = 14.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Glyph(icon, OyoCss.primary, Modifier.size(30.dp))
-        Text(title, fontSize = 13.sp, color = OyoCss.foreground, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(title, fontSize = 14.sp, color = OyoCss.foreground, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
