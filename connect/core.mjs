@@ -83,6 +83,11 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     CREATE UNIQUE INDEX IF NOT EXISTS one_reversal ON docs(json_extract(body,'$.reversal')) WHERE status IN ('pending','accepted');
     CREATE INDEX IF NOT EXISTS by_author ON docs(author,changed);
     CREATE INDEX IF NOT EXISTS by_peer ON docs(peer,changed);
+    -- OYO-PENDING-01: a document addressed to a phone with no OYO account yet.
+    -- Held by phone until that person signs up, then claimed into docs for them.
+    CREATE TABLE IF NOT EXISTS pending_docs(id TEXT PRIMARY KEY,author TEXT REFERENCES users,to_phone TEXT,
+      body TEXT,digest TEXT,ref TEXT,created INTEGER,changed INTEGER,status TEXT DEFAULT 'held');
+    CREATE INDEX IF NOT EXISTS pending_by_phone ON pending_docs(to_phone,status);
     CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,doc TEXT REFERENCES docs,actor TEXT REFERENCES users,
       action TEXT,at INTEGER,digest TEXT,reason TEXT);
     CREATE TABLE IF NOT EXISTS journal(doc TEXT REFERENCES docs,uid TEXT REFERENCES users,other TEXT REFERENCES users,
@@ -327,6 +332,62 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
     if(proof)put('proof:'+id,proof)
     q("INSERT INTO events(doc,actor,action,at,digest,reason) VALUES(?,?,'sent',?,?,'')").run(id,u.actor||u.id,now,digest)
     return {id,status:'pending'}
+  }
+  // OYO-PENDING-01: park a document on its way to a phone that has no account yet.
+  function submitPending(u,b){
+    const {id,toPhone,kind,amount,method,reference='',note='',items=[],proof=''}=b
+    check(typeof id==='string'&&/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id),'معرّف المستند غير صالح')
+    check(phone(toPhone)&&toPhone!==u.phone,'رقم المستلم غير صالح')
+    check(['pay','receive','sale','buy'].includes(kind)&&money(amount)&&Array.isArray(items))
+    check(note===''||clean(note,300))
+    const sender=q('SELECT kind FROM users WHERE id=?').get(u.id)
+    const authorScope=ownScope({id:u.id,kind:sender.kind},b.authorScope)
+    const invoice=['sale','buy'].includes(kind)
+    if(invoice){
+      check(method==='credit'&&items.length>0&&items.length<=100&&reference==='')
+      let total=0
+      for(const row of items){
+        check(row&&Object.keys(row).every(k=>['name','qty','price','free','discount'].includes(k))&&clean(row.name,100)&&money(row.qty)&&money(row.price)&&money(row.qty*row.price))
+        const {free=0,discount=0}=row
+        check((free===0||money(free))&&(discount===0||money(discount))&&discount<row.price*row.qty&&row.qty+free<=1e9,'راجع الخصم والكمية المجانية')
+        total+=row.qty*row.price-discount
+      }
+      check(total===amount,'إجمالي الأصناف لا يطابق الفاتورة')
+    }else{
+      check(!items.length&&['cash','jaib','bank','remittance'].includes(method))
+      check(typeof reference==='string'&&(method==='cash'?reference==='':/^[A-Z0-9-]{5,60}$/.test(reference)),'راجع رقم الحوالة')
+    }
+    check(typeof proof==='string')
+    const proofHash=proof?hash(image(proof)):null
+    const body=JSON.stringify({kind,amount,method,reference,note,items,proofHash,previous:'',currency:'YER',authorScope,toPhone})
+    check(body.length<=30000)
+    const digest=hash(JSON.stringify([id,u.id,null,body]))
+    const existing=q('SELECT digest,status FROM pending_docs WHERE id=?').get(id)
+    if(existing){check(existing.digest===digest,'تعارض مع عملية سابقة',409);return {id,status:existing.status==='claimed'?'delivered':'awaiting'}}
+    const ref=reference?method+':'+reference.replaceAll('-',''):null
+    if(ref){
+      check(!q("SELECT id FROM docs WHERE ref=? AND status IN ('pending','accepted')").get(ref),'مرجع مستخدم',409)
+      check(!q("SELECT id FROM pending_docs WHERE ref=? AND status='held'").get(ref),'مرجع مستخدم',409)
+    }
+    if(proofHash)check(!q("SELECT id FROM docs WHERE json_extract(body,'$.proofHash')=? AND status IN ('pending','accepted')").get(proofHash),'سبق استخدام هذا الإثبات',409)
+    const now=Date.now()
+    q("INSERT INTO pending_docs VALUES(?,?,?,?,?,?,?,?,'held')").run(id,u.id,toPhone,body,digest,ref,now,now)
+    return {id,status:'awaiting'}
+  }
+  // OYO-PENDING-01: a new account claims what was already sent to its number.
+  function claimPending(user,toPhone){
+    const rows=q("SELECT * FROM pending_docs WHERE to_phone=? AND status='held' ORDER BY created,id").all(toPhone)
+    const claimed=[]
+    for(const p of rows){
+      q("UPDATE pending_docs SET status='claimed',changed=? WHERE id=?").run(Date.now(),p.id)
+      if(q('SELECT 1 FROM docs WHERE id=?').get(p.id))continue
+      const now=Date.now()
+      q("INSERT INTO docs(id,author,peer,body,digest,proof,ref,status,reason,created,changed) VALUES(?,?,?,?,?,?,?,'pending','',?,?)")
+        .run(p.id,p.author,user.id,p.body,p.digest,'',p.ref||null,p.created,now)
+      q("INSERT INTO events(doc,actor,action,at,digest,reason) VALUES(?,?,'delivered',?,?,'')").run(p.id,p.author,now,p.digest)
+      claimed.push(p.id)
+    }
+    return claimed
   }
   function reverse(u,b){
     check(typeof b.id==='string'&&clean(b.reason,200),'اذكر سبب العكس')
@@ -663,6 +724,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
             user={id:randomUUID()}
             q('INSERT INTO users(id,phone,name,kind) VALUES(?,?,?,?)').run(user.id,n,b.name.trim(),b.kind)
             q('INSERT INTO account_books VALUES(?,?)').run(user.id,defaultScope(b))
+            for(const doc of claimPending(user,n))pushEvent('sent:'+doc,user.id)
           }
           deviceKey=randomBytes(32).toString('hex')
           q('INSERT INTO phone_devices VALUES(?,?,?)').run(hash(deviceKey),user.id,now)
@@ -694,6 +756,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
             user={id:randomUUID()}
             q('INSERT INTO users(id,phone,name,kind) VALUES(?,?,?,?)').run(user.id,n,b.name.trim(),b.kind)
             q('INSERT INTO account_books VALUES(?,?)').run(user.id,defaultScope(b))
+            for(const doc of claimPending(user,n))pushEvent('sent:'+doc,user.id)
           }
           if(device?.uid!==user.id){
             deviceKey=randomBytes(32).toString('hex')
@@ -999,6 +1062,11 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       }
       if(b.op==='issue'){check(legacyEnrollment,'رموز الترحيل اليدوية متوقفة',410);return ok(issue(u,b.id,token))}
       if(b.op==='scan'){limit('ocr'+u.id,6,60000);const v=await scan(b.proof);if(b.crop)v.amount=(await scan(b.crop,true)).amount||v.amount;return ok(v)}
+      if(b.op==='sendPending'){
+        limit('sendPending'+u.id,50,60000)
+        const v=tx(()=>submitPending(u,b))
+        return ok(v)
+      }
       if(b.op==='send'){
         limit('sendDoc'+u.id,50,60000)
         let fresh=false

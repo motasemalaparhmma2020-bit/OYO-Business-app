@@ -241,11 +241,36 @@ internal class DocOutbox(private val books: DeviceBooks) {
         var retry = 0
         for (doc in pending) {
             try {
-                val peer = api(call, req("lookup", myId) { put("phone", doc.toPhone) }) as JsonObject
-                val peerId = peer.str("id")
+                val peerId = try {
+                    (api(call, req("lookup", myId) { put("phone", doc.toPhone) }) as JsonObject).str("id")
+                } catch (e: ExchangeException) {
+                    // 404: the number has no OYO account yet. Park it on the server by phone so it is
+                    // waiting the moment that person signs up, instead of failing the send.
+                    if (e.status != 404) throw e
+                    ""
+                }
                 if (peerId.isBlank()) {
-                    markError(doc.id, "لا يوجد حساب مطابق")
-                    failed++
+                    api(call, req("sendPending", myId) {
+                        put("id", doc.id)
+                        put("toPhone", doc.toPhone)
+                        put("kind", doc.kind)
+                        put("amount", doc.amount)
+                        put("method", if (doc.invoice) "credit" else doc.method)
+                        put("reference", if (doc.invoice || doc.method == "cash") "" else doc.reference)
+                        put("note", doc.note)
+                        put("authorScope", doc.authorScope)
+                        if (doc.proof.startsWith("data:image/jpeg;base64,")) put("proof", doc.proof)
+                        if (doc.invoice) put("items", buildJsonArray {
+                            for (line in doc.items) add(buildJsonObject {
+                                put("name", line.name)
+                                put("qty", line.qty)
+                                put("price", line.price)
+                                if (line.discount > 0L) put("discount", line.discount)
+                            })
+                        })
+                    })
+                    remove(doc.id)
+                    sent++
                     continue
                 }
                 val beneficiary = if (!doc.invoice && doc.method == "jaib") {
