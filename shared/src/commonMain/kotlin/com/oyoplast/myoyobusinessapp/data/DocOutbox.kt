@@ -79,6 +79,15 @@ internal data class QueuedDoc(
 ) {
     val invoice: Boolean get() = kind == "sale" || kind == "buy"
 
+    /**
+     * Client-side sync state of a queued doc:
+     *  - PENDING_SEND: waiting for a connection (or the next scheduled job) — retried automatically.
+     *  - FAILED: the server refused it (missing account, duplicate reference…) — needs the user.
+     * Once sent, the doc leaves this queue and its state comes from the server:
+     * SENT_WAITING_APPROVAL → APPROVED / REJECTED.
+     */
+    val status: String get() = if (lastError.isBlank()) "PENDING_SEND" else "FAILED"
+
     fun toJson(): JsonObject = buildJsonObject {
         put("id", id)
         put("toPhone", toPhone)

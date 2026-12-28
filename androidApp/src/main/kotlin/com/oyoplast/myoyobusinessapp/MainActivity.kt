@@ -64,13 +64,16 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         stores.values.forEach { it.close() }
         OyoSnapshotJobService.activityClosed()
+        OyoOutboxJobService.activityClosed()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         OyoSnapshotJobService.activityOpened()
+        OyoOutboxJobService.activityOpened()
         runCatching { OyoSnapshotJobService.schedule(this) }
+        runCatching { OyoOutboxJobService.schedule(this) }
 
         consumeInboxIntent(intent)
         setContent {

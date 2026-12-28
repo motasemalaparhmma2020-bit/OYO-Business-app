@@ -102,4 +102,11 @@ class DocOutboxTest {
         assertTrue(outbox.resetError(id))
         assertEquals("", outbox.list().single().lastError)
     }
+
+    @Test fun queuedDocExposesSyncStatus() {
+        val id = "33333333-3333-4333-8333-333333333333"
+        val waiting = QueuedDoc(id, "+967700000099", "pay", 1000L, "cash", "", "صرف")
+        assertEquals("PENDING_SEND", waiting.status)
+        assertEquals("FAILED", waiting.copy(lastError = "لا يوجد حساب مطابق").status)
+    }
 }

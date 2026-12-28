@@ -176,7 +176,7 @@ internal fun OyoVoucherFlow(
                                     .background(OyoCss.primarySoft).padding(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                val errored = queuedDocs.count { it.lastError.isNotBlank() }
+                                val errored = queuedDocs.count { it.status == "FAILED" }
                                 Text(
                                     "طابور الإرسال: ${queuedDocs.size} سند" + if (errored > 0) " (منها $errored يحتاج مراجعة)" else " بانتظار الإنترنت",
                                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground
