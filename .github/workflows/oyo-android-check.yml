@@ -51,6 +51,22 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_oyoConnectOrigin: ${{ vars.OYO_ORIGIN }}
         run: sh gradlew --no-daemon --max-workers=2 --no-configuration-cache :shared:testAndroidHostTest :androidApp:assembleDebug
+      - name: Surface failing tests as annotations
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob,re,sys
+          found=0
+          for f in glob.glob('shared/build/test-results/**/*.xml', recursive=True):
+              t=open(f,encoding='utf-8',errors='ignore').read()
+              for m in re.finditer(r'<testcase[^>]*name="([^"]+)"[^>]*classname="([^"]+)"[^>]*>(.*?)</testcase>', t, re.S):
+                  body=m.group(3)
+                  if '<failure' in body or '<error' in body:
+                      found+=1
+                      msg=re.sub(r'\s+',' ',body)[:400]
+                      print('::error::'+m.group(2)+'.'+m.group(1)+' :: '+msg)
+          if not found: print('::error::No test XML with failures found (compile error or no tests ran)')
+          PY
       - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
