@@ -860,8 +860,8 @@ class BusinessRepository(private val storage: BusinessStore? = null,
      */
     fun postManualEntry(timestamp: Long, description: String, debitAccount: String, creditAccount: String, amount: Money, currency: String = "YER"): Boolean {
         if (description.isBlank() || amount <= 0L || debitAccount == creditAccount) return false
-        val foreign = currency.isNotEmpty() && currency != "YER"
-        val rate = if (foreign) fx.rate(currency)?.scaled ?: return false else FX_RATE_SCALE
+        val foreign = currency != "YER"
+        val rate: Long = if (foreign) (fx.rate(currency)?.scaled ?: 0L) else FX_RATE_SCALE
         if (rate <= 0L || amount > Long.MAX_VALUE / rate) return false
         val base = (amount * rate + FX_RATE_SCALE / 2) / FX_RATE_SCALE
         if (base <= 0L) return false

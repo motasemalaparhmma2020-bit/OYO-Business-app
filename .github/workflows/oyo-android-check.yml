@@ -51,6 +51,15 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_oyoConnectOrigin: ${{ vars.OYO_ORIGIN }}
         run: sh gradlew --no-daemon --max-workers=2 --no-configuration-cache :shared:testAndroidHostTest :androidApp:assembleDebug
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oyo-test-reports
+          path: |
+            shared/build/reports/tests/**
+            shared/build/test-results/**
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: oyo-android-debug
