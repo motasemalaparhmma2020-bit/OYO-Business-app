@@ -263,7 +263,7 @@ Alerts:
 ```kotlin
 object FirebaseConfig {
     const val PROJECT_ID = "oyo-business-app-prod"
-    const val API_KEY = "AIzaSyXxxx_PROD_API_KEY_xxx"
+    const val API_KEY = "<REDACTED_KEY>"
     const val AUTH_DOMAIN = "oyo-business-app-prod.firebaseapp.com"
     const val DATABASE_URL = "https://oyo-business-app-prod-default-rtdb.firebaseio.com"
     const val STORAGE_BUCKET = "oyo-business-app-prod.appspot.com"
@@ -282,7 +282,7 @@ object FirebaseConfig {
 ```kotlin
 object FirebaseConfig {
     const val PROJECT_ID = "oyo-business-app-staging"
-    const val API_KEY = "AIzaSyXxxx_STAGING_API_KEY_xxx"
+    const val API_KEY = "<REDACTED_KEY>"
     const val AUTH_DOMAIN = "oyo-business-app-staging.firebaseapp.com"
     const val DATABASE_URL = "https://oyo-business-app-staging-default-rtdb.firebaseio.com"
     const val STORAGE_BUCKET = "oyo-business-app-staging.appspot.com"

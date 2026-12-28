@@ -7,6 +7,9 @@ mkdir -p "$dist/connect/runtime" "$dist/store"
 cp "$root/connect/"{index.html,connect.js,statement.mjs} "$dist/connect/"
 cp "$root/connect/store.html" "$dist/store/index.html"
 cp "$root/connect/store.js" "$dist/store/store.js"
+for page in privacy.html terms.html data-deletion.html; do
+  cp "$root/webApp/src/webMain/resources/$page" "$dist/$page"
+done
 for weight in regular bold; do
   font=$(find "$root/shared/src" -type f -iname "ibm_plex_sans_arabic_${weight}.*" -print -quit)
   if [[ -n "$font" ]]; then cp "$font" "$dist/connect/runtime/$weight.ttf"; fi
