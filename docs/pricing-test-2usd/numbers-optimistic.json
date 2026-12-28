@@ -1,0 +1,43 @@
+{
+  "business": "OYO Business — اشتراك 2$ شهريًا",
+  "unit": "مشترك-شهر (subscriber-month)",
+  "price": 2.0,
+  "variable": [
+    {
+      "label": "عمولة Google Play 15% على الاشتراكات",
+      "cost": 0.3
+    }
+  ],
+  "fixed_monthly": [
+    {
+      "label": "Cloudflare Workers + دومين",
+      "cost": 6.0
+    }
+  ],
+  "startup": [
+    {
+      "label": "رسوم Play Console (مرة واحدة)",
+      "cost": 25.0
+    },
+    {
+      "label": "تصميم + فيديو إطلاق",
+      "cost": 150.0
+    }
+  ],
+  "days_per_month": 1,
+  "plan_per_day": 100,
+  "ramp_per_day": [
+    5,
+    10,
+    18,
+    28,
+    40,
+    52,
+    62,
+    71,
+    79,
+    86,
+    92,
+    100
+  ]
+}
