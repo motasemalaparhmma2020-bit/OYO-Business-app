@@ -106,7 +106,11 @@ data class JournalEntry(
     val id: String,
     val timestamp: Long,
     val description: String,
-    val lines: List<JournalLine>
+    val lines: List<JournalLine>,
+    /** OYO-CUR-01: currency the document was written in. Ledger lines stay in the book currency (YER). */
+    val currency: String = "YER",
+    /** Amount in [currency] when it is not the book currency; 0 = same as the lines total. */
+    val originalAmount: Money = 0L
 )
 
 /** OYO-PAY-01 (B9): an employee and the pay terms that drive the monthly accrual. */

@@ -129,6 +129,7 @@ internal fun AccountStatementScreen(
         val creditLine = lines.firstOrNull { it.credit > 0 }
         EntryDetailsDialog(title = accountName, amount = picked.amount, timestamp = picked.timestamp,
             description = picked.description, onDismiss = { selected = null },
+            currency = picked.entry.currency, originalAmount = picked.entry.originalAmount,
             onPdf = shareActions?.let { actions -> { actions.sharePdf(journalCard(letterhead, picked.entry, accountName)) } },
             onEdit = if (lines.size == 2 && debitLine != null && creditLine != null) ({
                 repository.postManualEntry(Clock.System.now().toEpochMilliseconds(),

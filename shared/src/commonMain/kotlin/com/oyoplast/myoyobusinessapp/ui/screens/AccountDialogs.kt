@@ -57,6 +57,8 @@ internal fun AddEntryDialog(
     var note by remember { mutableStateOf(initialNote) }
     var currency by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf("") }
+    // OYO-CUR-01: 0 = YER (book currency), 1 = USD, 2 = SAR.
+    val entryCurrency = listOf("YER", "USD", "SAR")[currency]
     val amount = amountText.toLongOrNull() ?: 0L
     val timestamp = remember { Clock.System.now().toEpochMilliseconds() }
     val date = remember { personalDate(timestamp) }
@@ -89,7 +91,7 @@ internal fun AddEntryDialog(
                         error = "تجاوز سقف الدائن المسموح ($creditLimit)"; return@Button
                     }
                     if (repository.postManualEntry(timestamp, note.ifBlank { "قيد يدوي" },
-                            AccountingEngine.ACC_EXPENSES, accountCode, amount)) onDismiss()
+                            AccountingEngine.ACC_EXPENSES, accountCode, amount, entryCurrency)) onDismiss()
                     else error = "تعذر الترحيل"
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = OyoCss.destructive)) {
                     Text("عليكم ▼", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -100,7 +102,7 @@ internal fun AddEntryDialog(
                         error = "تجاوز سقف المدين المسموح ($debitLimit)"; return@Button
                     }
                     if (repository.postManualEntry(timestamp, note.ifBlank { "قيد يدوي" },
-                            accountCode, AccountingEngine.ACC_SALES, amount)) onDismiss()
+                            accountCode, AccountingEngine.ACC_SALES, amount, entryCurrency)) onDismiss()
                     else error = "تعذر الترحيل"
                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = OyoCss.success)) {
                     Text("لكم ▲", fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -120,6 +122,8 @@ internal fun EntryDetailsDialog(
     onDismiss: () -> Unit,
     onPdf: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
+    currency: String = "YER",
+    originalAmount: Long = 0L,
 ) {
     Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(OyoCss.card).padding(20.dp),
@@ -127,6 +131,8 @@ internal fun EntryDetailsDialog(
             Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
             Text("المبلغ: " + amount.rials(), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 color = if (amount >= 0) OyoCss.success else OyoCss.destructive)
+            if (currency != "YER" && originalAmount > 0L)
+                Text("الأصل: $originalAmount $currency (سُجّل بالدفتر بسعر اليوم)", fontSize = 12.sp, color = OyoCss.mutedForeground)
             Text("التاريخ: " + personalDate(timestamp), fontSize = 13.sp, color = OyoCss.mutedForeground)
             Text(description.ifBlank { "قيد" }, fontSize = 13.sp, color = OyoCss.foreground)
             if (onPdf != null) Button(onClick = onPdf, modifier = Modifier.fillMaxWidth()) { Text("PDF قيود يومية") }

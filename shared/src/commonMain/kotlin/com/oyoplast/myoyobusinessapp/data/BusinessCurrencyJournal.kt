@@ -36,7 +36,7 @@ internal fun CurrencyCashMovement.businessJournal():JournalEntry {
         if(value>carrying)credit(AccountingEngine.ACC_FX_GAIN,value-carrying)
         else if(carrying>value)debit(AccountingEngine.ACC_FX_LOSS,carrying-value)
     }
-    return JournalEntry("FXCASH-"+id,at,kind.title+" "+code+" — "+note,lines)
+    return JournalEntry("FXCASH-"+id,at,kind.title+" "+code+" — "+note,lines,currency=code,originalAmount=amount)
 }
 internal fun validateCurrencyJournal(state:BusinessSnapshot) {
     val parties=state.contacts.associateBy{it.id}

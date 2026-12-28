@@ -36,7 +36,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-23")
+        put("OYO-BUSINESS-24")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -150,7 +150,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..23) { "Unsupported business snapshot schema" }
+        require(v in 1..24) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -170,7 +170,7 @@ internal object BusinessSnapshotCodec {
         val contacts = list { Contact(get(), get(), get(), Contact.ContactType.valueOf(get()), long()) }
         val invoices = list { invoiceRow(v) }
         val vouchers = list { voucherRow(v) }
-        val journal = list { journalRow(legacyActor) }
+        val journal = list { journalRow(legacyActor, v) }
         val closedThrough = if (v > 1) long() else -1L
         require(closedThrough >= -1L)
         val warehouses = if (v >= 3) list { Warehouse(get(), get()) } else emptyList()
@@ -219,7 +219,26 @@ internal object BusinessSnapshotCodec {
         var merged = BusinessSnapshot(products, contacts, invoices, vouchers, journal, closedThrough, warehouses, transfers, fx,currencyCash,fxInvoices,storeOrders,accounts,taxRate,taxIncl,employees,payrollRuns,assets,cheques,branches,quotes,costCenters,journalActors,chats)
         while (more()) merged = applySegment(merged, legacyActor, v)
         require(done()) { "Trailing snapshot data" }
-        merged
+        upgradeCurrency(merged)
+    }
+
+    /** OYO-CUR-01: books written before v24 carry no currency on journal rows. Re-derive it from the
+     *  currency cash book and the FX invoice terms so old books open and validate without a reset. */
+    private fun upgradeCurrency(state: BusinessSnapshot): BusinessSnapshot {
+        val cash = state.currencyCash.movements.associateBy { "FXCASH-" + it.id }
+        val fx = state.fxInvoices.associateBy { "JE-" + it.id }
+        if (state.journal.none { it.currency == "YER" && it.originalAmount == 0L && (cash.containsKey(it.id) || fx.containsKey(it.id)) }) return state
+        return state.copy(journal = state.journal.map { e ->
+            if (e.currency != "YER" || e.originalAmount != 0L) e
+            else {
+                val movement = cash[e.id]; val terms = fx[e.id]
+                when {
+                    movement != null -> e.copy(currency = movement.code, originalAmount = movement.amount)
+                    terms != null -> e.copy(currency = terms.code, originalAmount = terms.total)
+                    else -> e
+                }
+            }
+        })
     }
 
     private const val SEGMENT = "OYO-SEGMENT-1"
@@ -233,7 +252,7 @@ internal object BusinessSnapshotCodec {
     private fun Reader.applySegment(state: BusinessSnapshot, legacyActor: Boolean, version: Int): BusinessSnapshot {
         val start = mark()
         var last: Exception? = null
-        val versions = (listOf(version) + (22 downTo 1)).distinct()
+        val versions = (listOf(version) + (23 downTo 1)).distinct()
         for (ver in versions) for (legacy in listOf(false, true)) {
             reset(start)
             try { return applySegmentOnce(state, legacy, ver) } catch (e: Exception) { last = e }
@@ -247,7 +266,7 @@ internal object BusinessSnapshotCodec {
         val balances = list { get() to long() }
         val newInvoices = list { invoiceRow(version) }
         val newVouchers = list { voucherRow(version) }
-        val newJournal = list { journalRow(legacyActor) }
+        val newJournal = list { journalRow(legacyActor, version) }
         val newActors = if (legacyActor) emptyList() else list { ActorMark(get(), get()) }
         val newProducts = if (legacyActor) emptyList() else list { productRow() }
         val newContacts = if (legacyActor) emptyList() else list { contactRow() }
@@ -270,7 +289,7 @@ internal object BusinessSnapshotCodec {
     fun appendSegment(base: String?, prev: BusinessSnapshot, next: BusinessSnapshot): String? {
         if (base.isNullOrEmpty()) return null
         // An upgraded book is rewritten in full once, so the base text always carries the current header.
-        if (!base.startsWith("15:OYO-BUSINESS-23")) return null
+        if (!base.startsWith("15:OYO-BUSINESS-24")) return null
         // Rows may change in place (stock, balances); only their identity and order must be stable.
         if (next.products.size < prev.products.size || next.products.take(prev.products.size).map { it.id } != prev.products.map { it.id }) return null
         if (next.contacts.size < prev.contacts.size || next.contacts.take(prev.contacts.size).map { it.id } != prev.contacts.map { it.id }) return null
@@ -339,6 +358,7 @@ internal object BusinessSnapshotCodec {
         }
         fun journalRow(e: JournalEntry) {
             put(e.id); put(e.timestamp); put(e.description)
+            put(e.currency); put(e.originalAmount)
             list(e.lines) { l -> put(l.accountId); put(l.accountName); put(l.debit); put(l.credit) }
         }
         fun finish(): String = out.toString()
@@ -396,11 +416,14 @@ internal object BusinessSnapshotCodec {
             if (v >= 20) vch = vch.copy(costCenterId = nullable())
             return vch
         }
-        fun journalRow(legacyActor: Boolean = false): JournalEntry {
+        fun journalRow(legacyActor: Boolean = false, v: Int = 24): JournalEntry {
             val id = get(); val timestamp = long(); val description = get()
+            // OYO-CUR-01 (v24): currency + original amount follow the description.
+            val currency = if (v >= 24) get() else "YER"
+            val original = if (v >= 24) long() else 0L
             val lines = list { JournalLine(get(), get(), long(), long()) }
             if (legacyActor) get()
-            return JournalEntry(id, timestamp, description, lines)
+            return JournalEntry(id, timestamp, description, lines, currency, original)
         }
         fun mark() = offset
         fun reset(value: Int) { offset = value }

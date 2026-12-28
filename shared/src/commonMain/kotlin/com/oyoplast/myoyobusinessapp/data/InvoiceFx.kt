@@ -79,7 +79,7 @@ internal fun invoiceFxJournal(invoice:Invoice,terms:InvoiceFx,cash:CurrencyCashM
             else if(cash.carrying>paid)dr(AccountingEngine.ACC_FX_LOSS,cash.carrying-paid)
         }
     }
-    return JournalEntry("JE-"+invoice.id,invoice.timestamp,(if(sale)"فاتورة مبيعات رقم " else "فاتورة مشريات رقم ")+invoice.id,lines)
+    return JournalEntry("JE-"+invoice.id,invoice.timestamp,(if(sale)"فاتورة مبيعات رقم " else "فاتورة مشريات رقم ")+invoice.id,lines,currency=terms.code,originalAmount=terms.total)
 }
 internal fun validateFxInvoices(state:BusinessSnapshot) {
     val docs=state.invoices.associateBy{it.id};val termsById=state.fxInvoices.associateBy{it.id}

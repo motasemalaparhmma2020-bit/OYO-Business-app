@@ -852,18 +852,28 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 true
             }
         }
-    /** Manual accountant journal entry: one debit account and one credit account, equal amounts. */
-    fun postManualEntry(timestamp: Long, description: String, debitAccount: String, creditAccount: String, amount: Money): Boolean {
+    /**
+     * Manual accountant journal entry: one debit account and one credit account, equal amounts.
+     * OYO-CUR-01: [currency] is the currency the user typed the amount in. Lines are always posted
+     * in the book currency (YER) at the current rate from [fx]; the entry keeps the original
+     * currency and amount for display and for the PDF.
+     */
+    fun postManualEntry(timestamp: Long, description: String, debitAccount: String, creditAccount: String, amount: Money, currency: String = "YER"): Boolean {
         if (description.isBlank() || amount <= 0L || debitAccount == creditAccount) return false
+        val foreign = currency.isNotEmpty() && currency != "YER"
+        val rate = if (foreign) fx.rate(currency)?.scaled ?: return false else FX_RATE_SCALE
+        if (rate <= 0L || amount > Long.MAX_VALUE / rate) return false
+        val base = (amount * rate + FX_RATE_SCALE / 2) / FX_RATE_SCALE
+        if (base <= 0L) return false
         return transact(BusinessAction.FUNDS) {
             val accounts = accountingEngine.getAccounts()
             val debit = accounts.firstOrNull { it.id == debitAccount } ?: return@transact false
             val credit = accounts.firstOrNull { it.id == creditAccount } ?: return@transact false
             val serial = ledger.getJournalEntries().count { it.id.startsWith("JV-") } + 1
             postAs(JournalEntry("JV-$timestamp-$serial", timestamp, description.trim().take(120), listOf(
-                JournalLine(debit.id, debit.name, amount, 0L),
-                JournalLine(credit.id, credit.name, 0L, amount),
-            )))
+                JournalLine(debit.id, debit.name, base, 0L),
+                JournalLine(credit.id, credit.name, 0L, base),
+            ), currency = if (foreign) currency else "YER", originalAmount = if (foreign) amount else 0L))
         }
     }
 
@@ -1598,7 +1608,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             val entry=entries.singleOrNull { it.id=="JE-VCH-$original" } ?: return@transact false
             val fund=FundsAccount.entries.singleOrNull { f -> entry.lines.any { it.accountId==f.accountId } } ?: return@transact false
             if(old.type==Voucher.VoucherType.RECEIPT && fundsBalance(fund)<old.amount)return@transact false
-            val reverse=JournalEntry(id,nowMillis(),"عكس $original • $reversal",entry.lines.map { it.copy(debit=it.credit,credit=it.debit) })
+            val reverse=JournalEntry(id,nowMillis(),"عكس $original • $reversal",entry.lines.map { it.copy(debit=it.credit,credit=it.debit) },currency=entry.currency,originalAmount=entry.originalAmount)
             if(!postAs(reverse))return@transact false
             val party=contacts[index]
             contactRows[index]=party.copy(balance=checkedAdd(party.balance,old.amount))
