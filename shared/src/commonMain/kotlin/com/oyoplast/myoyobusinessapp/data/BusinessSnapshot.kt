@@ -65,6 +65,8 @@ internal object BusinessSnapshotCodec {
         }
         list(state.journal) { e ->
             put(e.id); put(e.timestamp); put(e.description)
+            // OYO-CUR-01 (v24): currency + original amount.
+            put(e.currency); put(e.originalAmount)
             list(e.lines) { l -> put(l.accountId); put(l.accountName); put(l.debit); put(l.credit) }
         }
         put(state.closedThrough)
