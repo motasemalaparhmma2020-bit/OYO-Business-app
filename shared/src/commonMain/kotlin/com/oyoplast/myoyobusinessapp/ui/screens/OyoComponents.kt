@@ -164,6 +164,9 @@ internal fun Glyph(kind: String, color: Color = OyoCss.primary, modifier: Modifi
             "receipt" -> { poly(4f, 2f, 20f, 2f, 20f, 22f, 16f, 19f, 12f, 22f, 8f, 19f, 4f, 22f, close = true); line(8f, 7f, 16f, 7f); line(8f, 11f, 16f, 11f); line(8f, 15f, 16f, 15f) }
             "transfer" -> { line(3f, 7f, 21f, 7f); poly(16f, 2f, 21f, 7f, 16f, 12f); line(21f, 17f, 3f, 17f); poly(8f, 12f, 3f, 17f, 8f, 22f) }
             "back" -> poly(15f, 4f, 7f, 12f, 15f, 20f)
+            "backArrow" -> { line(20f, 12f, 5f, 12f); poly(11f, 5f, 4f, 12f, 11f, 19f) }
+            "moreV" -> for (y in listOf(4f, 12f, 20f)) dot(12f, y, 1.9f)
+            "plusThick" -> { val t = w * 2.2f; drawLine(color, p(12f, 4f), p(12f, 20f), t, StrokeCap.Round); drawLine(color, p(4f, 12f), p(20f, 12f), t, StrokeCap.Round) }
             "warning" -> { poly(12f, 2f, 23f, 21f, 1f, 21f, close = true); line(12f, 8f, 12f, 14f); dot(12f, 17f) }
             "support" -> { drawArc(color, 180f, 180f, false, p(4f, 6f), Size(16 * u, 16 * u), style = Stroke(w)); rect(2f, 12f, 4f, 7f, 2f); rect(18f, 12f, 4f, 7f, 2f); drawArc(color, 0f, 90f, false, p(14f, 18f), Size(6 * u, 5 * u), style = Stroke(w)) }
             "arrowUp" -> { line(12f, 20f, 12f, 5f); poly(5f, 12f, 12f, 5f, 19f, 12f) }
