@@ -465,7 +465,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 )
                                 Box(Modifier.weight(1f).fillMaxWidth()) {
                                     if(showBackup && repository.canPerform(BusinessAction.BACKUP)){
-                                        EncryptedBusinessBackup(repository, cloudAvailable = !demoShowcase && additional == null && storage != null,
+                                        PlainBusinessBackup(repository, cloudAvailable = !demoShowcase && additional == null && storage != null,
                                             books = books, noticeScope = noticeScope){showBackup=false}
                                     }else when(tab){
                                         0 -> Column(Modifier.fillMaxSize()) {

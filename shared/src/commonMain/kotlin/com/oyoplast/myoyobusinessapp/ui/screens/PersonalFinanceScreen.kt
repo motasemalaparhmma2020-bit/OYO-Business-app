@@ -530,8 +530,6 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
 @Composable internal fun PersonalBackup(repo:PersonalRepository){
     val scope=rememberCoroutineScope()
     val files=rememberPersonalBackupFiles()
-    var password by remember{mutableStateOf("")}
-    var repeated by remember{mutableStateOf("")}
     var output by remember{mutableStateOf<String?>(null)}
     var imported by remember{mutableStateOf<String?>(null)}
     var message by remember{mutableStateOf("")}
@@ -547,41 +545,37 @@ fun PersonalFinanceScreen(repository:PersonalRepository,services:(@Composable ()
         }
         if (drive == null) Text("Google Drive غير متاح على هذه المنصة. يمكنك حفظ نسخة محلية.", style = MaterialTheme.typography.bodySmall)
         if (drive == null || manual) {
-        Text("نسخة مشفرة بكلمة مرور مستقلة. احتفظ بها في مكان آمن. لا يمكن استعادة كلمة المرور المفقودة.")
-        OutlinedTextField(password,{password=it.take(128);output=null},label={Text("كلمة المرور (12 محرفاً على الأقل)")},
-            singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth(),enabled=!busy)
-        OutlinedTextField(repeated,{repeated=it.take(128);output=null},label={Text("تأكيد كلمة مرور التصدير")},
-            singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth(),enabled=!busy)
-        Button(onClick={scope.launch{
-            busy=true
-            output=encryptPersonalBackup(repo.exportBackup(),password)
-            message=if(output!=null)"النسخة المشفرة جاهزة. اضغط حفظ الملف." else "تعذر تشفير النسخة؛ لم تُصدّر بيانات غير مشفرة."
-            busy=false
-        }},modifier=Modifier.fillMaxWidth(),enabled=!busy&&password.length>=12&&password==repeated){
-            Text("تجهيز نسخة مشفرة")
-        }
-        val encrypted=output
-        if(encrypted!=null) Button(onClick={
-            files.save(encrypted){ok->message=if(ok)"تم طلب حفظ الملف. تحقق من وجوده في ملفات الجهاز." else "لم يتم حفظ الملف."}
-        },modifier=Modifier.fillMaxWidth(),enabled=!busy){Text("حفظ ملف النسخة")}
-        HorizontalDivider()
-        Text("الاستعادة إلى حساب شخصي فارغ فقط. لا تُستبدل البيانات القائمة.")
-        OutlinedButton(onClick={files.pick{value->imported=value;message=if(value==null)"لم يتم اختيار ملف صالح." else "تم اختيار ملف. أدخل كلمة مروره ثم اضغط استعادة."}},
-            modifier=Modifier.fillMaxWidth(),enabled=!busy){Text("اختيار ملف النسخة")}
-        OutlinedButton(onClick={confirm=true},modifier=Modifier.fillMaxWidth(),
-            enabled=!busy&&imported!=null&&password.length>=12){Text("استعادة النسخة")}
-        if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Text(message)
+            Text("نسخة شخصية — نص غير مشفّر. أي شخص يفتح الملف يستطيع قراءة أرقامك، فاحفظه في مكان آمن.")
+            Button(onClick={scope.launch{
+                busy=true
+                output=runCatching{repo.exportBackup()}.getOrNull()
+                message=if(output!=null)"النسخة جاهزة. اضغط حفظ الملف." else "تعذر تجهيز النسخة."
+                busy=false
+            }},modifier=Modifier.fillMaxWidth(),enabled=!busy){
+                Text("تجهيز نسخة نصية")
+            }
+            val plain=output
+            if(plain!=null) Button(onClick={
+                files.save(plain){ok->message=if(ok)"تم طلب حفظ الملف. تحقق من وجوده في ملفات الجهاز." else "لم يتم حفظ الملف."}
+            },modifier=Modifier.fillMaxWidth(),enabled=!busy){Text("حفظ ملف النسخة")}
+            HorizontalDivider()
+            Text("الاستعادة إلى حساب شخصي فارغ فقط. لا تُستبدل البيانات القائمة.")
+            OutlinedButton(onClick={files.pick{value->imported=value;message=if(value==null)"لم يتم اختيار ملف صالح." else "تم اختيار ملف. اضغط استعادة."}},
+                modifier=Modifier.fillMaxWidth(),enabled=!busy){Text("اختيار ملف النسخة")}
+            OutlinedButton(onClick={confirm=true},modifier=Modifier.fillMaxWidth(),
+                enabled=!busy&&imported!=null){Text("استعادة النسخة")}
+            if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(message)
         }
     }
     if(confirm)AlertDialog(onDismissRequest={if(!busy)confirm=false},title={Text("تأكيد الاستعادة")},
         text={Text("يجب أن تكون البيانات الحالية فارغة. لا يمكن الكتابة فوقها.")},
         confirmButton={TextButton(onClick={scope.launch{
             busy=true
-            val decrypted=imported?.let{decryptPersonalBackup(it,password)}
-            val restored=decrypted!=null&&repo.perform{restoreEmpty(decrypted)}
-            message=if(restored)"تمت الاستعادة." else "رفض الاستعادة: كلمة المرور أو الملف غير صحيح أو الحساب غير فارغ."
-            if(restored){imported=null;password="";repeated=""}
+            val plain=imported
+            val restored=plain!=null&&repo.perform{restoreEmpty(plain)}
+            message=if(restored)"تمت الاستعادة." else "رفض الاستعادة: الملف غير صحيح أو الحساب غير فارغ."
+            if(restored){imported=null}
             busy=false;confirm=false
         }},enabled=!busy){Text("تأكيد")}},
         dismissButton={TextButton(onClick={confirm=false},enabled=!busy){Text("إلغاء")}})

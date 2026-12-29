@@ -74,17 +74,13 @@ internal fun OyoTools(business: BusinessRepository, personal: PersonalRepository
 }
 
 @Composable
-internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: Boolean = false,
+internal fun PlainBusinessBackup(repo: BusinessRepository, cloudAvailable: Boolean = false,
     books: DeviceBooks? = null, noticeScope: String = "", close: () -> Unit) {
     val files = rememberPersonalBackupFiles()
     val scope = rememberCoroutineScope()
-    var password by remember { mutableStateOf("") }
-    var repeatPassword by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
-    fun finish(message: String) {
-        password = ""; repeatPassword = ""; busy = false; status = message
-    }
+    fun finish(message: String) { busy = false; status = message }
     fun recordNotice(id: String, title: String, body: String) {
         val at = kotlin.time.Clock.System.now().toEpochMilliseconds()
         NoticeStore.record(books, noticeScope, BusinessNotice("backup:$id:$at", NoticeKind.BACKUP, title, body, at, 34))
@@ -101,44 +97,34 @@ internal fun EncryptedBusinessBackup(repo: BusinessRepository, cloudAvailable: B
         }
         if (drive == null) Text("Google Drive غير متاح لهذا الدفتر أو على هذه المنصة. يمكنك حفظ نسخة محلية.", style = MaterialTheme.typography.bodySmall)
         if (drive == null || manual) {
-        Text("نسخة النشاط التجاري المشفّرة", style = MaterialTheme.typography.titleLarge)
-        Text("احفظ كلمة المرور خارج الجهاز. لا يمكن استعادتها. الاستيراد متاح فقط لدفتر فارغ محفوظ على الجهاز.")
-        OutlinedTextField(password, { password = it.take(128) }, enabled = !busy, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), label = { Text("كلمة المرور، 12 حرفًا على الأقل") })
-        OutlinedTextField(repeatPassword, { repeatPassword = it.take(128) }, enabled = !busy, singleLine = true,
-            visualTransformation = PasswordVisualTransformation(), label = { Text("تأكيد كلمة المرور للتصدير فقط") })
-        Button(enabled = !busy && password.length >= 12 && password == repeatPassword, onClick = {
-            busy = true
-            scope.launch {
-                val sealedData = runCatching { encryptPersonalBackup(repo.exportBusinessBackup(),password) }.getOrNull()
-                if (sealedData == null) finish("تعذّر التشفير. تحقق من حجم النسخة ودعم الجهاز.")
-                else runCatching {
-                    files.save(sealedData) { ok ->
+            Text("نسخة النشاط التجاري — نص غير مشفّر", style = MaterialTheme.typography.titleLarge)
+            Text("أي شخص يفتح الملف يستطيع قراءة دفاترك؛ احفظه في مكان خاص. الاستيراد متاح فقط لدفتر فارغ.")
+            Button(enabled = !busy, onClick = {
+                busy = true
+                runCatching {
+                    files.save(repo.exportBusinessBackup()) { ok ->
                         finish(if (ok) "طُلب حفظ النسخة. تحقق من وجود الملف قبل مغادرة الصفحة." else "لم يكتمل الحفظ")
-                        if (ok) recordNotice("export", "اكتملت النسخة الاحتياطية", "تم تشفير دفتر النشاط وطلب حفظ نسخة محلية. تحقق من وجود الملف.")
-                        else recordNotice("failed", "فشل النسخ الاحتياطي", "لم يكتمل حفظ النسخة المشفّرة؛ أعد المحاولة.")
+                        if (ok) recordNotice("export", "اكتملت النسخة الاحتياطية", "تم حفظ نسخة نصية من دفتر النشاط. تحقق من وجود الملف.")
+                        else recordNotice("failed", "فشل النسخ الاحتياطي", "لم يكتمل حفظ النسخة؛ أعد المحاولة.")
                     }
                 }.onFailure { finish("تعذر فتح نافذة الحفظ") }
-            }
-        }) { Text("تشفير وحفظ ملف") }
-        OutlinedButton(enabled = !busy && password.length >= 12, onClick = {
-            busy = true
-            runCatching {
-                files.pick { encrypted ->
-                    scope.launch {
-                        val restored = runCatching {
-                            encrypted?.let { decryptPersonalBackup(it,password) }?.let {
-                                repo.restoreBusinessBackupIntoEmpty(it)
-                            } == true
-                        }.getOrDefault(false)
-                        finish(if (restored) "تمت الاستعادة والمطابقة" else "لم تتم الاستعادة. تحقق من الملف وكلمة المرور وخلو الدفتر.")
-                        if (restored) recordNotice("restore", "اكتملت استعادة النسخة الاحتياطية", "تمت استعادة النسخة المشفّرة ومطابقة الدفتر.")
+            }) { Text("حفظ ملف النسخة") }
+            OutlinedButton(enabled = !busy, onClick = {
+                busy = true
+                runCatching {
+                    files.pick { plain ->
+                        scope.launch {
+                            val restored = runCatching {
+                                plain?.let { repo.restoreBusinessBackupIntoEmpty(it) } == true
+                            }.getOrDefault(false)
+                            finish(if (restored) "تمت الاستعادة والمطابقة" else "لم تتم الاستعادة. تحقق من صحة الملف وخلو الدفتر.")
+                            if (restored) recordNotice("restore", "اكتملت استعادة النسخة الاحتياطية", "تمت استعادة النسخة النصية ومطابقة الدفتر.")
+                        }
                     }
-                }
-            }.onFailure { finish("تعذر فتح الملف") }
-        }) { Text("اختيار نسخة مشفّرة واستعادتها") }
-        if (busy) LinearProgressIndicator()
-        Text(status)
+                }.onFailure { finish("تعذر فتح الملف") }
+            }) { Text("اختيار نسخة واستعادتها") }
+            if (busy) LinearProgressIndicator()
+            Text(status)
         }
         TextButton(onClick = close) { Text("رجوع") }
     }
