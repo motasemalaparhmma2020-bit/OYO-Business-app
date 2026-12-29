@@ -83,7 +83,7 @@ internal fun OnboardingScreen(
     val googleDrive = LocalGoogleDriveBackup.current
     val scope = rememberCoroutineScope()
     val hasGoogle = googleIdentity != null
-    val totalSteps = if (hasGoogle) 4 else 3
+    val totalSteps = 4
 
     var step by remember { mutableStateOf(0) }
     var name by remember { mutableStateOf(initialName.take(70)) }
@@ -223,7 +223,7 @@ internal fun OnboardingScreen(
                             }
                         }
                     }
-                    HintCard("lock", "سنرسل رمز تحقق عبر رسالة نصية إلى رقمك للتأكد أنه رقمك.")
+                    HintCard("lock", "تأكد من صحة رقمك: هو معرّفك لدى العملاء والتجار في أويو، ولا يوجد رمز تحقق عبر الرسائل.")
                     Text(
                         "بالمتابعة أنت توافق على شروط الاستخدام وسياسة الخصوصية.",
                         Modifier.fillMaxWidth(), fontSize = 11.5.sp, color = OyoCss.mutedForeground, textAlign = TextAlign.Center,
@@ -290,7 +290,7 @@ internal fun OnboardingScreen(
                             if (azla.isBlank()) { error = "اختر العزلة."; return@run }
                             if (area.isBlank()) { error = "أدخل المنطقة."; return@run }
                             if (market.isBlank()) { error = "أدخل السوق."; return@run }
-                            if (hasGoogle) step = 4 else complete()
+                            step = 4
                         }
                     }, enabled = !busy) { Text("متابعة", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     CenterTextButton("رجوع", enabled = !busy) { step = 2 }
@@ -301,14 +301,14 @@ internal fun OnboardingScreen(
                     LinkCard(
                         badge = "G", tone = if (googleLinked) "ok" else "idle",
                         label = "حساب Google", title = if (googleLinked) name.trim().ifBlank { "حسابك" } else "غير مرتبط",
-                        subtitle = if (googleLinked) "هوية Google مرتبطة بحساب أويو" else "اربطه لتأكيد الهوية والمزامنة التلقائية",
+                        subtitle = if (googleLinked) "هوية Google مرتبطة بحساب أويو" else "مطلوب لإكمال إنشاء الحساب",
                         pill = if (googleLinked) "مرتبط" else "غير مرتبط",
                     )
                     LinkCard(
                         badge = "▲", tone = if (googleLinked && googleDrive != null) "ok" else "idle",
                         label = "Google Drive",
                         title = if (googleDrive != null) "نسخة يومية" else "غير متوفر على هذا الجهاز",
-                        subtitle = if (googleDrive != null) "تُحفظ تلقائيًا في حسابك ولا تُرسل لأي طرف آخر" else "متاح في تطبيق الأندرويد",
+                        subtitle = if (googleDrive != null) "نسخة يومية تلقائية في حسابك ولا تُرسل لأي طرف آخر" else "غير متاح على هذه المنصة",
                         pill = if (googleLinked && googleDrive != null) "جاهز" else "بانتظار الربط",
                     )
                     Text("ماذا يُحفظ في النسخة؟", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
@@ -331,13 +331,14 @@ internal fun OnboardingScreen(
                     )
                     BigButton({
                         run {
+                            if (googleDrive == null) { error = "Google Drive غير متاح على هذه المنصة؛ أكمل الربط من تطبيق أندرويد أو متصفح يدعم Google."; return@run }
                             if (!googleLinked) { if (!linkGoogle()) return@run }
                             complete()
                         }
                     }, enabled = !busy) {
                         Text(if (googleLinked) "متابعة" else "ربط Google والمتابعة", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
-                    CenterTextButton("لاحقًا", enabled = !busy) { run { complete() } }
+                    Text("الربط إلزامي: النسخة الاحتياطية اليومية لا تعمل بدونه.", fontSize = 11.5.sp, color = OyoCss.mutedForeground)
                 }
 
                 else -> {
@@ -361,8 +362,8 @@ internal fun OnboardingScreen(
                         SummaryRow("النشاط", shop.activity)
                         SummaryRow("المحل", shop.shopName)
                         SummaryRow("الموقع", shop.addressLine)
-                        SummaryRow("Google", if (googleLinked) "مرتبط" else "يُربط لاحقًا من حسابي")
-                        SummaryRow("النسخ الاحتياطي", if (googleLinked && googleDrive != null) "Google Drive — يومي" else "يُفعَّل من حسابي", last = true)
+                        SummaryRow("Google", if (googleLinked) "مرتبط" else "غير مرتبط")
+                        SummaryRow("النسخ الاحتياطي", if (googleLinked && googleDrive != null) "Google Drive — يومي" else "غير مفعّل", last = true)
                     }
                     BigButton({ finishBusiness() }, enabled = !busy) { Text("ابدأ العمل الآن", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     Text(
