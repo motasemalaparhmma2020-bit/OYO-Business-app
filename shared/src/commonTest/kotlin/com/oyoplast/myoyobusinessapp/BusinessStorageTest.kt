@@ -93,7 +93,9 @@ class BusinessStorageTest {
     }
     @Test fun completeProductCardSurvivesReloadAndKeepsLedgerStable() {
         val store = MemoryStore()
-        val repo = setup(store)
+        // OYO-ITEM-01: units are frozen once stock exists, so the full card is edited on a zero-stock item.
+        val repo = BusinessRepository(store)
+        assertTrue(repo.addProduct(Product("p", "صنف", "123", 100, 300, 0.0, "عام", "قطعة")), "setup: addProduct rejected")
         val journal = repo.accountingEngine.getJournalEntries()
         val original = repo.products.single()
         val card = original.copy(
@@ -137,6 +139,14 @@ class BusinessStorageTest {
         assertFalse(repo.editProduct(before.copy(imageUrls = List(7) { "https://example.com/$it" })), "case4 images accepted")
         assertEquals(before, repo.products.single())
         assertEquals(before, BusinessRepository(store).products.single())
+    }
+
+    @Test fun unitChangeIsRejectedOnceStockExists() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        val before = repo.products.single()
+        assertFalse(repo.editProduct(before.copy(unitsPerPackage = 25, unitsPerCarton = 200, packageUnit = "ربطة")), "case5 unit freeze")
+        assertEquals(before, repo.products.single())
     }
 
     @Test fun oldSnapshotReceivesSafeProductCardDefaults() {
