@@ -18,7 +18,7 @@ class BusinessStorageTest {
 
     private fun setup(store: MemoryStore): BusinessRepository {
         val repo = BusinessRepository(store)
-        assertTrue(repo.addProduct(Product("p", "صنف: \n تجريبي", "123", 100, 300, 10.0, "عام", "قطعة")))
+        assertTrue(repo.addProduct(Product("p", "صنف: \n تجريبي", "123", 100, 300, 10.0, "عام", "قطعة")), "setup: addProduct rejected")
         assertTrue(repo.addContact(Contact("c", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
         assertTrue(repo.addContact(Contact("s", "مورد", "", Contact.ContactType.SUPPLIER, 0)))
         return repo
@@ -131,10 +131,10 @@ class BusinessStorageTest {
         val store = MemoryStore()
         val repo = setup(store)
         val before = repo.products.single()
-        assertFalse(repo.editProduct(before.copy(wholesalePrice = 500, semiWholesalePrice = 400, sellPrice = 300)))
-        assertFalse(repo.editProduct(before.copy(unitsPerPackage = 20, unitsPerCarton = 10)))
-        assertFalse(repo.editProduct(before.copy(minimumStock = Double.NaN)))
-        assertFalse(repo.editProduct(before.copy(imageUrls = List(7) { "https://example.com/$it" })))
+        assertFalse(repo.editProduct(before.copy(wholesalePrice = 500, semiWholesalePrice = 400, sellPrice = 300)), "case1 price order accepted")
+        assertFalse(repo.editProduct(before.copy(unitsPerPackage = 20, unitsPerCarton = 10)), "case2 units accepted")
+        assertFalse(repo.editProduct(before.copy(minimumStock = Double.NaN)), "case3 NaN accepted")
+        assertFalse(repo.editProduct(before.copy(imageUrls = List(7) { "https://example.com/$it" })), "case4 images accepted")
         assertEquals(before, repo.products.single())
         assertEquals(before, BusinessRepository(store).products.single())
     }
