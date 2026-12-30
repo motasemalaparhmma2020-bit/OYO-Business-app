@@ -467,7 +467,7 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         return value * part / whole
     }
 
-    private fun openingEntry(id: String, account: String, amount: Long, debit: Boolean): Boolean {
+    private fun openingEntry(id: String, account: String, amount: Long, debit: Boolean, at: Long = nowMillis()): Boolean {
         if (amount == 0L) return true
         val lines = if (debit) listOf(
             JournalLine(account, "", amount, 0L),
@@ -476,10 +476,11 @@ class BusinessRepository(private val storage: BusinessStore? = null,
             JournalLine(AccountingEngine.ACC_CAPITAL, "", amount, 0L),
             JournalLine(account, "", 0L, amount)
         )
-        return postAs(JournalEntry(id, nowMillis(), "رصيد افتتاحي", lines))
+        return postAs(JournalEntry(id, at, "رصيد افتتاحي", lines))
     }
 
-    fun addProduct(product: Product): Boolean = transact(BusinessAction.PRODUCT) { addProductInternal(product) }
+    fun addProduct(product: Product, opening: OpeningStock? = null): Boolean =
+        transact(BusinessAction.PRODUCT) { addProductInternal(product, opening) }
 
     private fun validProductProfile(product: Product): Boolean {
         if (product.id.isBlank() || product.id.length > 100 ||
@@ -513,15 +514,31 @@ class BusinessRepository(private val storage: BusinessStore? = null,
         cartonUnit = product.cartonUnit.trim()
     )
 
-    private fun addProductInternal(product: Product): Boolean {
+    private fun addProductInternal(product: Product, opening: OpeningStock? = null): Boolean {
         val clean = cleanProductProfile(product)
         if (!validProductProfile(clean) ||
             products.any { it.id == clean.id || (clean.barcode.isNotBlank() && it.barcode == clean.barcode) }) return false
-        val quantity = units(clean.stockQuantity) ?: return false
-        val value = prorate(clean.buyPrice, quantity, 1000L) ?: return false
-        if (quantity > 0L && value == 0L) return false
-        if (!openingEntry("OPEN-P-" + clean.id, AccountingEngine.ACC_INVENTORY, value, true)) return false
-        productRows.add(clean.copy(stockQuantity = quantity / 1000.0, inventoryValue = value))
+        val typedQuantity = opening?.quantity ?: clean.stockQuantity
+        if (!typedQuantity.isFinite() || typedQuantity < 0.0) return false
+        val quantity = units(typedQuantity) ?: return false
+        // OYO-ITEM-01: one sub-unit = unitsPerCarton base units; stock is always stored in base units.
+        val factor = if (opening?.unitIsSub == true) clean.unitsPerCarton.toLong() else 1L
+        if (factor < 1L || quantity > Long.MAX_VALUE / factor) return false
+        val baseQuantity = quantity * factor
+        val value = prorate(opening?.unitCost ?: clean.buyPrice, quantity, 1000L) ?: return false
+        if (baseQuantity > 0L && value == 0L) return false
+        val at = opening?.date?.takeIf { it >= 0L } ?: nowMillis()
+        if (at <= closedThrough) return false
+        if (!openingEntry("OPEN-P-" + clean.id, AccountingEngine.ACC_INVENTORY, value, true, at)) return false
+        val baseCost = if (opening != null && baseQuantity > 0L) prorate(value, 1000L, baseQuantity) ?: return false
+            else clean.buyPrice
+        productRows.add(clean.copy(buyPrice = baseCost, stockQuantity = baseQuantity / 1000.0, inventoryValue = value,
+            expiryDate = opening?.expiryDate ?: clean.expiryDate))
+        val target = opening?.warehouseId ?: "MAIN"
+        if (target != "MAIN" && baseQuantity > 0L) {
+            if (warehouseRows.none { it.id == target }) return false
+            transferRows.add(StockTransfer("OPEN-T-" + clean.id, clean.id, "MAIN", target, baseQuantity, at, "رصيد افتتاحي"))
+        }
         return true
     }
 
@@ -541,12 +558,18 @@ class BusinessRepository(private val storage: BusinessStore? = null,
                 products.any { it.id != clean.id && clean.barcode.isNotBlank() && it.barcode == clean.barcode }) false
             else {
                 val old = products[index]
-                productRows[index] = clean.copy(
-                    buyPrice = old.buyPrice,
-                    stockQuantity = old.stockQuantity,
-                    inventoryValue = old.inventoryValue
-                )
-                true
+                // OYO-ITEM-01: units and their factors are frozen once stock or invoices exist.
+                val unitsChanged = old.unit != clean.unit || old.cartonUnit != clean.cartonUnit ||
+                    old.unitsPerCarton != clean.unitsPerCarton || old.unitsPerPackage != clean.unitsPerPackage
+                val hasHistory = (units(old.stockQuantity) ?: 0L) != 0L || invoices.any { inv -> inv.items.any { it.productId == old.id } }
+                if (unitsChanged && hasHistory) false else {
+                    productRows[index] = clean.copy(
+                        buyPrice = old.buyPrice,
+                        stockQuantity = old.stockQuantity,
+                        inventoryValue = old.inventoryValue
+                    )
+                    true
+                }
             }
         }
     /**

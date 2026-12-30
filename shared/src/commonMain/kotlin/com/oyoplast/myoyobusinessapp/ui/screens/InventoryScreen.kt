@@ -1,6 +1,7 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,119 +27,50 @@ fun InventoryScreen(repository: BusinessRepository) {
     }
 }
 
+/** OYO-ITEM-01: the wide screen reuses the same product form as the phone instead of its own dialog. */
 @Composable
 private fun WideInventoryScreen(repository: BusinessRepository) {
-    var showAddDialog by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var name by remember { mutableStateOf("") }
-    var barcode by remember { mutableStateOf("") }
-    var buyPriceText by remember { mutableStateOf("") }
-    var sellPriceText by remember { mutableStateOf("") }
-    var stockText by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("") }
-    var unit by remember { mutableStateOf("قطعة") }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(OyoCss.background)
-            .padding(16.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "إدارة المخزون والأصناف",
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = OyoCss.foreground
-            )
-            Button(
-                onClick = { showAddDialog = true },
-                colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("+ إضافة صنف جديد", color = Color.White)
+    var formOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Product?>(null) }
+    val products = repository.products
+    Column(Modifier.fillMaxSize().background(OyoCss.background).padding(16.dp)) {
+        if (formOpen || editing != null) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (editing == null) "إضافة صنف جديد" else "تعديل الصنف", Modifier.weight(1f),
+                    fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
             }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            if (repository.products.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("المخزون فارغ حالياً.", color = OyoCss.mutedForeground)
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(repository.products) { product ->
-                        ProductRow(product)
+            InventoryProductForm(editing, categories = products.map { it.category }, warehouses = repository.warehouses,
+                onCancel = { formOpen = false; editing = null },
+                onSave = { draft, opening ->
+                    var nextId = products.size + 1
+                    while (products.any { it.id == "p-$nextId" }) nextId += 1
+                    val saved = if (editing == null) repository.addProduct(draft.copy(id = "p-$nextId"), opening)
+                        else repository.editProduct(draft.copy(id = editing.id))
+                    if (saved) { formOpen = false; editing = null }
+                    saved
+                })
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("إدارة المخزون والأصناف", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                Button(onClick = { formOpen = true }, colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
+                    shape = RoundedCornerShape(8.dp)) { Text("+ إضافة صنف جديد", color = Color.White) }
+            }
+            Spacer(Modifier.height(16.dp))
+            Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp), modifier = Modifier.fillMaxSize()) {
+                if (products.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("المخزون فارغ حالياً.", color = OyoCss.mutedForeground)
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(products, key = { it.id }) { product ->
+                            Box(Modifier.clickable { editing = product }) { ProductRow(product) }
+                        }
                     }
                 }
             }
         }
-    }
-
-    if (showAddDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("إضافة صنف جديد للمخزون") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("اسم الصنف") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = barcode, onValueChange = { barcode = it }, label = { Text("الباركود") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = buyPriceText, onValueChange = { buyPriceText = it }, label = { Text("سعر الشراء (ريال)") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = sellPriceText, onValueChange = { sellPriceText = it }, label = { Text("سعر البيع (ريال)") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = stockText, onValueChange = { stockText = it }, label = { Text("الكمية الأولية بالمخزون") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = category, onValueChange = { category = it }, label = { Text("التصنيف") }, modifier = Modifier.fillMaxWidth())
-                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    OutlinedTextField(value = unit, onValueChange = { unit = it }, label = { Text("الوحدة (قطعة، كيلو، إلخ)") }, modifier = Modifier.fillMaxWidth())
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val buyRials = buyPriceText.toLongOrNull()
-                    val sellRials = sellPriceText.toLongOrNull() ?: 0L
-                    val stock = stockText.ifBlank { "0" }.toDoubleOrNull()
-
-                    if (name.isNotBlank() && buyRials != null && buyRials in 0L..(Long.MAX_VALUE / 100) && sellRials in 1L..(Long.MAX_VALUE / 100) && stock != null) {
-                        val success = repository.addProduct(
-                            Product(
-                                id = "p-${repository.products.size + 1}",
-                                name = name,
-                                barcode = barcode.ifBlank { "100${repository.products.size + 1}" },
-                                buyPrice = buyRials * 100, // convert to minor units
-                                sellPrice = sellRials * 100,
-                                stockQuantity = stock,
-                                category = category.ifBlank { "عام" },
-                                unit = unit
-                            )
-                        )
-                        if (!success) { error = "تعذر حفظ الصنف: راجع الكمية والسعر والباركود."; return@Button }
-                        error = null
-                        showAddDialog = false
-                        name = ""; barcode = ""; buyPriceText = ""; sellPriceText = ""; stockText = ""; category = ""
-                    } else { error = "أدخل بيانات الصنف والأسعار والكمية بصورة صحيحة." }
-                }) {
-                    Text("حفظ وإضافة")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) {
-                    Text("إلغاء")
-                }
-            }
-        )
     }
 }
 

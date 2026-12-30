@@ -34,6 +34,22 @@ data class Product(
     val expiryDate: Long? = null
 )
 
+/** OYO-ITEM-01: opening stock as typed in the product form (quantity + cost in the chosen unit). */
+/** OYO-ITEM-01: one sub-unit price spread over its base units, rounded to the nearest fils. */
+fun basePriceFromPack(packPrice: Money, unitsPerPack: Int): Money? {
+    if (packPrice < 0L || unitsPerPack < 1 || packPrice > Long.MAX_VALUE - unitsPerPack / 2L) return null
+    return (packPrice + unitsPerPack / 2L) / unitsPerPack
+}
+
+data class OpeningStock(
+    val quantity: Double,
+    val unitIsSub: Boolean = false,
+    val unitCost: Money = 0L,
+    val warehouseId: String = "MAIN",
+    val date: Long? = null,
+    val expiryDate: Long? = null
+)
+
 data class Contact(
     val id: String,
     val name: String,
