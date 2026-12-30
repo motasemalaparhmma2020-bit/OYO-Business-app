@@ -65,7 +65,8 @@ jobs:
                   body=m.group(3)
                   if '<failure' in body or '<error' in body:
                       found+=1
-                      msg=re.sub(r'\s+',' ',body)[:400]
+                      fm=re.search(r'<(?:failure|error)[^>]*message="([^"]*)"', body)
+                      msg=(fm.group(1) if fm else re.sub(r'\s+',' ',body))[:400]
                       print('::error::'+m.group(2)+'.'+m.group(1)+' :: '+msg)
           if not found:
               print('::error::No test XML with failures found (compile error or no tests ran)')
