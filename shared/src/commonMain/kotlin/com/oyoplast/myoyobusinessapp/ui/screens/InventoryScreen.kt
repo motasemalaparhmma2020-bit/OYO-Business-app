@@ -44,8 +44,9 @@ private fun WideInventoryScreen(repository: BusinessRepository) {
                 onSave = { draft, opening ->
                     var nextId = products.size + 1
                     while (products.any { it.id == "p-$nextId" }) nextId += 1
-                    val saved = if (editing == null) repository.addProduct(draft.copy(id = "p-$nextId"), opening)
-                        else repository.editProduct(draft.copy(id = editing.id))
+                    val target = editing
+                    val saved = if (target == null) repository.addProduct(draft.copy(id = "p-$nextId"), opening)
+                        else repository.editProduct(draft.copy(id = target.id))
                     if (saved) { formOpen = false; editing = null }
                     saved
                 })
