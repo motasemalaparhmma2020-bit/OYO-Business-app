@@ -66,8 +66,9 @@ jobs:
                   if '<failure' in body or '<error' in body:
                       found+=1
                       fm=re.search(r'<(?:failure|error)[^>]*message="([^"]*)"[^>]*>(.*?)</(?:failure|error)>', body, re.S)
-                      where=re.findall(r'at [\w.]+\.([\w]+\([\w]+\.kt:\d+\))', fm.group(2))[:3] if fm else []
-                      msg=((fm.group(1) if fm else '') + ' @ ' + ','.join(where))[:400]
+                      frames=re.findall(r'at ([\w.$]+\([\w]+\.kt:\d+\))', fm.group(2)) if fm else []
+                      where=[f for f in frames if 'oyoplast' in f][:4] or frames[:3]
+                      msg=((fm.group(1) if fm else '') + ' @ ' + ','.join(where))[:600]
                       print('::error::'+m.group(2)+'.'+m.group(1)+' :: '+msg)
           if not found:
               print('::error::No test XML with failures found (compile error or no tests ran)')
