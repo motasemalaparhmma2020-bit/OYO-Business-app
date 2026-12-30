@@ -20,11 +20,21 @@ class OyoHomeServicesTest {
             parseHomeServiceIds("pos,reports,pos,unknown,inventory"))
     }
 
-    @Test fun replacesThePreviousDefaultShortcutsWithTheApprovedHomeSet() {
-        assertEquals(listOf("pos", "sales", "purchase", "inventory", "contacts", "reports"), DefaultHomeServiceIds)
-        assertEquals(DefaultHomeServiceIds, parseHomeServiceIds("pos,purchase,receipt,payment,inventory,reports"))
-        assertEquals(listOf(1, 11, 3, 2, 4, 5),
+    @Test fun defaultHomeSetIsTheSixRequestedTiles() {
+        assertEquals(listOf("sales", "purchase", "vouchers", "contacts", "items", "journal"), DefaultHomeServiceIds)
+        assertEquals(listOf("المبيعات", "المشتريات", "قبض / صرف", "العملاء والموردون", "الأصناف", "قيد يومي"),
+            DefaultHomeServiceIds.map { id -> OyoHomeServiceCatalog.first { it.id == id }.label })
+        assertEquals(listOf(11, 3, 45, 4, 26, 9),
             DefaultHomeServiceIds.map { id -> OyoHomeServiceCatalog.first { it.id == id }.tab })
+        // Both older default grids are migrated to the new default set.
+        assertEquals(DefaultHomeServiceIds, parseHomeServiceIds("pos,purchase,receipt,payment,inventory,reports"))
+        assertEquals(DefaultHomeServiceIds, parseHomeServiceIds("pos,sales,purchase,inventory,contacts,reports"))
+    }
+
+    @Test fun everyCatalogTileCanBeSelected() {
+        val all = OyoHomeServiceCatalog.map { it.id }.joinToString(",")
+        assertEquals(OyoHomeServiceCatalog.size, parseHomeServiceIds(all).size)
+        assertEquals(OyoHomeServiceCatalog.size, MaxHomeServices)
     }
 
     @Test fun limitsToTheMaximum() {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,6 +34,10 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 
+/**
+ * تخصيص «خدماتي» في الرئيسية: تظهر هنا **كل البلاطات** في قائمة واحدة.
+ * المفعّلة أولًا بترتيبها (مع أسهم الترتيب) ثم بقية البلاطات لإضافتها.
+ */
 @Composable
 internal fun OyoHomeServicesCustomizer(
     selected: List<String>,
@@ -41,13 +46,14 @@ internal fun OyoHomeServicesCustomizer(
     onSave: () -> Unit,
     onReset: () -> Unit,
 ) {
-    val available = OyoHomeServiceCatalog.filterNot { it.id in selected }
     val previewShape = RoundedCornerShape(OyoRadius.hero)
+    val off = OyoHomeServiceCatalog.filterNot { it.id in selected }
+    val all = selected.mapNotNull { id -> OyoHomeServiceCatalog.firstOrNull { it.id == id } } + off
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Reference preview card (customize.tsx:114-128): rounded-3xl border-primary-soft bg-primary-soft/50 p-3.
+        // معاينة الرئيسية كما ستظهر بترتيب البلاطات المفعّلة
         Column(
             Modifier.fillMaxWidth()
                 .clip(previewShape)
@@ -66,7 +72,7 @@ internal fun OyoHomeServicesCustomizer(
             }
             if (selected.isEmpty()) {
                 Text(
-                    "لم تُفعّل أي خدمة",
+                    "لم تُفعّل أي بلاطة",
                     modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
                     fontSize = 14.sp,
                     color = OyoCss.mutedForeground,
@@ -94,49 +100,55 @@ internal fun OyoHomeServicesCustomizer(
         }
 
         SectionTitle(
-            "الخدمات المفعلة (${selected.size}/$MaxHomeServices)",
-            action = {
-                OyoPill("رتّب الخدمات بالأسهم", OyoTone.Info, "info")
-            },
+            "كل البلاطات (${selected.size}/$MaxHomeServices)",
+            action = { OyoPill("فعّل ما تريد وارتّب بالأسهم", OyoTone.Info, "info") },
         )
         Panel(Modifier.fillMaxWidth()) {
-            selected.forEachIndexed { index, id ->
-                val service = OyoHomeServiceCatalog.first { it.id == id }
+            all.forEachIndexed { index, service ->
+                val on = index < selected.size
                 if (index > 0) HorizontalDivider(color = OyoCss.border)
                 Row(
-                    Modifier.fillMaxWidth().height(60.dp),
+                    Modifier.fillMaxWidth().height(58.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Glyph(service.icon, OyoCss.primaryDeep, Modifier.size(28.dp))
+                    Glyph(service.icon, if (on) OyoCss.primaryDeep else OyoCss.mutedForeground, Modifier.size(26.dp))
                     Text(
                         service.label,
                         Modifier.weight(1f),
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = OyoCss.foreground,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                        color = if (on) OyoCss.foreground else OyoCss.mutedForeground,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    IconButton(onClick = {
-                        if (index > 0) onSelectionChanged(selected.toMutableList().apply {
-                            add(index - 1, removeAt(index))
-                        })
-                    }, enabled = index > 0, modifier = Modifier.size(32.dp)) {
-                        Glyph("arrowUp", if (index > 0) OyoCss.primary else OyoCss.mutedForeground, Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = {
-                        if (index < selected.lastIndex) onSelectionChanged(selected.toMutableList().apply {
-                            add(index + 1, removeAt(index))
-                        })
-                    }, enabled = index < selected.lastIndex, modifier = Modifier.size(32.dp)) {
-                        Glyph("arrowDown", if (index < selected.lastIndex) OyoCss.primary else OyoCss.mutedForeground, Modifier.size(18.dp))
+                    if (on) {
+                        IconButton(onClick = {
+                            if (index > 0) onSelectionChanged(selected.toMutableList().apply {
+                                add(index - 1, removeAt(index))
+                            })
+                        }, enabled = index > 0, modifier = Modifier.size(32.dp)) {
+                            Glyph("arrowUp", if (index > 0) OyoCss.primary else OyoCss.mutedForeground, Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = {
+                            if (index < selected.lastIndex) onSelectionChanged(selected.toMutableList().apply {
+                                add(index + 1, removeAt(index))
+                            })
+                        }, enabled = index < selected.lastIndex, modifier = Modifier.size(32.dp)) {
+                            Glyph("arrowDown", if (index < selected.lastIndex) OyoCss.primary else OyoCss.mutedForeground, Modifier.size(18.dp))
+                        }
+                    } else {
+                        Spacer(Modifier.width(64.dp))
                     }
                     Switch(
-                        checked = true,
-                        enabled = selected.size > MinHomeServices,
+                        checked = on,
+                        enabled = if (on) selected.size > MinHomeServices else true,
                         onCheckedChange = {
-                            if (selected.size > MinHomeServices) onSelectionChanged(selected - id)
+                            if (on) {
+                                if (selected.size > MinHomeServices) onSelectionChanged(selected - service.id)
+                            } else {
+                                onSelectionChanged(selected + service.id)
+                            }
                         },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = OyoCss.primaryForeground,
@@ -149,44 +161,6 @@ internal fun OyoHomeServicesCustomizer(
             }
         }
 
-        if (available.isNotEmpty()) {
-            SectionTitle("خدمات إضافية (${available.size})")
-            Panel(Modifier.fillMaxWidth()) {
-                available.forEachIndexed { index, service ->
-                    if (index > 0) HorizontalDivider(color = OyoCss.border)
-                    Row(
-                        Modifier.fillMaxWidth().height(60.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Glyph(service.icon, OyoCss.primaryDeep, Modifier.size(28.dp))
-                        Text(
-                            service.label,
-                            Modifier.weight(1f),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = OyoCss.foreground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Switch(
-                            checked = false,
-                            enabled = selected.size < MaxHomeServices,
-                            onCheckedChange = {
-                                if (selected.size < MaxHomeServices) onSelectionChanged(selected + service.id)
-                            },
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = OyoCss.primaryForeground,
-                                checkedTrackColor = OyoCss.primary,
-                                uncheckedThumbColor = OyoCss.card,
-                                uncheckedTrackColor = OyoCss.muted,
-                            ),
-                        )
-                    }
-                }
-            }
-        }
-
         if (saveFailed) {
             Text(
                 "تعذر حفظ التخصيص على هذا الجهاز. تحقق من التخزين ثم أعد المحاولة.",
@@ -195,7 +169,6 @@ internal fun OyoHomeServicesCustomizer(
             )
         }
         Spacer(Modifier.height(4.dp))
-        // Reference footer (customize.tsx:94-110): stacked full-width primary button + centered text reset.
         BigButton(onSave) { Text("حفظ التخصيص", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         Box(
             Modifier.fillMaxWidth().clip(OyoRadius.pillShape)
