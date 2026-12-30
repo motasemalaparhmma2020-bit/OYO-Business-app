@@ -50,7 +50,9 @@ jobs:
       - name: Run shared host tests and assemble debug APK
         env:
           ORG_GRADLE_PROJECT_oyoConnectOrigin: ${{ vars.OYO_ORIGIN }}
-        run: sh gradlew --no-daemon --max-workers=2 --no-configuration-cache :shared:testAndroidHostTest :androidApp:assembleDebug
+        run: |
+          set -o pipefail
+          sh gradlew --no-daemon --max-workers=2 --no-configuration-cache :shared:testAndroidHostTest :androidApp:assembleDebug 2>&1 | tee "$RUNNER_TEMP/gradle.log"
       - name: Surface failing tests as annotations
         if: failure()
         run: |
@@ -65,7 +67,13 @@ jobs:
                       found+=1
                       msg=re.sub(r'\s+',' ',body)[:400]
                       print('::error::'+m.group(2)+'.'+m.group(1)+' :: '+msg)
-          if not found: print('::error::No test XML with failures found (compile error or no tests ran)')
+          if not found:
+              print('::error::No test XML with failures found (compile error or no tests ran)')
+              import os
+              log=os.environ.get('RUNNER_TEMP','')+'/gradle.log'
+              if os.path.exists(log):
+                  lines=[l.rstrip() for l in open(log,encoding='utf-8',errors='ignore') if l.startswith('e: ') or 'error:' in l]
+                  for l in lines[:15]: print('::error::'+l[:600])
           PY
       - name: Upload test reports on failure
         if: failure()
