@@ -1,0 +1,167 @@
+// OYO subscription & payments subsystem.
+// Runs inside the existing Node service (core.mjs) and uses the same SQLite db.
+import { randomBytes, createHash } from 'node:crypto'
+
+const hash = s => createHash('sha256').update(String(s)).digest('hex')
+
+// Prices in minor units (1/100 riyal). Kept in sync with the client app.
+export const SEED_PLANS = [
+  { code: 'basic', name: 'المحاسبي', flag: 'الأساس', m3: 250000, m6: 450000, m12: 800000, features: ['المحاسبة الكاملة', 'فواتير البيع والشراء', 'سندات القبض والصرف', 'المرتجعات والقيود اليومية', 'التقارير المالية'] },
+  { code: 'pro', name: 'الاحترافي', flag: 'الأكثر طلباً', m3: 400000, m6: 720000, m12: 1200000, features: ['كل مزايا المحاسبي', 'المزامنة التلقائية بين المشتركين', 'القيد العكسي عند الموافقة', 'مشاركة السندات والفواتير'] },
+  { code: 'premium', name: 'الشامل', flag: null, m3: 600000, m6: 1080000, m12: 1800000, features: ['كل مزايا الاحترافي', 'وكلاء AI يعملون دون إنترنت', 'الماسح الذكي للفواتير', 'دعم بأولوية'] }
+]
+
+export function initSubscriptionTables(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sub_plans(
+      code TEXT PRIMARY KEY, name TEXT NOT NULL, flag TEXT,
+      m3 INTEGER NOT NULL, m6 INTEGER NOT NULL, m12 INTEGER NOT NULL,
+      features TEXT NOT NULL DEFAULT '[]', active INTEGER NOT NULL DEFAULT 1
+    );
+    CREATE TABLE IF NOT EXISTS sub_requests(
+      id TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES users(id),
+      plan TEXT NOT NULL, months INTEGER NOT NULL, price INTEGER NOT NULL,
+      transfer TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      reviewed_by TEXT, review_note TEXT, created INTEGER NOT NULL, changed INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS subscriptions(
+      id TEXT PRIMARY KEY, uid TEXT NOT NULL REFERENCES users(id),
+      plan TEXT NOT NULL, months INTEGER NOT NULL, price INTEGER NOT NULL,
+      start INTEGER NOT NULL, end INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active', created INTEGER NOT NULL, changed INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS sub_discounts(
+      id TEXT PRIMARY KEY, uid TEXT, code TEXT UNIQUE, kind TEXT NOT NULL,
+      value INTEGER NOT NULL, reason TEXT, expires INTEGER, active INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT, created INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS admin_sessions(token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS sub_audit(
+      seq INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT, action TEXT,
+      entity TEXT, entity_id TEXT, before TEXT, after TEXT, created INTEGER NOT NULL
+    );
+  `)
+}
+
+export function seedPlans(db) {
+  const ins = db.prepare('INSERT OR IGNORE INTO sub_plans(code,name,flag,m3,m6,m12,features) VALUES(?,?,?,?,?,?,?)')
+  for (const p of SEED_PLANS) ins.run(p.code, p.name, p.flag ?? null, p.m3, p.m6, p.m12, JSON.stringify(p.features))
+}
+
+const planPrice = (plan, months) => months === 3 ? plan.m3 : months === 6 ? plan.m6 : plan.m12
+const endMs = (start, months) => start + Math.round(months * 30.44 * 86400000)
+
+// ---- client ops ----
+export function subPlans(q) {
+  return q('SELECT code,name,flag,m3,m6,m12,features FROM sub_plans WHERE active=1 ORDER BY m12').all()
+}
+
+export function subSubmit(q, tx, check, u, b) {
+  check(u, 'سجّل الدخول أولًا', 401)
+  check(['basic', 'pro', 'premium'].includes(b.plan), 'باقة غير صالحة')
+  check([3, 6, 12].includes(b.months), 'مدة غير صالحة')
+  const plan = q('SELECT * FROM sub_plans WHERE code=? AND active=1').get(b.plan)
+  check(plan, 'باقة غير متاحة')
+  const id = 'SUB-' + randomBytes(4).toString('hex').toUpperCase()
+  const now = Date.now()
+  const price = planPrice(plan, b.months)
+  tx(() => {
+    q('INSERT INTO sub_requests(id,uid,plan,months,price,transfer,note,status,created,changed) VALUES(?,?,?,?,?,?,?,?,?,?)')
+      .run(id, u.id, b.plan, b.months, price, String(b.transfer || '').slice(0, 120), String(b.note || '').slice(0, 500), 'pending', now, now)
+  })
+  return { id, status: 'pending' }
+}
+
+export function subStatus(q, check, u) {
+  check(u, 'سجّل الدخول أولًا', 401)
+  const request = q('SELECT * FROM sub_requests WHERE uid=? ORDER BY created DESC LIMIT 1').get(u.id)
+  const subscription = q("SELECT * FROM subscriptions WHERE uid=? AND status='active' ORDER BY end DESC LIMIT 1").get(u.id)
+  return { request: request || null, subscription: subscription || null }
+}
+
+// ---- admin auth ----
+export function adminLogin(q, tx, check, adminSecret, b) {
+  check(adminSecret, 'لوحة الإدارة غير مهيأة', 503)
+  check(typeof b.secret === 'string' && b.secret === adminSecret, 'بيانات دخول غير صحيحة', 401)
+  const token = randomBytes(32).toString('hex')
+  const now = Date.now()
+  tx(() => {
+    q('DELETE FROM admin_sessions WHERE expires<=?').run(now)
+    q('INSERT INTO admin_sessions VALUES(?,?)').run(hash(token), now + 12 * 3600 * 1000)
+  })
+  return { token }
+}
+
+function admin(q, check, b) {
+  const t = typeof b.adminToken === 'string'
+    ? q('SELECT * FROM admin_sessions WHERE token=? AND expires>?').get(hash(b.adminToken), Date.now())
+    : undefined
+  check(t, 'جلسة الإدارة غير صالحة', 401)
+  return t
+}
+
+export function adminRequests(q, check, b) {
+  admin(q, check, b)
+  return q('SELECT r.*, u.phone, u.name FROM sub_requests r JOIN users u ON u.id=r.uid ORDER BY r.created DESC').all()
+}
+
+export function adminDecide(q, tx, check, b) {
+  admin(q, check, b)
+  const r = q('SELECT * FROM sub_requests WHERE id=?').get(b.id)
+  check(r, 'طلب غير موجود')
+  check(r.status === 'pending', 'الطلب عولج مسبقًا')
+  check(['approved', 'rejected'].includes(b.action), 'إجراء غير صالح')
+  const note = String(b.reviewNote || '')
+  if (b.action === 'rejected') check(note.trim(), 'أدخل سبب الرفض')
+  const now = Date.now()
+  if (b.action === 'approved') {
+    const months = [3, 6, 12].includes(b.months) ? b.months : r.months
+    const plan = q('SELECT * FROM sub_plans WHERE code=?').get(r.plan)
+    check(plan, 'باقة غير متاحة')
+    const price = planPrice(plan, months)
+    const id = 'SUB-' + randomBytes(4).toString('hex').toUpperCase()
+    const start = now, end = endMs(now, months)
+    tx(() => {
+      q('UPDATE sub_requests SET status=?,reviewed_by=?,review_note=?,changed=? WHERE id=?')
+        .run('approved', 'admin', note, now, r.id)
+      q("UPDATE subscriptions SET status='cancelled' WHERE uid=? AND status='active'").run(r.uid)
+      q('INSERT INTO subscriptions(id,uid,plan,months,price,start,end,status,created,changed) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .run(id, r.uid, r.plan, months, price, start, end, 'active', now, now)
+    })
+  } else {
+    tx(() => {
+      q('UPDATE sub_requests SET status=?,reviewed_by=?,review_note=?,changed=? WHERE id=?')
+        .run('rejected', 'admin', note, now, r.id)
+    })
+  }
+  return { ok: true }
+}
+
+export function adminSubscriptions(q, check, b) {
+  admin(q, check, b)
+  return q('SELECT s.*, u.phone, u.name FROM subscriptions s JOIN users u ON u.id=s.uid ORDER BY s.end DESC').all()
+}
+
+export function adminPlans(q, check, b) {
+  admin(q, check, b)
+  return q('SELECT * FROM sub_plans ORDER BY m12').all()
+}
+
+export function adminDiscounts(q, check, b) {
+  admin(q, check, b)
+  return q('SELECT * FROM sub_discounts ORDER BY created DESC').all()
+}
+
+export function adminPayments(q, check, b) {
+  admin(q, check, b)
+  return q("SELECT r.id, r.uid, u.phone, u.name, r.plan, r.months, r.price, r.transfer, r.status, r.created FROM sub_requests r JOIN users u ON u.id=r.uid WHERE r.status!='rejected' ORDER BY r.created DESC").all()
+}
+
+export function adminReports(q, check, b) {
+  admin(q, check, b)
+  const active = q("SELECT COUNT(*) c FROM subscriptions WHERE status='active'").get().c
+  const pending = q("SELECT COUNT(*) c FROM sub_requests WHERE status='pending'").get().c
+  const revenue = q("SELECT COALESCE(SUM(price),0) s FROM subscriptions WHERE status='active'").get().s
+  return { active, pending, revenue }
+}

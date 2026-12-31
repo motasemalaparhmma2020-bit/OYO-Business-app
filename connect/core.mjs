@@ -2,6 +2,7 @@ import {Buffer} from 'node:buffer'
 import {firebaseCerts, verifyFirebaseIdToken} from './firebase-auth.mjs'
 import {getVapid} from './webpush.mjs'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
+import {initSubscriptionTables, seedPlans, subPlans, subSubmit, subStatus, adminLogin, adminRequests, adminDecide, adminSubscriptions, adminPlans, adminDiscounts, adminPayments, adminReports} from './subscriptions.mjs'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 export function check(ok,message='بيانات غير صالحة',status=400){
   if(!ok) throw Object.assign(new Error(message),{status})
@@ -111,6 +112,9 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       db.exec("CREATE TABLE IF NOT EXISTS notices_archive AS SELECT * FROM notices; DROP TABLE notices;")
     }
   }catch{}
+  initSubscriptionTables(db)
+  seedPlans(db)
+  const adminSecret=process.env.OYO_ADMIN_SECRET||''
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
   const defaultScope=u=>u.kind==='personal'?'personal':'business'
@@ -641,6 +645,17 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       check(b&&typeof b.op==='string')
       const ok=v=>res.end(JSON.stringify(v))
       if(b.op==='pushKey')return ok({key:(await getVapid(db)).pub})
+      if(b.op==='subscriptionPlans')return ok(subPlans(q))
+      if(b.op==='subscriptionSubmit')return ok(subSubmit(q,tx,check,u,b))
+      if(b.op==='subscriptionStatus')return ok(subStatus(q,check,u))
+      if(b.op==='adminLogin')return ok(adminLogin(q,tx,check,adminSecret,b))
+      if(b.op==='adminRequests')return ok(adminRequests(q,check,b))
+      if(b.op==='adminDecide')return ok(adminDecide(q,tx,check,b))
+      if(b.op==='adminSubscriptions')return ok(adminSubscriptions(q,check,b))
+      if(b.op==='adminPlans')return ok(adminPlans(q,check,b))
+      if(b.op==='adminDiscounts')return ok(adminDiscounts(q,check,b))
+      if(b.op==='adminPayments')return ok(adminPayments(q,check,b))
+      if(b.op==='adminReports')return ok(adminReports(q,check,b))
       if(b.op==='assistantChat'){
         // OYO-AI-01: optional cloud wording help. The offline assistant stays the primary path.
         check(u,'سجّل الدخول',401)
