@@ -571,6 +571,11 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
         res.setHeader('Content-Security-Policy',"default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         return res.end(asset(js?route.slice('/connect/'.length):'index.html'))
       }
+      if(req.method==='GET'&&route==='/admin/'){
+        res.setHeader('Content-Type','text/html; charset=utf-8')
+        res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+        return res.end(asset('admin.html'))
+      }
       if(route==='/store/api'){
         check(req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json','طلب غير مصرح',403)
         const chunks=[];let size=0
