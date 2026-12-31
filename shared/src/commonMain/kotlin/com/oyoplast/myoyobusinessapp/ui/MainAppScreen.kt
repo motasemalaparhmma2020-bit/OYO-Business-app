@@ -320,10 +320,10 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                             DemoRole.CASHIER -> listOf(1)
                             DemoRole.PURCHASER -> listOf(3)
                             DemoRole.OBSERVER -> listOf(5)
-                            else -> (0..47).toList()
+                            else -> (0..48).toList()
                         }
                         val tab=selectedTab.takeIf { it in allowed } ?: allowed.first()
-                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","الإشعارات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي","دليل الحسابات","الضريبة","أعمار الديون","التدفقات النقدية","التقارير التحليلية","الرواتب","الأصول الثابتة","التسوية البنكية","عروض الأسعار وأوامر الشراء","سند قبض وصرف","الحسابات","الاشتراك")
+                        val titles=listOf("ملخص النشاط","نقطة البيع","المخزون","فاتورة شراء","العملاء والموردون","التقارير","حسابي","الصناديق والمحافظ","الفواتير والمرتجعات","سجل الحركات","الإشعارات","فواتير المبيعات","فواتير المشتريات","سند قبض","سند صرف","خدمات أويو","العملات","تخصيص الخدمات","مساعد أويو","فاتورة بيع","فاتورة شراء","البحث عن الأصناف","العمليات السريعة","الأقسام","الإعدادات","الفروع","الأصناف","الجرد","الباركود","الموردون","الديون","البنوك والمحافظ","المصروفات","العملاء","النسخ الاحتياطي","أداء المتجر الأسبوعي","دليل الحسابات","الضريبة","أعمار الديون","التدفقات النقدية","التقارير التحليلية","الرواتب","الأصول الثابتة","التسوية البنكية","عروض الأسعار وأوامر الشراء","سند قبض وصرف","الحسابات","الاشتراك","الدعم")
                         var directoryOrigin by remember { mutableStateOf(6) }
                         // Compose mirrors Row order in RTL, so keep the reference's semantic order here.
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(46,"الحسابات","wallet"),
@@ -584,6 +584,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         44 -> QuotesScreen(repository) { open(directoryOrigin) }
                                         45 -> VoucherListScreen(repository, call, books)
                                         47 -> SubscriptionScreen(call)
+                                        48 -> SupportScreen(call)
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8 -> InvoiceControlsScreen(repository, InvoiceGroup.ALL) { open(0) }
                                         11 -> InvoiceLedgerScreen(repository, InvoiceLedgerKind.SALES, call) { open(0) }
