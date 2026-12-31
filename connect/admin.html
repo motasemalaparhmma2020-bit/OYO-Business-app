@@ -61,6 +61,7 @@ tr:last-child td{border-bottom:none}
     <button data-t="disc" onclick="tab('disc')">🏷️ الخصومات</button>
     <button data-t="pay" onclick="tab('pay')">💰 المدفوعات</button>
     <button data-t="rep" onclick="tab('rep')">📈 التقارير</button>
+    <button data-t="sup" onclick="tab('sup')">💬 الدعم</button>
   </aside>
   <main class="main">
     <div id="req" class="tab">
@@ -72,6 +73,10 @@ tr:last-child td{border-bottom:none}
     <div id="disc" class="tab hide"><h2>الخصومات</h2><div class="sub">الخصومات المخصصة</div><div class="card"><table id="discTable"><thead><tr><th>العميل</th><th>النوع</th><th>القيمة</th><th>السبب</th><th>الحالة</th></tr></thead><tbody></tbody></table></div></div>
     <div id="pay" class="tab hide"><h2>المدفوعات</h2><div class="sub">إثباتات الدفع</div><div class="card"><table id="payTable"><thead><tr><th>العميل</th><th>الباقة</th><th>المبلغ</th><th>رقم الحوالة</th><th>الحالة</th></tr></thead><tbody></tbody></table></div></div>
     <div id="rep" class="tab hide"><h2>التقارير</h2><div class="sub">نظرة عامة</div><div class="kpis" id="kpis"></div></div>
+    <div id="sup" class="tab hide"><h2>الدعم</h2><div class="sub">التذاكر والمحادثات</div>
+      <div class="card"><table id="supTable"><thead><tr><th>#</th><th>العميل</th><th>الهاتف</th><th>الموضوع</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody></tbody></table></div>
+      <div class="card" id="supChat" style="display:none"><b id="supTitle">محادثة</b><div id="supMsgs" style="max-height:300px;overflow:auto;margin:10px 0"></div><div style="display:flex;gap:8px"><input id="supReply" placeholder="اكتب ردك..." style="flex:1;border:1.5px solid var(--bd);border-radius:10px;padding:10px 12px;font-family:inherit"><button class="btn p" onclick="supSend()">إرسال</button></div></div>
+    </div>
   </main>
 </div>
 
@@ -97,7 +102,11 @@ async function login(){
 function logout(){ token=''; localStorage.removeItem('oyo_admin_token'); document.getElementById('app').classList.add('hide'); document.getElementById('loginView').classList.remove('hide'); document.getElementById('logout').style.display='none' }
 function tab(t){ document.querySelectorAll('.tab').forEach(x=>x.classList.add('hide')); document.getElementById(t).classList.remove('hide'); document.querySelectorAll('.side button').forEach(b=>b.classList.toggle('on',b.dataset.t===t)) }
 
-async function loadAll(){ loadRequests(); loadSubs(); loadPlans(); loadDisc(); loadPay(); loadReports() }
+async function loadAll(){ loadRequests(); loadSubs(); loadPlans(); loadDisc(); loadPay(); loadReports(); loadSupport() }
+let supTicket=''
+async function loadSupport(){ const rows=await api('adminTickets'); document.getElementById('supTable').querySelector('tbody').innerHTML=rows.length?rows.map(t=>`<tr><td dir="ltr">${t.id}</td><td>${t.name||''}</td><td dir="ltr">${t.phone||''}</td><td>${t.subject}</td><td><span class="badge b ${t.status==='closed'?'expired':'active'}">${t.status==='closed'?'مغلقة':'مفتوحة'}</span></td><td><button class="btn p" onclick="openSupport('${t.id}')">فتح</button></td></tr>`).join(''):'<tr><td colspan="6">لا تذاكر</td></tr>' }
+async function openSupport(id){ supTicket=id; document.getElementById('supTitle').textContent='محادثة الدعم'; document.getElementById('supChat').style.display=''; const msgs=await api('adminSupportMessages',{id}); document.getElementById('supMsgs').innerHTML=msgs.map(m=>`<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><b>${m.sender==='admin'?'الإدارة':'العميل'}</b>: ${m.body}</div>`).join('') }
+async function supSend(){ const b=document.getElementById('supReply').value; if(!b)return; await api('adminSupportReply',{id:supTicket,body:b}); document.getElementById('supReply').value=''; openSupport(supTicket); loadSupport() }
 async function loadRequests(){
   const rows = await api('adminRequests')
   document.getElementById('reqTable').querySelector('tbody').innerHTML = rows.map(r=>`<tr>

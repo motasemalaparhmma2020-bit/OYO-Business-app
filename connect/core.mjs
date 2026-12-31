@@ -3,6 +3,7 @@ import {firebaseCerts, verifyFirebaseIdToken} from './firebase-auth.mjs'
 import {getVapid} from './webpush.mjs'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
 import {initSubscriptionTables, seedPlans, subPlans, subSubmit, subStatus, adminLogin, adminRequests, adminDecide, adminSubscriptions, adminPlans, adminDiscounts, adminPayments, adminReports} from './subscriptions.mjs'
+import {initSupportTables, supportTickets, supportOpen, supportMessages, supportSend, adminTickets, adminSupportMessages, adminSupportReply, adminSupportClose} from './support.mjs'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 export function check(ok,message='بيانات غير صالحة',status=400){
   if(!ok) throw Object.assign(new Error(message),{status})
@@ -114,6 +115,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   }catch{}
   initSubscriptionTables(db)
   seedPlans(db)
+  initSupportTables(db)
   const adminSecret=process.env.OYO_ADMIN_SECRET||''
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
@@ -661,6 +663,14 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       if(b.op==='adminDiscounts')return ok(adminDiscounts(q,check,b))
       if(b.op==='adminPayments')return ok(adminPayments(q,check,b))
       if(b.op==='adminReports')return ok(adminReports(q,check,b))
+if(b.op==='supportTickets')return ok(supportTickets(q,check,u))
+      if(b.op==='supportOpen')return ok(supportOpen(q,tx,check,u,b))
+      if(b.op==='supportMessages')return ok(supportMessages(q,check,u,b))
+      if(b.op==='supportSend')return ok(supportSend(q,tx,check,u,b))
+      if(b.op==='adminTickets')return ok(adminTickets(q,check,b))
+      if(b.op==='adminSupportMessages')return ok(adminSupportMessages(q,check,b))
+      if(b.op==='adminSupportReply')return ok(adminSupportReply(q,tx,check,b,notify,pushEvent))
+      if(b.op==='adminSupportClose')return ok(adminSupportClose(q,tx,check,b))
       if(b.op==='assistantChat'){
         // OYO-AI-01: optional cloud wording help. The offline assistant stays the primary path.
         check(u,'سجّل الدخول',401)

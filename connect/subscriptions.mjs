@@ -93,7 +93,7 @@ export function adminLogin(q, tx, check, adminSecret, b) {
   return { token }
 }
 
-function admin(q, check, b) {
+export function admin(q, check, b) {
   const t = typeof b.adminToken === 'string'
     ? q('SELECT * FROM admin_sessions WHERE token=? AND expires>?').get(hash(b.adminToken), Date.now())
     : undefined
