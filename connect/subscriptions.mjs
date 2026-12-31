@@ -106,7 +106,7 @@ export function adminRequests(q, check, b) {
   return q('SELECT r.*, u.phone, u.name FROM sub_requests r JOIN users u ON u.id=r.uid ORDER BY r.created DESC').all()
 }
 
-export function adminDecide(q, tx, check, b) {
+export function adminDecide(q, tx, check, b, notifyFn, pushFn) {
   admin(q, check, b)
   const r = q('SELECT * FROM sub_requests WHERE id=?').get(b.id)
   check(r, 'طلب غير موجود')
@@ -129,12 +129,15 @@ export function adminDecide(q, tx, check, b) {
       q('INSERT INTO subscriptions(id,uid,plan,months,price,start,end,status,created,changed) VALUES(?,?,?,?,?,?,?,?,?,?)')
         .run(id, r.uid, r.plan, months, price, start, end, 'active', now, now)
     })
+    pushFn?.('subApproved', r.uid)
   } else {
     tx(() => {
       q('UPDATE sub_requests SET status=?,reviewed_by=?,review_note=?,changed=? WHERE id=?')
         .run('rejected', 'admin', note, now, r.id)
     })
+    pushFn?.('subRejected', r.uid)
   }
+  notifyFn?.(r.uid)
   return { ok: true }
 }
 

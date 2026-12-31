@@ -655,7 +655,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       if(b.op==='subscriptionStatus')return ok(subStatus(q,check,u))
       if(b.op==='adminLogin')return ok(adminLogin(q,tx,check,adminSecret,b))
       if(b.op==='adminRequests')return ok(adminRequests(q,check,b))
-      if(b.op==='adminDecide')return ok(adminDecide(q,tx,check,b))
+      if(b.op==='adminDecide')return ok(adminDecide(q,tx,check,b,notify,pushEvent))
       if(b.op==='adminSubscriptions')return ok(adminSubscriptions(q,check,b))
       if(b.op==='adminPlans')return ok(adminPlans(q,check,b))
       if(b.op==='adminDiscounts')return ok(adminDiscounts(q,check,b))
