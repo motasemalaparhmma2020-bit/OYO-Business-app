@@ -582,11 +582,11 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         42 -> AssetsScreen(repository) { open(directoryOrigin) }
                                         43 -> BankScreen(repository) { open(directoryOrigin) }
                                         44 -> QuotesScreen(repository) { open(directoryOrigin) }
-                                        45 -> OyoVoucherFlow(repository, call) { open(directoryOrigin) }
+                                        45 -> VoucherListScreen(repository, call, books)
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8 -> InvoiceControlsScreen(repository, InvoiceGroup.ALL) { open(0) }
                                         11 -> InvoiceLedgerScreen(repository, InvoiceLedgerKind.SALES, call) { open(0) }
-                                        9 -> JournalList(repository)
+                                        9 -> JournalList(repository, onNew = { selectedTab = 24; showJournal = true })
                                         10 -> BusinessNoticesScreen(
                                             notices = notices,
                                             readIds = noticeRead.value,
@@ -683,8 +683,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                     Triple("بيع سريع", "calculator", 1),
                                     Triple("فاتورة بيع", "receipt", 1),
                                     Triple("فاتورة شراء", "box", 3),
-                                    Triple("سند قبض", "hand", 13),
-                                    Triple("سند صرف", "wallet", 14),
+                                    Triple("سند قبض/صرف", "receipt", 45),
                                     Triple("إضافة منتج", "boxes", 2),
                                     Triple("عميل أو مورد", "people", 4),
                                     Triple("الصناديق", "coins", 7),

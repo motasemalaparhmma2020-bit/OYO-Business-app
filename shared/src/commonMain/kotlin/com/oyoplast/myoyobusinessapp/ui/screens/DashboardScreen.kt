@@ -341,7 +341,7 @@ private fun JournalEntry.cashMovement(): Long {
     }
 }
 
-@Composable internal fun JournalList(repo:BusinessRepository){
+@Composable internal fun JournalList(repo:BusinessRepository, onNew: (() -> Unit)? = null){
     var query by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(JournalCategory.ALL) }
     var period by remember { mutableStateOf(JournalPeriod.ALL) }
@@ -379,6 +379,12 @@ private fun JournalEntry.cashMovement(): Long {
                 Column(Modifier.weight(1f)) {
                     Text("آخر العمليات التجارية", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
                     Text("كل قيد في دفتر اليومية", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                }
+                if (onNew != null) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(OyoCss.primary).oyoTap(onClick = { onNew() }),
+                        contentAlignment = Alignment.Center) {
+                        Text("+", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))

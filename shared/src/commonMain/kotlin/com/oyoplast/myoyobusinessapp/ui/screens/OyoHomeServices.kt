@@ -10,13 +10,11 @@ internal data class OyoHomeService(val id: String, val label: String, val icon: 
 internal val OyoHomeServiceCatalog = listOf(
     OyoHomeService("sales", "المبيعات", "chart", 11),
     OyoHomeService("purchase", "المشتريات", "cart", 3),
-    OyoHomeService("vouchers", "قبض / صرف", "receipt", 45),
+    OyoHomeService("vouchers", "سند قبض/صرف", "receipt", 45),
     OyoHomeService("contacts", "العملاء والموردون", "people", 4),
     OyoHomeService("items", "الأصناف", "boxes", 26),
     OyoHomeService("journal", "قيد يومي", "edit", 9),
     OyoHomeService("pos", "نقطة البيع", "calculator", 1),
-    OyoHomeService("receipt", "سند قبض", "hand", 13),
-    OyoHomeService("payment", "سند صرف", "transfer", 14),
     OyoHomeService("inventory", "المخزون", "boxes", 2),
     OyoHomeService("reports", "التقارير", "report", 5),
     OyoHomeService("funds", "الصناديق", "wallet", 7),
@@ -24,7 +22,7 @@ internal val OyoHomeServiceCatalog = listOf(
 )
 
 internal val DefaultHomeServiceIds = listOf("sales", "purchase", "vouchers", "contacts", "items", "journal")
-private val LegacyDefaultHomeServiceIds = listOf("pos", "purchase", "receipt", "payment", "inventory", "reports")
+private val LegacyDefaultHomeServiceIds = listOf("pos", "purchase", "inventory", "reports")
 private val OlderDefaultHomeServiceIds = listOf("pos", "sales", "purchase", "inventory", "contacts", "reports")
 internal const val MinHomeServices = 3
 internal val MaxHomeServices: Int get() = OyoHomeServiceCatalog.size
