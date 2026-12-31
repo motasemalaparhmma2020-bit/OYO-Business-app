@@ -98,6 +98,14 @@ export default {
       </script>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
         'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; script-src 'nonce-"+nonce+"'"}})
     }
+    if(request.method==='GET'&&url.pathname==='/admin/'){
+      const asset=await env.ASSETS.fetch(new Request(url.origin+'/admin.html'))
+      const r=new Response(asset.body,asset)
+      r.headers.set('Cache-Control','no-store')
+      r.headers.set('X-Content-Type-Options','nosniff')
+      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+      return r
+    }
     if(request.method==='GET'&&(assets.includes(url.pathname)||url.pathname.startsWith('/connect/runtime/'))){
       const asset=await env.ASSETS.fetch(request)
       const r=new Response(asset.body,asset)
