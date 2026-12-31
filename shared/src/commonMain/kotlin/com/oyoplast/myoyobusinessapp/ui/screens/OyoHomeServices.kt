@@ -11,6 +11,7 @@ internal val OyoHomeServiceCatalog = listOf(
     OyoHomeService("sales", "المبيعات", "chart", 11),
     OyoHomeService("purchase", "المشتريات", "cart", 3),
     OyoHomeService("vouchers", "سند قبض/صرف", "receipt", 45),
+    OyoHomeService("subscription", "الاشتراك", "star", 47),
     OyoHomeService("contacts", "العملاء والموردون", "people", 4),
     OyoHomeService("items", "الأصناف", "boxes", 26),
     OyoHomeService("journal", "قيد يومي", "edit", 9),
