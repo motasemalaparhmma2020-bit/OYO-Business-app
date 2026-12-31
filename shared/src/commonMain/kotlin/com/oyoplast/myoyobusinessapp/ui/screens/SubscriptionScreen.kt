@@ -2,7 +2,6 @@ package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,9 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,14 +34,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.oyoplast.myoyobusinessapp.ui.ExchangeException
+import com.oyoplast.myoyobusinessapp.ui.api
+import com.oyoplast.myoyobusinessapp.ui.req
+import com.oyoplast.myoyobusinessapp.ui.str
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.put
 
 /** باقة اشتراك — الأسعار بالريال اليمني (وحدات صغرى 1/100). */
 internal data class SubscriptionPlan(
     val code: String,
     val name: String,
     val flag: String?,
-    val pricesMinor: Map<Int, Long>, // المدة بالأشهر -> السعر
+    val pricesMinor: Map<Int, Long>,
     val features: List<String>
 )
 
@@ -67,28 +76,66 @@ internal val subscriptionPlans = listOf(
 )
 
 private fun dailyRials(priceMinor: Long): Long = priceMinor / 100 / 365
+private fun planName(code: String) = subscriptionPlans.firstOrNull { it.code == code }?.name ?: code
 
-/** تبويب «الاشتراك»: اختيار الباقة ← طلب (حوالة + ملاحظة + إثبات) ← حالة الطلب. */
+/** تبويب «الاشتراك»: اختيار الباقة ← طلب (حوالة + ملاحظة) ← حالة الطلب، مربوط بخادم الاشتراكات. */
 @Composable
-internal fun SubscriptionScreen() {
+internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
     var step by remember { mutableStateOf(0) }
     var plan by remember { mutableStateOf(subscriptionPlans[1]) }
     var duration by remember { mutableStateOf(12) }
     var transfer by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var request by remember { mutableStateOf<SubscriptionRequest?>(null) }
+    var submitting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    // عند فتح حالة الطلب، اسحب الحالة الفعلية من الخادم.
+    LaunchedEffect(step, call) {
+        if (step == 2 && call != null) {
+            try {
+                val so = api(call, req("subscriptionStatus")) as? JsonObject
+                val r = so?.get("request")
+                if (r is JsonObject) {
+                    val status = r.str("status")
+                    val id = r.str("id")
+                    val months = (r.get("months") as? JsonPrimitive)?.content?.toIntOrNull() ?: 12
+                    val price = (r.get("price") as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+                    request = SubscriptionRequest(
+                        id = id.ifBlank { request?.id ?: "—" }, planName = planName(r.str("plan")),
+                        durationMonths = months, finalPriceMinor = price,
+                        transferNumber = r.str("transfer"), note = r.str("note"), status = status
+                    )
+                }
+            } catch (_: Exception) {}
+        }
+    }
 
     when (step) {
         0 -> PlansStep(selected = plan, onPick = { plan = it; step = 1 })
         1 -> OrderStep(plan, duration, onDuration = { duration = it }, transfer, onTransfer = { transfer = it },
-            note, onNote = { note = it }, onBack = { step = 0 }, onSubmit = {
-                val price = plan.pricesMinor[duration] ?: 0L
-                request = SubscriptionRequest(
-                    id = "SUB-" + (1000..9999).random(),
-                    planName = plan.name, durationMonths = duration, finalPriceMinor = price,
-                    transferNumber = transfer.ifBlank { "—" }, note = note, status = "pending"
-                )
-                step = 2
+            note, onNote = { note = it }, submitting = submitting, error = error, onBack = { step = 0 }, onSubmit = {
+                error = ""
+                if (call == null) {
+                    request = SubscriptionRequest("SUB-LOCAL", plan.name, duration, plan.pricesMinor[duration] ?: 0L, transfer, note, "pending")
+                    step = 2
+                } else {
+                scope.launch {
+                    submitting = true
+                    try {
+                        val res = api(call, req("subscriptionSubmit") {
+                            put("plan", plan.code); put("months", duration); put("transfer", transfer); put("note", note)
+                        }) as JsonObject
+                        request = SubscriptionRequest(res.str("id"), plan.name, duration, plan.pricesMinor[duration] ?: 0L, transfer, note, "pending")
+                        step = 2
+                    } catch (e: ExchangeException) {
+                        error = e.message ?: "تعذر إرسال الطلب"
+                    } catch (_: Exception) {
+                        error = "لا يوجد اتصال الآن؛ حاول مجددًا."
+                    } finally { submitting = false }
+                }
+                }
             })
         2 -> StatusStep(request)
     }
@@ -119,9 +166,7 @@ private fun PlanCard(p: SubscriptionPlan, selected: Boolean, onPick: () -> Unit)
                     Text(p.flag, fontSize = 11.sp, color = Color.White)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground, modifier = Modifier.weight(1f))
-            }
+            Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
             Text(annual.rials() + " / سنة", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
             Text("≈ ${dailyRials(annual)} ر.ي يومياً", fontSize = 12.sp, color = OyoCss.mutedForeground)
             p.features.forEach { f ->
@@ -142,7 +187,7 @@ private fun PlanCard(p: SubscriptionPlan, selected: Boolean, onPick: () -> Unit)
 private fun OrderStep(
     plan: SubscriptionPlan, duration: Int, onDuration: (Int) -> Unit,
     transfer: String, onTransfer: (String) -> Unit, note: String, onNote: (String) -> Unit,
-    onBack: () -> Unit, onSubmit: () -> Unit
+    submitting: Boolean, error: String, onBack: () -> Unit, onSubmit: () -> Unit
 ) {
     val price = plan.pricesMinor[duration] ?: 0L
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -169,14 +214,14 @@ private fun OrderStep(
                 Text("السعر: ${price.rials()} · ≈ ${dailyRials(price)} ر.ي يومياً", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
                 Field("رقم الحوالة / المرجع", transfer, onTransfer, "مثال: 889234-2026")
                 Field("ملاحظة (اختياري)", note, onNote, "أي تفاصيل إضافية", multiline = true)
-                Text("إثبات الدفع", fontSize = 12.5.sp, color = OyoCss.mutedForeground)
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).border(2.dp, OyoCss.border, RoundedCornerShape(12.dp))
-                    .padding(vertical = 22.dp), contentAlignment = Alignment.Center) {
-                    Text("اسحب صورة الحوالة هنا أو اضغط للرفع", fontSize = 13.sp, color = OyoCss.mutedForeground, textAlign = TextAlign.Center)
+                if (error.isNotBlank()) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(OyoCss.destructive.copy(alpha = 0.12f)).padding(10.dp)) {
+                        Text(error, fontSize = 13.sp, color = OyoCss.destructive)
+                    }
                 }
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.primary).oyoTap(onClick = onSubmit)
-                    .padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("إرسال الطلب", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (submitting) OyoCss.mutedForeground else OyoCss.primary)
+                    .oyoTap(onClick = { if (!submitting) onSubmit() }).padding(vertical = 14.dp), contentAlignment = Alignment.Center) {
+                    Text(if (submitting) "جارٍ الإرسال..." else "إرسال الطلب", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryForeground)
                 }
             }
         }
@@ -192,15 +237,21 @@ private fun StatusStep(request: SubscriptionRequest?) {
                 if (request == null) {
                     Text("لا يوجد طلب بعد", color = OyoCss.mutedForeground, fontSize = 14.sp)
                 } else {
+                    val statusText = when (request.status) {
+                        "pending" -> "معلّق المراجعة"; "approved" -> "تمت الموافقة"; "rejected" -> "مرفوض"; else -> request.status
+                    }
+                    val statusColor = when (request.status) {
+                        "approved" -> OyoCss.success; "rejected" -> OyoCss.destructive; else -> OyoCss.warning
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                         Text("طلب ${request.id}", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
-                        Text(if (request.status == "pending") "معلّق المراجعة" else request.status, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = OyoCss.warning)
+                        Text(statusText, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = statusColor)
                     }
                     Text("الباقة: ${request.planName} — ${request.durationMonths} شهر · ${request.finalPriceMinor.rials()}", fontSize = 13.sp, color = OyoCss.mutedForeground)
                     TimelineStep("أُرسل الطلب — باقة ${request.planName}", done = true)
-                    TimelineStep("استُلم إثبات الدفع", done = true)
-                    TimelineStep("بانتظار موافقة الإدارة", done = false)
-                    TimelineStep("التفعيل (بعد الموافقة)", done = false)
+                    TimelineStep("استُلم إثبات الدفع", done = request.status != "pending")
+                    TimelineStep(if (request.status == "rejected") "رُفض الطلب" else "بانتظار موافقة الإدارة", done = request.status == "approved")
+                    TimelineStep("التفعيل (بعد الموافقة)", done = request.status == "approved")
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(OyoCss.primarySoft).padding(10.dp)) {
                         Text("ستصلك إشعارات داخل التطبيق عند كل تحديث للحالة.", fontSize = 12.sp, color = OyoCss.primary)
                     }

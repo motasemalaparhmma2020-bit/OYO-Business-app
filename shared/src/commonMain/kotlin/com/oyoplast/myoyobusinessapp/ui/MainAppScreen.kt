@@ -583,7 +583,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         43 -> BankScreen(repository) { open(directoryOrigin) }
                                         44 -> QuotesScreen(repository) { open(directoryOrigin) }
                                         45 -> VoucherListScreen(repository, call, books)
-                                        47 -> SubscriptionScreen()
+                                        47 -> SubscriptionScreen(call)
                                         7 -> CashStatementScreen(repository){open(0)}
                                         8 -> InvoiceControlsScreen(repository, InvoiceGroup.ALL) { open(0) }
                                         11 -> InvoiceLedgerScreen(repository, InvoiceLedgerKind.SALES, call) { open(0) }
