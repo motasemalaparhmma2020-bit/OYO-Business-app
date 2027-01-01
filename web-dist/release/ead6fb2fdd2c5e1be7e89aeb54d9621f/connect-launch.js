@@ -540,12 +540,24 @@ globalThis.oyoScanBarcode = (done) => {
 }
 
 // --- OYO-WEB-PUSH: browser Web Push subscription registered as "w:<b64url>" ---
+globalThis.oyoWebPushPermission = () => {
+  if (!('serviceWorker' in navigator) || !('PushManager' in globalThis) || !('Notification' in globalThis)) return 'unavailable'
+  return Notification.permission
+}
+
+// Invoke once from an explicit user gesture; passive registration never prompts.
+globalThis.oyoWebPushRequestPermission = (done) => {
+  const permission = globalThis.oyoWebPushPermission()
+  if (permission !== 'default') return done(permission)
+  try {
+    Notification.requestPermission().then(done, () => done(globalThis.oyoWebPushPermission()))
+  } catch { done(globalThis.oyoWebPushPermission()) }
+}
+
 globalThis.oyoWebPushSubscribe = async (keyB64, done) => {
   let out = ''
   try {
-    if (!('serviceWorker' in navigator) || !('PushManager' in globalThis) || !('Notification' in globalThis)) return done('')
-    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission()
-    if (permission !== 'granted') return done('')
+    if (globalThis.oyoWebPushPermission() !== 'granted') return done('')
     const pad = '='.repeat((4 - (keyB64.length % 4)) % 4)
     const raw = atob(keyB64.replace(/-/g, '+').replace(/_/g, '/') + pad)
     const key = new Uint8Array(raw.length)
