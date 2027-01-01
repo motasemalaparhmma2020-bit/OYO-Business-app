@@ -1,0 +1,52 @@
+name: OYO UX10 verification
+
+on:
+  push:
+    branches: ['ui/oyo-ux10-check']
+    paths:
+      - 'shared/**'
+      - '.github/workflows/oyo-ux10-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oyo-ui-branch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    if: github.ref == 'refs/heads/ui/oyo-ux10-check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+      - name: Prepare Android platform
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.1"'
+      - name: Build Android and run shared host tests
+        env:
+          ORG_GRADLE_PROJECT_oyoConnectOrigin: ${{ vars.OYO_ORIGIN }}
+        run: sh gradlew --no-daemon --max-workers=2 --no-configuration-cache :shared:testAndroidHostTest :androidApp:assembleDebug
+
+  web:
+    if: github.ref == 'refs/heads/ui/oyo-ux10-check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build Web only
+        run: sh gradlew --no-daemon --max-workers=2 :webApp:wasmJsBrowserDistribution
