@@ -35,7 +35,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.ui.ExchangeException
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoProofPicker
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoProofPreview
 import com.oyoplast.myoyobusinessapp.ui.api
+import com.oyoplast.myoyobusinessapp.ui.platformProofPicker
 import com.oyoplast.myoyobusinessapp.ui.req
 import com.oyoplast.myoyobusinessapp.ui.str
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
@@ -86,10 +89,14 @@ internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
     var duration by remember { mutableStateOf(12) }
     var transfer by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var proof by remember { mutableStateOf("") }
     var request by remember { mutableStateOf<SubscriptionRequest?>(null) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val nativePicker = LocalOyoProofPicker.current
+    val browserPicker = platformProofPicker()
+    val pickProof = nativePicker ?: browserPicker
 
     // عند فتح حالة الطلب، اسحب الحالة الفعلية من الخادم.
     LaunchedEffect(step, call) {
@@ -115,7 +122,8 @@ internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
     when (step) {
         0 -> PlansStep(selected = plan, onPick = { plan = it; step = 1 })
         1 -> OrderStep(plan, duration, onDuration = { duration = it }, transfer, onTransfer = { transfer = it },
-            note, onNote = { note = it }, submitting = submitting, error = error, onBack = { step = 0 }, onSubmit = {
+            note, onNote = { note = it }, proof, onProof = { proof = it }, pickProof = pickProof,
+            submitting = submitting, error = error, onBack = { step = 0 }, onSubmit = {
                 error = ""
                 if (call == null) {
                     request = SubscriptionRequest("SUB-LOCAL", plan.name, duration, plan.pricesMinor[duration] ?: 0L, transfer, note, "pending")
@@ -126,6 +134,7 @@ internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
                     try {
                         val res = api(call, req("subscriptionSubmit") {
                             put("plan", plan.code); put("months", duration); put("transfer", transfer); put("note", note)
+                            if (proof.isNotBlank()) put("proof", proof)
                         }) as JsonObject
                         request = SubscriptionRequest(res.str("id"), plan.name, duration, plan.pricesMinor[duration] ?: 0L, transfer, note, "pending")
                         step = 2
@@ -187,9 +196,11 @@ private fun PlanCard(p: SubscriptionPlan, selected: Boolean, onPick: () -> Unit)
 private fun OrderStep(
     plan: SubscriptionPlan, duration: Int, onDuration: (Int) -> Unit,
     transfer: String, onTransfer: (String) -> Unit, note: String, onNote: (String) -> Unit,
+    proof: String, onProof: (String) -> Unit, pickProof: (((String) -> Unit) -> Unit)?,
     submitting: Boolean, error: String, onBack: () -> Unit, onSubmit: () -> Unit
 ) {
     val price = plan.pricesMinor[duration] ?: 0L
+    val previewProof = LocalOyoProofPreview.current
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(32.dp).clip(CircleShape).background(OyoCss.primarySoft).oyoTap(onClick = onBack), contentAlignment = Alignment.Center) {
@@ -214,6 +225,30 @@ private fun OrderStep(
                 Text("السعر: ${price.rials()} · ≈ ${dailyRials(price)} ر.ي يومياً", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
                 Field("رقم الحوالة / المرجع", transfer, onTransfer, "مثال: 889234-2026")
                 Field("ملاحظة (اختياري)", note, onNote, "أي تفاصيل إضافية", multiline = true)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("إثبات الدفع", fontSize = 12.5.sp, color = OyoCss.mutedForeground, fontWeight = FontWeight.SemiBold)
+                    if (proof.isNotBlank()) {
+                        previewProof(proof)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (pickProof != null) Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(OyoCss.primarySoft)
+                                .oyoTap(onClick = { pickProof { d -> if (d.isNotBlank()) onProof(d) } }).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text("استبدال الصورة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                            }
+                            Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(OyoCss.destructive.copy(alpha = 0.12f))
+                                .oyoTap(onClick = { onProof("") }).padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+                                Text("إزالة الصورة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OyoCss.destructive)
+                            }
+                        }
+                    } else if (pickProof != null) {
+                        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(OyoCss.primarySoft)
+                            .border(1.5.dp, OyoCss.border, RoundedCornerShape(10.dp))
+                            .oyoTap(onClick = { pickProof { d -> if (d.isNotBlank()) onProof(d) } }).padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                            Text("إرفاق إثبات الدفع (صورة الإشعار)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                        }
+                    } else {
+                        Text("رفع الصورة غير متاح على هذه المنصة", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                    }
+                }
                 if (error.isNotBlank()) {
                     Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(OyoCss.destructive.copy(alpha = 0.12f)).padding(10.dp)) {
                         Text(error, fontSize = 13.sp, color = OyoCss.destructive)
