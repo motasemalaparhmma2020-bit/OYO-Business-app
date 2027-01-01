@@ -78,7 +78,8 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
     var reportText by remember { mutableStateOf("") }
     var reportStatus by remember { mutableStateOf("") }
     val share = platformDocumentAction()
-    val pickProof = platformProofPicker()
+    val pickProof = LocalOyoProofPicker.current ?: platformProofPicker()
+    val receiptReader = LocalOyoReceiptReader.current
     var showAttach by remember { mutableStateOf(false) }
     val attachments = remember { mutableStateListOf<String>() }
     fun onPicked(dataUrl: String) {
@@ -86,8 +87,19 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
         showAttach = false
         attachments.add(dataUrl)
         messages.add(ChatLine(true, "أرفقت صورة مستند."))
-        messages.add(ChatLine(false, "استُلمت الصورة محليًا. استخراج البيانات منها (القراءة العربية) يُفعَّل في المراحل القادمة، وستُملأ الحقول للمراجعة دون استبدال النموذج الحالي."))
-        persist()
+        val reader = receiptReader
+        if (reader != null) {
+            scope.launch {
+                val text = runCatching { reader(dataUrl) }.getOrNull()
+                messages.add(ChatLine(false, if (text.isNullOrBlank())
+                    "تعذرت القراءة التلقائية للصورة — جرّب صورة أوضح."
+                    else "النص المقروء (للمراجعة — لا يُرحَّل تلقائيًا):\n" + text.take(1600)))
+                persist()
+            }
+        } else {
+            messages.add(ChatLine(false, "استُلمت الصورة محليًا. القراءة العربية متاحة على أندرويد، وسيُفعَّل مسار الويب لاحقًا."))
+            persist()
+        }
     }
     fun onPickFile(kind: String) {
         showAttach = false
