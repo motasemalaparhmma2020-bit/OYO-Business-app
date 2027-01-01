@@ -11,7 +11,6 @@ internal val OyoHomeServiceCatalog = listOf(
     OyoHomeService("sales", "المبيعات", "chart", 11),
     OyoHomeService("purchase", "المشتريات", "cart", 3),
     OyoHomeService("vouchers", "سند قبض/صرف", "receipt", 45),
-    OyoHomeService("services", "الخدمات", "grid", 15),
     OyoHomeService("subscription", "الاشتراك", "spark", 47),
     OyoHomeService("support", "الدعم", "support", 48),
     OyoHomeService("contacts", "العملاء والموردون", "people", 4),
@@ -24,7 +23,7 @@ internal val OyoHomeServiceCatalog = listOf(
     OyoHomeService("currencies", "العملات", "coins", 16),
 )
 
-internal val DefaultHomeServiceIds = listOf("sales", "purchase", "vouchers", "contacts", "items", "journal", "subscription", "services")
+internal val DefaultHomeServiceIds = listOf("sales", "purchase", "vouchers", "contacts", "items", "journal", "subscription")
 private val LegacyDefaultHomeServiceIds = listOf("pos", "purchase", "inventory", "reports")
 private val OlderDefaultHomeServiceIds = listOf("pos", "sales", "purchase", "inventory", "contacts", "reports")
 internal const val MinHomeServices = 3

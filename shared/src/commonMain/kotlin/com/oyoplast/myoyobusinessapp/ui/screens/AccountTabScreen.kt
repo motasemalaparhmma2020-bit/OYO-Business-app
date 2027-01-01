@@ -221,6 +221,20 @@ internal fun AccountTabScreen(
             AccRow("فتح محادثة دعم", "support") { open(48) }
         }
 
+        // كل الخدمات داخل نفس الصفحة (مطوية) — كانت سابقًا في دليل منفصل.
+        Spacer(Modifier.height(2.dp))
+        Text("الخدمات", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OyoCss.mutedForeground, modifier = Modifier.padding(top = 4.dp))
+        serviceGroups.forEach { group ->
+            val services = group.serviceIds.mapNotNull { id -> OyoDirectoryServices.firstOrNull { it.id == id } }
+            if (services.isEmpty()) return@forEach
+            SectionCard(group.label, group.icon, expanded == "svc_${group.id}",
+                { expanded = if (expanded == "svc_${group.id}") "" else "svc_${group.id}" }) {
+                services.forEach { service ->
+                    AccRow(service.label, service.icon) { open(service.tab) }
+                }
+            }
+        }
+
         Spacer(Modifier.height(8.dp))
     }
 }

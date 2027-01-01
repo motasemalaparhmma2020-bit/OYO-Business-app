@@ -34,7 +34,7 @@ import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoElevation
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 
-private data class ServiceGroup(val id: String, val label: String, val icon: String, val serviceIds: List<String>)
+internal data class ServiceGroup(val id: String, val label: String, val icon: String, val serviceIds: List<String>)
 
 // Directory routes are separate from home customization to preserve existing preferences.
 internal val OyoDirectoryServices = listOf(
@@ -74,7 +74,7 @@ internal val OyoDirectoryServices = listOf(
     OyoHomeService("support", "الدعم", "support", 48),
 )
 
-private val serviceGroups = listOf(
+internal val serviceGroups = listOf(
     ServiceGroup("selling", "البيع", "store", listOf("pos", "sales", "returns")),
     ServiceGroup("stock", "المخزون", "box", listOf("inventory", "items", "count", "barcode", "suppliers", "purchase")),
     ServiceGroup("finance", "المالية", "coins", listOf("debts", "collection", "cash", "banks", "expenses", "journal")),

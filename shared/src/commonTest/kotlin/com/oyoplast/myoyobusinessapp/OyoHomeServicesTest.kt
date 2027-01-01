@@ -21,10 +21,10 @@ class OyoHomeServicesTest {
     }
 
     @Test fun defaultHomeSetIsTheRequestedTiles() {
-        assertEquals(listOf("sales", "purchase", "vouchers", "contacts", "items", "journal", "subscription", "services"), DefaultHomeServiceIds)
-        assertEquals(listOf("المبيعات", "المشتريات", "سند قبض/صرف", "العملاء والموردون", "الأصناف", "قيد يومي", "الاشتراك", "الخدمات"),
+        assertEquals(listOf("sales", "purchase", "vouchers", "contacts", "items", "journal", "subscription"), DefaultHomeServiceIds)
+        assertEquals(listOf("المبيعات", "المشتريات", "سند قبض/صرف", "العملاء والموردون", "الأصناف", "قيد يومي", "الاشتراك"),
             DefaultHomeServiceIds.map { id -> OyoHomeServiceCatalog.first { it.id == id }.label })
-        assertEquals(listOf(11, 3, 45, 4, 26, 9, 47, 15),
+        assertEquals(listOf(11, 3, 45, 4, 26, 9, 47),
             DefaultHomeServiceIds.map { id -> OyoHomeServiceCatalog.first { it.id == id }.tab })
         // Both older default grids are migrated to the new default set.
         assertEquals(DefaultHomeServiceIds, parseHomeServiceIds("pos,purchase,receipt,payment,inventory,reports"))
