@@ -43,7 +43,7 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
     val context = remember(business, personal, individual) {
         AssistantContext(business = if(individual)null else business, personal = if(individual)personal else null, individual = individual)
     }
-    var agent by remember { mutableStateOf(if (individual) AssistantAgent.ADVISOR else AssistantAgent.ACCOUNTANT) }
+    var agent by remember { mutableStateOf(if (individual) AssistantAgent.ADVISOR else AssistantAgent.SMART_INPUT) }
     val messages = remember { mutableStateListOf<ChatLine>() }
     val store = if (individual) null else business
     var sessionId by remember { mutableStateOf("") }
@@ -78,6 +78,24 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
     var reportText by remember { mutableStateOf("") }
     var reportStatus by remember { mutableStateOf("") }
     val share = platformDocumentAction()
+    val pickProof = platformProofPicker()
+    var showAttach by remember { mutableStateOf(false) }
+    val attachments = remember { mutableStateListOf<String>() }
+    fun onPicked(dataUrl: String) {
+        if (dataUrl.isBlank()) return
+        showAttach = false
+        attachments.add(dataUrl)
+        messages.add(ChatLine(true, "أرفقت صورة مستند."))
+        messages.add(ChatLine(false, "استُلمت الصورة محليًا. استخراج البيانات منها (القراءة العربية) يُفعَّل في المراحل القادمة، وستُملأ الحقول للمراجعة دون استبدال النموذج الحالي."))
+        persist()
+    }
+    fun onPickFile(kind: String) {
+        showAttach = false
+        val label = if (kind == "pdf") "ملف PDF" else "ملف CSV أو Excel"
+        messages.add(ChatLine(true, "أرفقت $label."))
+        messages.add(ChatLine(false, "استيراد $label يُفعَّل في المراحل القادمة: جداول Excel/CSV تُقرأ مباشرة دون تحويلها لصور (أسرع وأدق)، وملف PDF يُعالج متعدد الصفحات."))
+        persist()
+    }
     val listState=rememberLazyListState()
     LaunchedEffect(messages.size){if(messages.isNotEmpty())listState.animateScrollToItem(messages.lastIndex)}
     fun reset(next: AssistantAgent) {
@@ -198,10 +216,29 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
                     }
                 }
             }
+            if (attachments.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Glyph("clipboard", OyoPrimary, Modifier.size(16.dp))
+                    Text("مرفقات محلية: ${attachments.size} مستند", fontSize = 12.sp, color = OyoMutedInk)
+                }
+            }
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(OyoMuted)
+                    .clickable(role = Role.Button) { showAttach = true },
+                    contentAlignment = Alignment.Center) {
+                    Glyph("clipboard", OyoMutedInk, Modifier.size(20.dp))
+                }
+                if (pickProof != null) {
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(OyoMuted)
+                        .clickable(role = Role.Button) { pickProof { onPicked(it) } },
+                        contentAlignment = Alignment.Center) {
+                        Glyph("camera", OyoMutedInk, Modifier.size(20.dp))
+                    }
+                }
                 OutlinedTextField(input, { input = it.take(300) }, Modifier.weight(1f), singleLine = true,
-                    shape = OyoRadius.buttonShape, label = { Text("اكتب سؤالك") })
+                    shape = OyoRadius.buttonShape, label = { Text("اكتب طلبك") })
                 Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp))
                     .background(if (input.isNotBlank()) OyoPrimary else OyoMuted)
                     .clickable(enabled = input.isNotBlank(), role = Role.Button) { send(input) },
@@ -211,6 +248,27 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
             }
         }
     }
+    if (showAttach) AlertDialog(
+        onDismissRequest = { showAttach = false },
+        title = { Text("إضافة مستند أو ملف") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (pickProof != null) {
+                    AttachOption("camera", "التقاط صورة") { pickProof { onPicked(it) } }
+                    AttachOption("box", "اختيار صورة") { pickProof { onPicked(it) } }
+                }
+                AttachOption("doc", "ملف PDF") { onPickFile("pdf") }
+                AttachOption("chart", "CSV أو Excel") { onPickFile("table") }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Glyph("info", OyoMutedInk, Modifier.size(15.dp))
+                    Text("تُحفظ الملفات محليًا. استخراج البيانات يُفعَّل تدريجيًا.", fontSize = 11.sp, color = OyoMutedInk)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { showAttach = false }) { Text("إلغاء") } },
+    )
+
     if(showReport)AlertDialog(
         onDismissRequest={showReport=false},
         title={Text("الإبلاغ عن مشكلة")},
@@ -262,4 +320,16 @@ internal fun OyoAssistantChat(business: BusinessRepository?, personal: PersonalR
             }) { Text("محادثة جديدة") }
         },
         dismissButton = { TextButton(onClick = { showChats = false }) { Text("رجوع") } })
+}
+
+@Composable
+private fun AttachOption(icon: String, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(OyoMuted), contentAlignment = Alignment.Center) {
+            Glyph(icon, OyoPrimary, Modifier.size(20.dp))
+        }
+        Text(label, fontSize = 14.sp, color = OyoTextPrimary)
+    }
 }

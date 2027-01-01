@@ -13,6 +13,7 @@ import kotlin.time.ExperimentalTime
 
 /** Five local agents over the device's own books. No network call, no data leaves the device. */
 enum class AssistantAgent(val title: String, val icon: String, val hint: String) {
+    SMART_INPUT("إدخال ذكي", "camera", "صوّر فاتورة أو سندًا أو استورد ملفًا لملء البيانات تلقائيًا"),
     ACCOUNTANT("المحاسب", "receipt", "كشف حساب طرف أو سند أو ربح اليوم"),
     INVENTORY("المخزون", "box", "أصناف ناقصة أو راكدة وقيمة المخزون"),
     SALES("المبيعات", "cart", "مبيعات اليوم والعملاء الآجلون والأكثر بيعًا"),
@@ -50,6 +51,7 @@ object OyoAssistant {
         return when {
             counts(q,"كيف","مشكله","مساعده","دعم","مزامنه","نسخ احتياطي","ابلاغ","صلاحيات")->AssistantAgent.SUPPORT
             counts(q,"حلل","تحليل","خطه","ميزانيه","ادخار","توفير")->AssistantAgent.ADVISOR
+            counts(q,"صوّر","صور","كاميرا","استورد","استيراد","رفع ملف","ادخال ذكي","إدخال ذكي","التقط","قراءه بيانات","قراءة بيانات","نقل بيانات","ملف","excel","csv","pdf")->AssistantAgent.SMART_INPUT
             counts(q,"كشف حساب","سند","ارصده","رصيد","ربح","دين","ديون","مصروفاتي")->AssistantAgent.ACCOUNTANT
             !ctx.individual&&counts(q,"مخزون","اصناف","صنف","باركود","راكد")->AssistantAgent.INVENTORY
             !ctx.individual&&counts(q,"مبيعات","الاكثر بيعا","العملاء الاجلون")->AssistantAgent.SALES
@@ -58,6 +60,7 @@ object OyoAssistant {
     }
 
     fun suggestions(agent: AssistantAgent, ctx: AssistantContext): List<String> = when (agent) {
+        AssistantAgent.SMART_INPUT -> listOf("تصوير فاتورة", "تصوير سند", "استيراد ملفات", "نقل البيانات")
         AssistantAgent.ACCOUNTANT -> if(ctx.individual)listOf("مصروفاتي","رصيدي","ديوني","الادخار") else listOf("ربح اليوم", "كشف حساب أحمد", "أرصدة الصناديق", "السندات رقم 1001")
         AssistantAgent.INVENTORY -> listOf("أصناف ناقصة", "أصناف راكدة", "قيمة المخزون", "صنف أكياس")
         AssistantAgent.SALES -> listOf("مبيعات اليوم", "العملاء الآجلون", "الأكثر بيعًا")
@@ -66,6 +69,15 @@ object OyoAssistant {
     }
 
     fun greet(agent: AssistantAgent, ctx: AssistantContext): AssistantReply {
+        if (agent == AssistantAgent.SMART_INPUT) {
+            return AssistantReply(
+                "الإدخال الذكي يملأ النماذج من مستنداتك ويتركها قابلة للتعديل قبل الاعتماد.\n" +
+                    "• صوّر فاتورة أو سندًا من زر الكاميرا بالأسفل.\n" +
+                    "• استورد Excel/CSV لقراءة الجداول مباشرة.\n" +
+                    "المرحلة الحالية: إرفاق المستندات محليًا — استخراج الحقول (قراءة عربية) يُفعَّل تدريجيًا.",
+                suggestions(agent, ctx),
+            )
+        }
         val who = when {
             ctx.individual && ctx.personal != null -> "الدفتر الشخصي"
             ctx.business != null -> "دفتر النشاط"
@@ -85,6 +97,7 @@ object OyoAssistant {
         val now = if (ctx.nowMillis > 0) ctx.nowMillis else Clock.System.now().toEpochMilliseconds()
         return try {
             when (agent) {
+                AssistantAgent.SMART_INPUT -> smartInput(q, ctx)
                 AssistantAgent.ACCOUNTANT -> accountant(q, ctx, now)
                 AssistantAgent.INVENTORY -> inventory(q, ctx)
                 AssistantAgent.SALES -> sales(q, ctx, now)
@@ -95,6 +108,36 @@ object OyoAssistant {
             AssistantReply("تعذر حساب الإجابة ضمن حدود القيم المالية. راجع البيانات أو جرّب سؤالًا آخر.",
                 suggestions(agent, ctx))
         }
+    }
+
+    /** Smart entry: fills forms from a photographed voucher/invoice or an imported file, never replaces them. */
+    private fun smartInput(q: String, ctx: AssistantContext): AssistantReply {
+        if (counts(q, "استورد", "استيراد", "نقل بيانات", "ملف", "excel", "csv", "pdf", "اكسل")) {
+            return AssistantReply(
+                "استيراد الملفات: ارفع Excel أو CSV أو PDF من زر المرفقات بالأسفل. تُقرأ الجداول (Excel/CSV) مباشرة دون تحويلها لصور، وهذا أسرع وأدق من التصوير.\n" +
+                    "المرحلة الحالية: إرفاق الملف محليًا للمعالجة — الاستخراج الفعلي للحقول يُفعَّل في المراحل القادمة دون استبدال النماذج الحالية.",
+                listOf("تصوير فاتورة", "استيراد ملفات", "نقل البيانات"),
+            )
+        }
+        if (counts(q, "سند", "قبض", "صرف")) {
+            return AssistantReply(
+                "تصوير السند: التقط صورة السند من زر الكاميرا، ثم راجع المبلغ والطرف والصندوق قبل الاعتماد. تبقى كل الحقول قابلة للتعديل.",
+                listOf("تصوير سند", "تصوير فاتورة", "استيراد ملفات"),
+            )
+        }
+        if (counts(q, "فاتوره", "فاتورة", "شراء", "مشتريات", "بيع")) {
+            return AssistantReply(
+                "تصوير الفاتورة: التقط صورة الفاتورة الورقية من زر الكاميرا. سيملأ الوكيل المورد/العميل والأصناف والكميات والأسعار والإجمالي لمراجعتها ثم الاعتماد.",
+                listOf("تصوير فاتورة", "تصوير سند", "استيراد ملفات"),
+            )
+        }
+        return AssistantReply(
+            "الإدخال الذكي يملأ النماذج من مستنداتك ويتركها قابلة للتعديل قبل الاعتماد.\n" +
+                "• صوّر فاتورة أو سندًا من زر الكاميرا بالأسفل.\n" +
+                "• استورد Excel/CSV لقراءة الجداول مباشرة.\n" +
+                "المرحلة الحالية: إرفاق المستندات محليًا — استخراج الحقول (قراءة عربية) يُفعَّل تدريجيًا.",
+            listOf("تصوير فاتورة", "تصوير سند", "استيراد ملفات", "نقل البيانات"),
+        )
     }
 
     private fun accountant(q: String, ctx: AssistantContext, now: Long): AssistantReply {

@@ -445,6 +445,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             Box(Modifier.weight(1f)){DashboardScreen(repository,::open,homeServiceIds,
                                                 if (books == null) null else ({ open(17) }),
                                                 onWeeklyPerformance = { open(35) },
+                                                onSmartEntry = { open(18) },
                                                 demoMode = books?.setting("design.seed.v1") == "1")}
                                         }
                                         1 -> PosScreen(repository, onBack = { open(0) }) { cartOpen=it }

@@ -164,6 +164,25 @@ private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, designSeed: Bool
 }
 
 // ---------------------------------------------------------------------------
+// Smart entry card (opens the central OYO assistant)
+// ---------------------------------------------------------------------------
+@Composable
+private fun SmartEntryCard(open: () -> Unit) {
+    Row(Modifier.fillMaxWidth().oyoTap(open)
+        .clip(RoundedCornerShape(OyoRadius.card)).background(OyoCss.primarySoft).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
+            Glyph("camera", OyoCss.primary, Modifier.size(24.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text("إدخال ذكي", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+            Text("صوّر مستنداً أو استورد ملفاً", fontSize = 13.sp, color = OyoCss.mutedForeground)
+        }
+        Glyph("chevronLeft", OyoCss.primary, Modifier.size(20.dp))
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Services grid (every tile opens a real section)
 // ---------------------------------------------------------------------------
 @Composable
@@ -219,7 +238,7 @@ private fun RecentEntries(entries: List<JournalEntry>, openAll: () -> Unit, open
 @Composable
 internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
     homeServiceIds:List<String> = DefaultHomeServiceIds, onCustomizeServices:(()->Unit)? = null,
-    onWeeklyPerformance:(()->Unit)? = null, demoMode:Boolean = false) {
+    onWeeklyPerformance:(()->Unit)? = null, onSmartEntry:(()->Unit)? = null, demoMode:Boolean = false) {
     val invoices=repository.invoices
     fun net(original:Invoice.InvoiceType,reversal:Invoice.InvoiceType,from:Long?=null,to:Long?=null)=runCatching {
         invoices.filter { it.status==Invoice.InvoiceStatus.COMPLETED &&
@@ -260,6 +279,8 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
         HeroCard(salesToday,cash,receivables,change,series,
             onSales={open(11)},onCash={open(7)},onReceivables={open(4)})
         WeeklyCard(currentWeek,previousWeek,demoMode){onWeeklyPerformance?.invoke() ?: open(5)}
+        Spacer(Modifier.height(8.dp))
+        SmartEntryCard { onSmartEntry?.invoke() ?: open(18) }
         Spacer(Modifier.height(8.dp))
         HomeServices(open, homeServiceIds, onCustomizeServices)
         Spacer(Modifier.height(8.dp))
