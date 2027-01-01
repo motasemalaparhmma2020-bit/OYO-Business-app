@@ -2,7 +2,7 @@ import {Buffer} from 'node:buffer'
 import {firebaseCerts, verifyFirebaseIdToken} from './firebase-auth.mjs'
 import {getVapid} from './webpush.mjs'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
-import {initSubscriptionTables, seedPlans, subPlans, subSubmit, subStatus, adminLogin, adminRequests, adminDecide, adminSubscriptions, adminPlans, adminDiscounts, adminPayments, adminReports, adminProof} from './subscriptions.mjs'
+import {initSubscriptionTables, seedPlans, subPlans, subSubmit, subStatus, adminLogin, adminRequests, adminDecide, adminSubscriptions, adminPlans, adminDiscounts, adminPayments, adminReports, adminProof, adminPlanUpsert, adminPlanDelete, adminDiscountUpsert, adminDiscountDelete, adminSubscriptionEdit, adminRequestDelete} from './subscriptions.mjs'
 import {initSupportTables, supportTickets, supportOpen, supportMessages, supportSend, adminTickets, adminSupportMessages, adminSupportReply, adminSupportClose} from './support.mjs'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 export function check(ok,message='بيانات غير صالحة',status=400){
@@ -664,6 +664,12 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       if(b.op==='adminDiscounts')return ok(adminDiscounts(q,check,b))
       if(b.op==='adminPayments')return ok(adminPayments(q,check,b))
       if(b.op==='adminReports')return ok(adminReports(q,check,b))
+      if(b.op==='adminPlanUpsert')return ok(adminPlanUpsert(q,tx,check,b))
+      if(b.op==='adminPlanDelete')return ok(adminPlanDelete(q,tx,check,b))
+      if(b.op==='adminDiscountUpsert')return ok(adminDiscountUpsert(q,tx,check,b))
+      if(b.op==='adminDiscountDelete')return ok(adminDiscountDelete(q,tx,check,b))
+      if(b.op==='adminSubscriptionEdit')return ok(adminSubscriptionEdit(q,tx,check,b))
+      if(b.op==='adminRequestDelete')return ok(adminRequestDelete(q,tx,check,b))
 if(b.op==='supportTickets')return ok(supportTickets(q,check,u))
       if(b.op==='supportOpen')return ok(supportOpen(q,tx,check,u,b))
       if(b.op==='supportMessages')return ok(supportMessages(q,check,u,b))

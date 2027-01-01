@@ -199,3 +199,78 @@ export function adminReports(q, check, b) {
   const revenue = q("SELECT COALESCE(SUM(price),0) s FROM subscriptions WHERE status='active'").get().s
   return { active, pending, revenue }
 }
+
+// ---- admin CRUD ----
+export function adminPlanUpsert(q, tx, check, b) {
+  admin(q, check, b)
+  const code = String(b.code || '').trim().toLowerCase()
+  const name = String(b.name || '').trim()
+  check(/^[a-z0-9_-]{2,24}$/.test(code), 'كود الباقة غير صالح (أحرف وأرقام وشرطات)')
+  check(name && name.length <= 60, 'أدخل اسم الباقة')
+  const m3 = Number(b.m3), m6 = Number(b.m6), m12 = Number(b.m12)
+  check([m3, m6, m12].every(m => Number.isSafeInteger(m) && m >= 0 && m <= 1e9), 'أدخل أسعارًا صحيحة (بفلس الريال)')
+  const features = Array.isArray(b.features) ? b.features.map(f => String(f).slice(0, 120)).slice(0, 20) : []
+  const flag = String(b.flag || '').slice(0, 30) || null
+  tx(() => {
+    const exists = q('SELECT code FROM sub_plans WHERE code=?').get(code)
+    if (exists) q('UPDATE sub_plans SET name=?,flag=?,m3=?,m6=?,m12=?,features=?,active=1 WHERE code=?')
+      .run(name, flag, m3, m6, m12, JSON.stringify(features), code)
+    else q('INSERT INTO sub_plans(code,name,flag,m3,m6,m12,features,active) VALUES(?,?,?,?,?,?,?,1)')
+      .run(code, name, flag, m3, m6, m12, JSON.stringify(features))
+  })
+  return { ok: true }
+}
+
+export function adminPlanDelete(q, tx, check, b) {
+  admin(q, check, b)
+  tx(() => q('UPDATE sub_plans SET active=0 WHERE code=?').run(b.code))
+  return { ok: true }
+}
+
+export function adminDiscountUpsert(q, tx, check, b) {
+  admin(q, check, b)
+  const kind = b.kind === 'percent' ? 'percent' : 'amount'
+  const value = Number(b.value)
+  check(Number.isSafeInteger(value) && value > 0 && (kind !== 'percent' || value <= 100), 'قيمة الخصم غير صالحة')
+  const uid = String(b.uid || '').trim() || null
+  const reason = String(b.reason || '').slice(0, 300)
+  const now = Date.now()
+  const id = 'DISC-' + randomBytes(4).toString('hex').toUpperCase()
+  tx(() => q('INSERT INTO sub_discounts(id,uid,code,kind,value,reason,expires,active,created_by,created) VALUES(?,?,NULL,?,?,?,NULL,1,?,?)')
+    .run(id, uid, kind, value, reason, 'admin', now))
+  return { ok: true, id }
+}
+
+export function adminDiscountDelete(q, tx, check, b) {
+  admin(q, check, b)
+  tx(() => q('UPDATE sub_discounts SET active=0 WHERE id=?').run(b.id))
+  return { ok: true }
+}
+
+export function adminSubscriptionEdit(q, tx, check, b) {
+  admin(q, check, b)
+  const s = q('SELECT * FROM subscriptions WHERE id=?').get(b.id)
+  check(s, 'اشتراك غير موجود')
+  if (b.action === 'cancel') {
+    tx(() => q("UPDATE subscriptions SET status='cancelled', changed=? WHERE id=?").run(Date.now(), b.id))
+    return { ok: true }
+  }
+  if (b.action === 'extend') {
+    const addDays = Number(b.days)
+    check(Number.isSafeInteger(addDays) && addDays > 0 && addDays <= 3660, 'أدخل عدد أيام صحيحًا للتمديد')
+    const end = (s.end > Date.now() ? s.end : Date.now()) + addDays * 86400000
+    tx(() => q("UPDATE subscriptions SET status='active', end=?, months=?, changed=? WHERE id=?")
+      .run(end, s.months, Date.now(), b.id))
+    return { ok: true, end }
+  }
+  check(false, 'إجراء غير صالح')
+}
+
+export function adminRequestDelete(q, tx, check, b) {
+  admin(q, check, b)
+  tx(() => {
+    q('DELETE FROM sub_proofs WHERE request_id=?').run(b.id)
+    q('DELETE FROM sub_requests WHERE id=?').run(b.id)
+  })
+  return { ok: true }
+}
