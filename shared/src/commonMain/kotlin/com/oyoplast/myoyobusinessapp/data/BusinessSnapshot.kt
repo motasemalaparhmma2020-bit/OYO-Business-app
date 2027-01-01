@@ -23,7 +23,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-8")
+        put("OYO-BUSINESS-25")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -70,10 +70,10 @@ internal object BusinessSnapshotCodec {
 
     fun decode(text: String): BusinessSnapshot = Reader(text).run {
         val version = get()
-        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4", "OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8")) { "Unsupported business snapshot schema" }
+        require(version in listOf("OYO-BUSINESS-1", "OYO-BUSINESS-2", "OYO-BUSINESS-3", "OYO-BUSINESS-4", "OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-9","OYO-BUSINESS-10","OYO-BUSINESS-11","OYO-BUSINESS-12","OYO-BUSINESS-13","OYO-BUSINESS-14","OYO-BUSINESS-15","OYO-BUSINESS-16","OYO-BUSINESS-17","OYO-BUSINESS-18","OYO-BUSINESS-19","OYO-BUSINESS-20","OYO-BUSINESS-21","OYO-BUSINESS-22","OYO-BUSINESS-23","OYO-BUSINESS-24","OYO-BUSINESS-25")) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
-            if (version in listOf("OYO-BUSINESS-7","OYO-BUSINESS-8")) base.copy(
+            if (version in listOf("OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-25")) base.copy(
                 description = get(),
                 imageUrls = list { get() },
                 packageUnit = get(),
@@ -103,15 +103,15 @@ internal object BusinessSnapshotCodec {
         }
         val closedThrough = if (version != "OYO-BUSINESS-1") long() else -1L
         require(closedThrough >= -1L)
-        val warehouses = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8")) list { Warehouse(get(), get()) } else emptyList()
-        val transfers = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8")) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
-        val fx=if(version in listOf("OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8")) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
-        val currencyCash=if(version in listOf("OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8")) CurrencyCashCodec.decode(get()) else CurrencyCashBook()
-        val fxInvoices=if(version in listOf("OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8"))list{
+        val warehouses = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-25")) list { Warehouse(get(), get()) } else emptyList()
+        val transfers = if (version in listOf("OYO-BUSINESS-3","OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-25")) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
+        val fx=if(version in listOf("OYO-BUSINESS-4","OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-25")) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
+        val currencyCash=if(version in listOf("OYO-BUSINESS-5","OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-25")) CurrencyCashCodec.decode(get()) else CurrencyCashBook()
+        val fxInvoices=if(version in listOf("OYO-BUSINESS-6","OYO-BUSINESS-7","OYO-BUSINESS-8","OYO-BUSINESS-25"))list{
             val id=get();val code=get();val rate=long();val discount=long();val paid=long()
             InvoiceFx(id,code,rate,list{NativeInvoiceLine(get(),long(),long())},discount,paid)
         }else emptyList()
-        val storeOrders = if (version == "OYO-BUSINESS-8") list {
+        val storeOrders = if (version in listOf("OYO-BUSINESS-8","OYO-BUSINESS-25")) list {
             val id = get(); val customerName = get(); val customerPhone = get()
             val lines = list { StoreOrderLine(get(), get(), long().toInt(), long(), long()) }
             StoreOrder(id, customerName, customerPhone, lines, long(), long(), get(),

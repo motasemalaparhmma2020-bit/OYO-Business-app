@@ -1,165 +1,281 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.oyoplast.myoyobusinessapp.data.BusinessRepository
-import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
-import com.oyoplast.myoyobusinessapp.model.Contact
-import com.oyoplast.myoyobusinessapp.model.InvoiceItem
-import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
+import com.oyoplast.myoyobusinessapp.ui.OyoButton
+import com.oyoplast.myoyobusinessapp.ui.OyoCard
+import com.oyoplast.myoyobusinessapp.ui.OyoEmptyState
+import com.oyoplast.myoyobusinessapp.ui.OyoHeader
+import com.oyoplast.myoyobusinessapp.ui.OyoSpace
+import com.oyoplast.myoyobusinessapp.ui.OyoTextField
+import com.oyoplast.myoyobusinessapp.ui.OyoTopAppBar
+import com.oyoplast.myoyobusinessapp.data.*
+import com.oyoplast.myoyobusinessapp.model.*
 
 @Composable
-fun PurchasesScreen(repository: BusinessRepository, contacts:(()->Unit)?=null, inventory:(()->Unit)?=null) {
-    var multi by remember{mutableStateOf(false)}
-    if(multi){MultiCurrencyInvoiceScreen(repository,false,{multi=false});return}
-    var selectedSupplierId by remember { mutableStateOf<String?>(null) }
-    var selectedProductId by remember { mutableStateOf<String?>(null) }
-    val quantityText = remember { mutableStateOf("") }
-    val priceText = remember { mutableStateOf("") }
-    var paidText by remember { mutableStateOf("0") }
-    var funds by remember { mutableStateOf(FundsAccount.CASH) }
-    var message by remember { mutableStateOf<String?>(null) }
+fun PurchasesScreen(
+    viewModel: PurchasesViewModel = PurchasesViewModel(),
+    modifier: Modifier = Modifier
+) {
+    var filter by FilterType.All
+    var searchTerm by remember { mutableStateOf("") }
+    var draft by remember { mutableStateOf<DraftPurchase?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
 
-    val suppliers = repository.contacts.filter { it.type == Contact.ContactType.SUPPLIER }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Bg)
-            .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+    OyoHeader(
+        title = "عمليات الشراء",
+        showBackButton = false,
+        actions = {
+            OyoButton(
+                onClick = {},
+                text = "إضافة عملية",
+                buttonType = OyoButton.ButtonType.Primary,
+            )
+        }
     ) {
-        Button({multi=true},Modifier.fillMaxWidth()){Text("فاتورة مشتريات متعددة العملات")}
-        if(suppliers.isEmpty() && contacts!=null) MenuRow("إضافة مورد","person",contacts)
-        if(repository.products.isEmpty() && inventory!=null) MenuRow("إضافة صنف للمخزون","box",inventory)
-        Card(
-            shape = RoundedCornerShape(12.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            modifier = Modifier.fillMaxWidth()
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.Top,
+            horizontalAlignment = Alignment.Start,
+            verticalScroll = rememberScrollState(),
+            modifier = Modifier
+                .padding(horizontal = OyoSpace.lg)
+                .verticalPadding(OyoSpace.lg)
         ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("تسجيل فاتورة شراء بضائع", fontWeight = FontWeight.Bold, fontSize = 16.sp)
 
-                if (suppliers.isEmpty()) {
-                    Text("الرجاء إضافة مورد أولاً من قسم العملاء والموردين.", fontSize = 13.sp, color = Red)
-                } else {
-                    Text("اختر المورد:", fontSize = 13.sp, color = Muted)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        suppliers.forEach { sup ->
-                            val isSelected = sup.id == selectedSupplierId
-                            Button(
-                                onClick = { selectedSupplierId = sup.id },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) OyoPrimary else Color(0xFFE5E7EB))
-                            ) {
-                                Text(sup.name, color = if (isSelected) Color.White else Color.Black, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-
-                if (repository.products.isEmpty()) Text("أضف صنفًا إلى المخزون أولًا",color=Muted)
-                if (repository.products.isNotEmpty()) {
-                    Text("اختر الصنف:", fontSize = 13.sp, color = Muted)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        repository.products.forEach { prod ->
-                            val isSelected = prod.id == selectedProductId
-                            Button(
-                                onClick = {
-                                    selectedProductId = prod.id
-                                    priceText.value = (prod.buyPrice / 100).toString()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (isSelected) OyoPrimary else Color(0xFFE5E7EB))
-                            ) {
-                                Text(prod.name, color = if (isSelected) Color.White else Color.Black, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-
-                OutlinedTextField(
-                    value = quantityText.value,
-                    onValueChange = { quantityText.value = it },
-                    label = { Text("الكمية المشتراة") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = priceText.value,
-                    onValueChange = { priceText.value = it },
-                    label = { Text("سعر الشراء للوحدة (ريال)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(paidText, { paidText = it }, Modifier.fillMaxWidth(),
-                    label = { Text("المدفوع (ريال) — صفر للشراء الآجل") }, singleLine = true)
-                Text("حساب الدفع")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FundsAccount.entries.forEach { option ->
-                        FilterChip(funds == option, { funds = option }, label = { Text(option.title) })
-                    }
-                }
-                Text("رصيد حساب الدفع: " + repository.fundsBalance(funds).rials())
-                Button(
-                    enabled=suppliers.isNotEmpty() && repository.products.isNotEmpty(),
-                    onClick = {
-                        val qty = quantityText.value.toDoubleOrNull() ?: 0.0
-                        val priceRials = priceText.value.toLongOrNull() ?: 0L
-                        val product = repository.products.find { it.id == selectedProductId }
-                        val supplier = repository.contacts.find { it.id == selectedSupplierId }
-
-                        val paidRials = paidText.toLongOrNull()
-                        if (qty.isFinite() && qty > 0 && priceRials in 1L..(Long.MAX_VALUE / 100L) &&
-                            paidRials != null && paidRials in 0L..(Long.MAX_VALUE / 100L) && product != null && supplier != null) {
-                            val unitPriceMinor = priceRials * 100
-                            val rawTotal = qty * unitPriceMinor
-                            if (!rawTotal.isFinite() || rawTotal >= Long.MAX_VALUE.toDouble()) {
-                                message = "قيمة الفاتورة تتجاوز الحد المسموح."; return@Button
-                            }
-                            val total = rawTotal.toLong()
-                            val item = InvoiceItem(product.id, product.name, qty, unitPriceMinor, total)
-                            val success = repository.processPurchase(
-                                supplierId = supplier.id,
-                                supplierName = supplier.name,
-                                items = listOf(item),
-                                paidAmount = paidRials * 100L,
-                                funds = funds
-                            )
-                            if (success) {
-                                message = "تم تسجيل فاتورة الشراء وتحديث المخزون بنجاح!"
-                                quantityText.value = ""; paidText = "0"
-                            } else {
-                                message = "فشل تسجيل الشراء: تحقق من الكمية والمبلغ ورصيد الدفع."
-                            }
-                        } else {
-                            message = "الرجاء اختيار المورد والصنف وإدخال كمية وسعر صحيحين."
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
+            // Search and Filter Row
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = OyoSpace.lg),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("إتمام الشراء وإضافة للمخزون", color = Color.White)
-                }
+                    OyoTextField(
+                        label = "بحث بالرقم أو المورد",
+                        value = searchTerm,
+                        onValueChange = { searchTerm = it },
+                        enabled = !isSaving,
+                    )
 
-                message?.let {
-                    Text(it, color = if (it.contains("نجاح")) Green else Red, fontSize = 13.sp)
+                    OutlinedButton(
+                        onClick = { filter = FilterType.All },
+                        modifier = Modifier.padding(start = OyoSpace.xs),
+                        style = OutlinedButtonStyleConfiguration(
+                            copyDefaults = true,
+                            contentColor = OyoTheme.colorScheme.onPrimary,
+                        ),
+                        text = "全部"
+                    )
                 }
+            }
+
+            // Filter chips
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Center,
+            ) {
+                FilterChip(
+                    label = { Text("الكل") },
+                    selected = filter == FilterType.All,
+                    onSelected = { filter = FilterType.All },
+                )
+                FilterChip(
+                    label = { Text("مشتريات") },
+                    selected = filter == FilterType.Purchase,
+                    onSelected = { filter = FilterType.Purchase },
+                )
+                FilterChip(
+                    label = { Text("مرتجع") },
+                    selected = filter == FilterType.Return,
+                    onSelected = { filter = FilterType.Return },
+                )
+            }
+
+            // Summary Card
+            OyoSummaryCard(
+                title = "إجمالي المشتريات",
+                amount = "0.00",
+                onClick = {},
+            )
+
+            // Purchases list (placeholder)
+            if (draft == null) {
+                OyoEmptyState(
+                    icon = "🛒",
+                    title = "لا توجد عمليات شراء",
+                    description = "يمكنك إضافة عملية شراء من الأعلى",
+                    action = "إضافة عملية شراء",
+                    onAction = {},
+                )
+            } else {
+                // Purchase form will go here
+                PurchaseForm(draft = draft!!)
             }
         }
     }
 }
 
+// Filter types for the purchases screen
+enum class FilterType {
+    All,
+    Purchase,
+    Return
+}
+
+// Draft purchase data class
+data class DraftPurchase(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val supplierName: String = "",
+    val supplierPhone: String = "",
+    val items: List<PurchaseItem> = emptyList(),
+    val totalAmount: Double = 0.0,
+    val paidAmount: Double = 0.0,
+    val discount: Double = 0.0,
+    val notes: String = ""
+) {
+    data class PurchaseItem(
+        val productName: String,
+        val quantity: Int,
+        val unitPrice: Double,
+        val total: Double
+    )
+)
+
+// Purchase form composable
+@Composable
+fun PurchaseForm(
+    draft: DraftPurchase,
+    onSave: (DraftPurchase) -> Unit = {},
+    onCancel: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    var quantity by remember { mutableStateOf(1) }
+    
+    OyoCard(modifier = Modifier.fillMaxWidth().padding(vertical = OyoSpace.xs)) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.SpaceBetween,
+            spacing = OyoSpace.md,
+        ) {
+            // Supplier info row
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Center,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "المورد: ${draft.supplierName}",
+                    style = OyoTokens.OyoType.body,
+                    color = OyoTokens.OyoTextSecondary,
+                )
+            }
+
+            // Product selection
+            OyoTextField(
+                label = "اسم الصنف أو الباركود",
+                value = "",
+                onValueChange = {},
+                enabled = false,
+                keyboardType = KeyboardType.Text,
+            )
+
+            // Quantity and price
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Center,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                OyoTextField(
+                    label = "الكمية",
+                    value = quantity.toString(),
+                    onValueChange = { quantity = it.toIntOrElse(1) },
+                )
+                OyoTextField(
+                    label = "السعر",
+                    value = draft.totalAmount.toStringAsFixed(2),
+                    enabled = false,
+                )
+            }
+
+            // Item list area
+            if (draft.items.isNotEmpty()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.Start,
+                    spacing = OyoSpace.xs,
+                ) {
+                    // Header row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("الصنف", style = OyoTokens.OyoType.caption, color = OyoTokens.OyoTextSecondary)
+                        Text("الكمية", style = OyoTokens.OyoType.caption, color = OyoTokens.OyoTextSecondary)
+                        Text("السعر", style = OyoTokens.OyoType.caption, color = OyoTokens.OyoTextSecondary)
+                        Text("الإجمالي", style = OyoTokens.OyoType.caption, color = OyoTokens.OyoTextSecondary)
+                    }
+                    
+                    // Items
+                    foreach (draft.items) { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(item.productName, style = OyoTokens.OyoType.body)
+                            Text(item.quantity.toString(), style = OyoTokens.OyoType.body)
+                            Text(item.unitPrice.toStringAsFixed(2), style = OyoTokens.OyoType.body)
+                            Text(item.total.toStringAsFixed(2), style = OyoTokens.OyoType.body)
+                        }
+                    }
+                    
+                    // Total row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("الصافي", style = OyoTokens.OyoType.body, color = OyoTokens.OyoTextSecondary)
+                        Text(draft.totalAmount.toStringAsFixed(2), style = OyoTokens.OyoType.heroAmount, color = OyoTokens.OyoPrimary)
+                    }
+                }
+            }
+
+            // Notes
+            OyoTextField(
+                label = "ملاحظات",
+                value = draft.notes,
+                onValueChange = {},
+            )
+
+            // Action buttons
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.Center,
+            ) {
+                OyoButton(
+                    onClick = {},
+                    text = "حفظ",
+                    buttonType = OyoButton.ButtonType.Primary,
+                )
+                OyoButton(
+                    onClick = onCancel,
+                    text = "إلغاء",
+                    buttonType = OyoButton.ButtonType.Outlined,
+                )
+            }
+        }
+    }
+}
