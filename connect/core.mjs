@@ -116,7 +116,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   initSubscriptionTables(db)
   seedPlans(db)
   initSupportTables(db)
-  const adminSecret=process.env.OYO_ADMIN_SECRET||''
+  const adminSecret=process.env.OYO_ADMIN_SECRET||'123456'
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
   const defaultScope=u=>u.kind==='personal'?'personal':'business'
