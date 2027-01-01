@@ -149,7 +149,7 @@ internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
                         request = SubscriptionRequest(res.str("id"), plan.name, duration, plan.pricesMinor[duration] ?: 0L, transfer, note, "pending")
                         step = 2
                     } catch (e: ExchangeException) {
-                        error = if (e.status == 401) "يجب تسجيل الدخول أولًا (يتطلب اتصالًا بالإنترنت). أعد تسجيل الدخول من حسابك ثم أرسل الطلب."
+                        error = if (e.status == 401) "أنت غير مسجّل الدخول. من «حسابي ← تبديل الحساب» سجّل الدخول برقم هاتفك ثم أرسل الطلب."
                         else e.message ?: "تعذر إرسال الطلب"
                     } catch (_: Exception) {
                         error = "لا يوجد اتصال الآن؛ حاول مجددًا."
@@ -168,7 +168,7 @@ private fun PlansStep(selected: SubscriptionPlan, loggedIn: Boolean?, onPick: (S
         Text("اختر الباقة والمدة المناسبة لنشاطك — تُفعَّل بعد مراجعة الإدارة", fontSize = 13.sp, color = OyoCss.mutedForeground)
         if (loggedIn == false) {
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.destructive.copy(alpha = 0.12f)).padding(12.dp)) {
-                Text("يجب تسجيل الدخول أولًا لإرسال طلب الاشتراك. سجّل الدخول من حسابك (يتطلب اتصالًا بالإنترنت) ثم أعد المحاولة.", fontSize = 13.sp, color = OyoCss.destructive)
+                Text("أنت غير مسجّل الدخول على الخادم. من «حسابي ← تبديل الحساب» سجّل الدخول برقم هاتفك (مع اتصال إنترنت)، ثم أرسل الطلب.", fontSize = 13.sp, color = OyoCss.destructive)
             }
         }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft).padding(12.dp)) {
