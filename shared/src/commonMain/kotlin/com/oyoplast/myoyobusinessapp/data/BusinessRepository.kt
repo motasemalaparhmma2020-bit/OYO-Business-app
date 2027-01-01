@@ -1910,12 +1910,21 @@ class BusinessRepository(private val storage: BusinessStore? = null,
     }
 
     /** OYO-BRANCH-01 (B12 step 2): register an extra branch. MAIN is built in and never stored. */
-    fun addBranch(name: String): Boolean = transact(BusinessAction.BRANCH) {
+    fun addBranch(name: String, accountType: String = "business"): Boolean = transact(BusinessAction.BRANCH) {
         val clean = name.trim()
+        val type = if (accountType == "individual") "individual" else "business"
         if (clean.isEmpty() || clean.length > 60 || branches.any { it.name == clean }) return@transact false
         var next = branchRows.size + 1
         while (branchRows.any { it.id == "B" + next }) next++
-        branchRows.add(Branch("B" + next, clean))
+        branchRows.add(Branch("B" + next, clean, type, true))
+        true
+    }
+
+    fun deleteBranch(id: String): Boolean = transact(BusinessAction.BRANCH) {
+        if (id == "MAIN") return@transact false
+        if (branchRows.none { it.id == id }) return@transact false
+        if (invoices.any { it.branchId == id } || vouchers.any { it.branchId == id }) return@transact false
+        branchRows.removeAll { it.id == id }
         true
     }
 

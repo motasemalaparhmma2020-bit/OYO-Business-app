@@ -485,6 +485,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                             profile = ShopProfileStore.load(books, "business"),
                                             call = call,
                                             books = books,
+                                            repository = repository,
                                             open = ::open,
                                             onStaff = { selectedTab = 24; showStaff = true },
                                             onJournal = { selectedTab = 24; showJournal = true },

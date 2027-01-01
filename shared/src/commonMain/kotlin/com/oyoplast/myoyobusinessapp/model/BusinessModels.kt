@@ -199,7 +199,7 @@ data class ChatSession(val id: String, val title: String, val createdAt: Long, v
     val messages: List<ChatMessage>)
 
 /** OYO-BRANCH-01 (B12): an additional branch of the same business. MAIN is built in. */
-data class Branch(val id: String, val name: String)
+data class Branch(val id: String, val name: String, val accountType: String = "business", val verified: Boolean = false)
 
 /** OYO-BANK-01 (B11): a cheque is registered when received or issued, and only moves money
  *  when the bank clears it. A returned cheque leaves no trace in the ledger. */

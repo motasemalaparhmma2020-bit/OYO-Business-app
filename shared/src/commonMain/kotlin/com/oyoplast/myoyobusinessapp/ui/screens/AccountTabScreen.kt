@@ -17,8 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,9 +37,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.DeviceBooks
 import com.oyoplast.myoyobusinessapp.data.ShopProfile
 import com.oyoplast.myoyobusinessapp.data.ShopProfileStore
+import com.oyoplast.myoyobusinessapp.model.Branch
 import com.oyoplast.myoyobusinessapp.ui.ExchangeException
 import com.oyoplast.myoyobusinessapp.ui.api
 import com.oyoplast.myoyobusinessapp.ui.req
@@ -56,6 +61,7 @@ internal fun AccountTabScreen(
     profile: ShopProfile,
     call: (suspend (String) -> String)? = null,
     books: DeviceBooks? = null,
+    repository: BusinessRepository? = null,
     open: (Int) -> Unit,
     onStaff: () -> Unit,
     onJournal: () -> Unit,
@@ -77,6 +83,12 @@ internal fun AccountTabScreen(
     var devCode by remember { mutableStateOf("") }
     var otpMsg by remember { mutableStateOf("") }
     var otpBusy by remember { mutableStateOf(false) }
+
+    // الفروع.
+    var addingBranch by remember { mutableStateOf(false) }
+    var branchName by remember { mutableStateOf("") }
+    var branchType by remember { mutableStateOf("business") }
+    var branchMsg by remember { mutableStateOf("") }
 
     val scope = rememberCoroutineScope()
 
@@ -193,9 +205,37 @@ internal fun AccountTabScreen(
 
         // 3) الفروع.
         SectionCard("الفروع", "building", expanded == "branches", { expanded = if (expanded == "branches") "" else "branches" }) {
-            Text("الفرع الرئيسي", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
-            Text("إضافة فرع، مزامنة الدفاتر، وعرض أرصدة كل فرع.", fontSize = 12.5.sp, color = OyoCss.mutedForeground)
-            AccRow("إدارة الفروع والمزامنة", "building") { open(25) }
+            repository?.branches?.forEach { b ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(b.name, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.foreground)
+                        Text(
+                            (if (b.accountType == "individual") "حساب فردي" else "حساب أعمال") + if (b.verified) " · موثّق" else " · غير موثّق",
+                            fontSize = 11.5.sp, color = if (b.verified) OyoCss.success else OyoCss.mutedForeground
+                        )
+                    }
+                    if (b.id != "MAIN") {
+                        Box(Modifier.clip(RoundedCornerShape(8.dp)).background(OyoCss.destructive.copy(alpha = 0.12f))
+                            .oyoTap(onClick = {
+                                branchMsg = if (repository.deleteBranch(b.id)) "تم حذف الفرع" else "لا يمكن حذف فرع عليه مستندات"
+                            }).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text("حذف", fontSize = 12.sp, color = OyoCss.destructive, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+            if (branchMsg.isNotBlank()) Text(branchMsg, fontSize = 12.sp, color = if (branchMsg.startsWith("تم")) OyoCss.success else OyoCss.destructive)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(OyoCss.primarySoft)
+                    .oyoTap(onClick = { addingBranch = true; branchName = ""; branchType = "business"; branchMsg = "" })
+                    .padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("إضافة فرع", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                }
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(OyoCss.primarySoft)
+                    .oyoTap(onClick = { open(25) }).padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("القوائم الموحّدة", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OyoCss.primary)
+                }
+            }
         }
 
         // 4) الإعدادات.
@@ -236,6 +276,27 @@ internal fun AccountTabScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+    }
+
+    if (addingBranch) {
+        AlertDialog(onDismissRequest = { addingBranch = false }, title = { Text("إضافة فرع") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(branchName, { branchName = it.take(60) }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("اسم الفرع") })
+                    Text("نوع الحساب", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OyoChip("أعمال", branchType == "business") { branchType = "business" }
+                        OyoChip("فردي", branchType == "individual") { branchType = "individual" }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = branchName.isNotBlank(), onClick = {
+                    branchMsg = if (repository?.addBranch(branchName, branchType) == true) "تمت إضافة الفرع وتوثيقه" else "تعذرت الإضافة (اسم فارغ أو مكرر)"
+                    addingBranch = false
+                }) { Text("حفظ") }
+            },
+            dismissButton = { TextButton(onClick = { addingBranch = false }) { Text("إلغاء") } })
     }
 }
 

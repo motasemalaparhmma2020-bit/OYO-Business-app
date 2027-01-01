@@ -36,7 +36,7 @@ internal data class BusinessSnapshot(
  */
 internal object BusinessSnapshotCodec {
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-24")
+        put("OYO-BUSINESS-25")
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -105,7 +105,7 @@ internal object BusinessSnapshotCodec {
             put(c.number); put(c.dueDate); put(c.bankAccount); put(c.timestamp)
             nullable(c.clearedAt?.toString()); nullable(c.returnedAt?.toString()); put(c.returnReason)
         }
-        list(state.branches) { b -> put(b.id); put(b.name) }
+        list(state.branches) { b -> put(b.id); put(b.name); put(b.accountType); put(if (b.verified) 1L else 0L) }
         list(state.costCenters) { k -> put(k.id); put(k.name) }
         list(state.journalActors) { m -> put(m.entryId); put(m.actor) }
         list(state.chats) { ch ->
@@ -207,7 +207,8 @@ internal object BusinessSnapshotCodec {
             Cheque(get(), long() == 1L, nullable(), nullable(), long(), get(), long(), get(), long(),
                 nullable()?.toLongOrNull(), nullable()?.toLongOrNull(), get())
         } else emptyList()
-        val branches = if (v >= 18) list { Branch(get(), get()) } else emptyList()
+        val branches = if (v >= 25) list { Branch(get(), get(), get(), long() == 1L) }
+            else if (v >= 18) list { Branch(get(), get()) } else emptyList()
         val costCenters = if (v >= 20) list { CostCenter(get(), get()) } else emptyList()
         val journalActors = if (v >= 21 && !legacyActor) list { ActorMark(get(), get()) } else emptyList()
         val chats = if (v >= 23) list {
