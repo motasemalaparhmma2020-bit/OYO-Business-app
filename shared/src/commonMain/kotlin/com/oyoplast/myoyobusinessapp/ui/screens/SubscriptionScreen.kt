@@ -93,10 +93,20 @@ internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
     var request by remember { mutableStateOf<SubscriptionRequest?>(null) }
     var submitting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var loggedIn by remember { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
     val nativePicker = LocalOyoProofPicker.current
     val browserPicker = platformProofPicker()
     val pickProof = nativePicker ?: browserPicker
+
+    // تحقق من تسجيل الدخول (يتطلب الاشتراك جلسة خادم).
+    LaunchedEffect(call) {
+        loggedIn = if (call == null) null else try {
+            api(call, req("subscriptionStatus")); true
+        } catch (e: ExchangeException) {
+            if (e.status == 401) false else null
+        } catch (_: Exception) { null }
+    }
 
     // عند فتح حالة الطلب، اسحب الحالة الفعلية من الخادم.
     LaunchedEffect(step, call) {
@@ -120,7 +130,7 @@ internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
     }
 
     when (step) {
-        0 -> PlansStep(selected = plan, onPick = { plan = it; step = 1 })
+        0 -> PlansStep(selected = plan, loggedIn = loggedIn, onPick = { plan = it; step = 1 })
         1 -> OrderStep(plan, duration, onDuration = { duration = it }, transfer, onTransfer = { transfer = it },
             note, onNote = { note = it }, proof, onProof = { proof = it }, pickProof = pickProof,
             submitting = submitting, error = error, onBack = { step = 0 }, onSubmit = {
@@ -152,10 +162,15 @@ internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
 }
 
 @Composable
-private fun PlansStep(selected: SubscriptionPlan, onPick: (SubscriptionPlan) -> Unit) {
+private fun PlansStep(selected: SubscriptionPlan, loggedIn: Boolean?, onPick: (SubscriptionPlan) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("الاشتراك", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
         Text("اختر الباقة والمدة المناسبة لنشاطك — تُفعَّل بعد مراجعة الإدارة", fontSize = 13.sp, color = OyoCss.mutedForeground)
+        if (loggedIn == false) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.destructive.copy(alpha = 0.12f)).padding(12.dp)) {
+                Text("يجب تسجيل الدخول أولًا لإرسال طلب الاشتراك. سجّل الدخول من حسابك (يتطلب اتصالًا بالإنترنت) ثم أعد المحاولة.", fontSize = 13.sp, color = OyoCss.destructive)
+            }
+        }
         Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft).padding(12.dp)) {
             Text("اشتراكك الحالي: باقة المحاسبي — سنوي · ينتهي 2026-12-31", fontSize = 12.5.sp, color = OyoCss.primary)
         }
