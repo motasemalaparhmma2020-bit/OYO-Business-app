@@ -327,7 +327,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         var directoryOrigin by remember { mutableStateOf(6) }
                         // Compose mirrors Row order in RTL, so keep the reference's semantic order here.
                         val nav=listOf(OyoTab(0,"الرئيسية","home"),OyoTab(46,"الحسابات","wallet"),
-                            OyoTab(5,"التقارير","chart"),OyoTab(15,"حسابي","more"))
+                            OyoTab(5,"التقارير","chart"),OyoTab(6,"حسابي","more"))
                         val stockAlerts=repository.products.filter { it.stockQuantity<=it.minimumStock }
                         // Notification bell: entries are derived from the live book and persisted
                         // device events; read state is stored per book scope on this device.
@@ -424,7 +424,7 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                 }
                                 // The selling flow owns its blue header, exactly like the reference.
                                 if (tab != 1 && tab != 35 && tab !in listOf(3, 11, 12)) OyoHeader(
-                                    title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 -> "حسابي"; tab == 15 -> "حسابي"; else -> titles[tab] },
+                                    title = when { showBackup -> "النسخ الاحتياطي"; tab == 0 -> greeting; tab == 6 -> "حسابي"; tab == 15 -> "الخدمات"; else -> titles[tab] },
                                     subtitle = shopName,
                                     subtitleChevron = !showBackup && !staff,
                                     onSubtitleClick = if (!showBackup && !staff) ({ showShops = true }) else null,
@@ -483,6 +483,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                                         6 -> AccountTabScreen(
                                             shopName = shopName,
                                             profile = ShopProfileStore.load(books, "business"),
+                                            call = call,
+                                            books = books,
                                             open = ::open,
                                             onStaff = { selectedTab = 24; showStaff = true },
                                             onJournal = { selectedTab = 24; showJournal = true },

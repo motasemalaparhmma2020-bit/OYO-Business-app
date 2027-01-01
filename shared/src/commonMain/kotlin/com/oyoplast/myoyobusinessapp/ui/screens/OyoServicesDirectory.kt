@@ -70,7 +70,7 @@ internal val OyoDirectoryServices = listOf(
     OyoHomeService("reconcile", "التسوية البنكية", "bank", 43),
     OyoHomeService("quotes", "عروض الأسعار وأوامر الشراء", "clipboard", 44),
     OyoHomeService("vouchers", "سند قبض وصرف", "receipt", 45),
-    OyoHomeService("subscription", "الاشتراك", "star", 47),
+    OyoHomeService("subscription", "الاشتراك", "spark", 47),
     OyoHomeService("support", "الدعم", "support", 48),
 )
 
