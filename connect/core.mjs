@@ -646,7 +646,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       }
       check(route==='/connect/api'&&req.method==='POST'&&req.headers.origin===origin&&req.headers['content-type']==='application/json','طلب غير مصرح',403)
       const chunks=[];let size=0
-      for await(const c of req){size+=c.length;check(size<=(u?17000000:12000));chunks.push(c)}
+      for await(const c of req){size+=c.length;check(size<=(u?17000000:12000), u?'الطلب كبير جدًا':'سجّل الدخول أولًا لإرسال طلب بحجم أكبر', u?413:401);chunks.push(c)}
       let b
       try{b=JSON.parse(Buffer.concat(chunks).toString())}catch{check(false)}
       check(b&&typeof b.op==='string')

@@ -139,7 +139,8 @@ internal fun SubscriptionScreen(call: (suspend (String) -> String)? = null) {
                         request = SubscriptionRequest(res.str("id"), plan.name, duration, plan.pricesMinor[duration] ?: 0L, transfer, note, "pending")
                         step = 2
                     } catch (e: ExchangeException) {
-                        error = e.message ?: "تعذر إرسال الطلب"
+                        error = if (e.status == 401) "يجب تسجيل الدخول أولًا (يتطلب اتصالًا بالإنترنت). أعد تسجيل الدخول من حسابك ثم أرسل الطلب."
+                        else e.message ?: "تعذر إرسال الطلب"
                     } catch (_: Exception) {
                         error = "لا يوجد اتصال الآن؛ حاول مجددًا."
                     } finally { submitting = false }
