@@ -126,6 +126,7 @@ internal fun Glyph(kind: String, color: Color = OyoCss.primary, modifier: Modifi
             "backup" -> { drawOval(color,p(3f,2f),Size(18*u,6*u),style=Stroke(w)); line(3f,5f,3f,20f); line(21f,5f,21f,11f); drawArc(color,0f,180f,false,p(3f,16f),Size(12*u,6*u),style=Stroke(w)); drawArc(color,-90f,270f,false,p(12f,13f),Size(10*u,9*u),style=Stroke(w)); poly(13f,11f,12f,16f,17f,16f) }
             "spark" -> { poly(10f, 2f, 12.8f, 9f, 20f, 12f, 12.8f, 14.5f, 10f, 22f, 7.4f, 14.5f, 1f, 12f, 7.4f, 9f, close = true); line(19f, 1f, 19f, 7f); line(16f, 4f, 22f, 4f) }
             "scan" -> { for (x in listOf(3f, 5f, 9f, 12f, 16f, 18f, 21f)) line(x, 4f, x, 18f); line(4f, 21f, 20f, 21f) }
+            "camera" -> { rect(3f, 7f, 18f, 14f); poly(8f, 7f, 10f, 4f, 14f, 4f, 16f, 7f); circle(12f, 14f, 4.5f); circle(12f, 14f, 2.2f) }
             "store" -> { poly(2f, 10f, 5f, 3f, 19f, 3f, 22f, 10f, close = true); poly(4f, 11f, 4f, 21f, 20f, 21f, 20f, 11f); rect(9f, 14f, 6f, 7f, 0f); line(10f, 3f, 9f, 10f); line(14f, 3f, 15f, 10f) }
             "box" -> { poly(3f, 7f, 12f, 2f, 21f, 7f, 21f, 17f, 12f, 22f, 3f, 17f, close = true); poly(3f, 7f, 12f, 12f, 21f, 7f); line(12f, 12f, 12f, 22f); line(7.5f, 4.5f, 16.5f, 9.5f) }
             "home" -> poly(2f, 11f, 12f, 2f, 22f, 11f, 22f, 22f, 15f, 22f, 15f, 15f, 9f, 15f, 9f, 22f, 2f, 22f, close = true)

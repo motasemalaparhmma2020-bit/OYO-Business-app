@@ -103,7 +103,7 @@ fun PurchaseInvoiceScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Glyph("scan", Color(0xFF1677FF), Modifier.size(16.dp))
+                    Glyph("camera", Color(0xFF1677FF), Modifier.size(16.dp))
                     Text("صورة المستند مرفقة", fontSize = 12.sp, color = Color(0xFF1677FF), fontWeight = FontWeight.SemiBold)
                 }
             }
@@ -228,7 +228,7 @@ private fun TopBar(ui: PurchaseUi, onAction: (PurchaseAction) -> Unit) {
     ) {
         // RTL: first child sits on the right — save (493→523px)، title beside the back arrow (97→167px)، back (27→46px).
         BarIcon("save", ui.canSave) { onAction(PurchaseAction.Save) }
-        BarIcon("scan", !ui.readOnly) { onAction(PurchaseAction.PickImage) }
+        BarIcon("camera", !ui.readOnly) { onAction(PurchaseAction.PickImage) }
         Text(
             if (ui.title.isNotBlank()) ui.title else if (ui.isReturn) "مرتجع شراء" else if (ui.credit) "شراء آجل" else "شراء نقدي",
             Modifier.weight(1f).padding(end = 34.dp),
