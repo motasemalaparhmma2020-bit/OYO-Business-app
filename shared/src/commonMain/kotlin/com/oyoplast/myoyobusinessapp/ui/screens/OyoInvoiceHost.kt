@@ -20,6 +20,8 @@ import com.oyoplast.myoyobusinessapp.model.Invoice
 import com.oyoplast.myoyobusinessapp.model.InvoiceItem
 import com.oyoplast.myoyobusinessapp.model.Product
 import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
+import com.oyoplast.myoyobusinessapp.ui.LocalOyoProofPicker
+import com.oyoplast.myoyobusinessapp.ui.platformProofPicker
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
@@ -66,6 +68,10 @@ internal fun OyoInvoiceHost(
     var sending by remember { mutableStateOf(false) }
     var discountMinor by remember(key) { mutableStateOf(existing?.discount ?: 0L) }
     var showDiscount by remember { mutableStateOf(false) }
+    var proof by remember(key) { mutableStateOf("") }
+    val nativePicker = LocalOyoProofPicker.current
+    val browserPicker = platformProofPicker()
+    val pickProof = nativePicker ?: browserPicker
 
     val party = repository.contacts.firstOrNull { it.id == partyId }
     val partyRequired = !sale || credit
@@ -83,7 +89,7 @@ internal fun OyoInvoiceHost(
         paidMinor in 0L..total && (!partyRequired || party != null)
 
     fun clearForm() {
-        items = emptyList(); partyId = null; notes = ""; number = ""; paidInput = ""
+        items = emptyList(); partyId = null; notes = ""; number = ""; paidInput = ""; proof = ""
     }
 
     fun saveLocally(chosen: Contact?, totalMinor: Long) {
@@ -139,6 +145,7 @@ internal fun OyoInvoiceHost(
         notice = notice,
         suggestions = suggestions,
         readOnly = readOnly,
+        proof = proof,
         title = (if (isReturn) (if (sale) "مرتجع بيع " else "مرتجع شراء ") else (if (sale) "بيع " else "شراء ")) + (if (credit) "آجل" else "نقدي"),
         partnerCaption = if (sale) "العميل" else "المورد",
         partnerPlaceholder = if (sale) "اختر العميل" else "اختر المورد"
@@ -190,7 +197,7 @@ internal fun OyoInvoiceHost(
                                 notice = null
                                 scope.launch {
                                     val result = sendInvoiceDoc(send, books?.let { DocOutbox(it) }, newDocUuid(), phone,
-                                        if (sale) "sale" else "buy", doc, note = notes.trim().take(300))
+                                        if (sale) "sale" else "buy", doc, note = notes.trim().take(300), proof = proof)
                                     when (result) {
                                         is InvoiceSendResult.Sent -> {
                                             notice = "أُرسلت فاتورة " + (if (sale) "البيع" else "الشراء") + " إلى " + result.peerName + " — تُقيَّد في الدفاترين بعد موافقته."
@@ -214,7 +221,9 @@ internal fun OyoInvoiceHost(
                     PurchaseAction.PickWarehouse -> error = "اختيار المخزن يحتاج اعتمادًا"
                     PurchaseAction.PickCurrency -> error = "اختيار العملة يحتاج اعتمادًا"
                     PurchaseAction.PickDate -> error = "تغيير التاريخ غير مدعوم: دالة الترحيل لا تستقبل تاريخًا"
-                    PurchaseAction.PickImage -> error = "إرفاق صورة يحتاج اعتمادًا"
+                    PurchaseAction.PickImage -> if (pickProof != null) {
+                        pickProof { d -> if (d.isNotBlank()) { proof = d; error = null } }
+                    } else error = "التقاط الصورة غير متاح على هذه المنصة"
                     PurchaseAction.Print, PurchaseAction.Pdf, PurchaseAction.Thermal ->
                         error = "الطباعة غير متاحة قبل حفظ الفاتورة"
                     PurchaseAction.Share, PurchaseAction.Sms, PurchaseAction.WhatsApp ->

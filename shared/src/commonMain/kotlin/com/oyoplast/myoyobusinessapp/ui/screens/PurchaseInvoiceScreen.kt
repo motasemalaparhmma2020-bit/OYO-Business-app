@@ -76,7 +76,9 @@ data class PurchaseUi(
     // OYO-LOOK-04: اقتراحات الأصناف أثناء الكتابة (اختيار حر).
     val suggestions: List<String> = emptyList(),
     // OYO-LOOK-05: فاتورة محفوظة تُفتح بنفس الواجهة للعرض فقط.
-    val readOnly: Boolean = false
+    val readOnly: Boolean = false,
+    // OYO-AI-01: صورة المستند الملتقطة (JPEG data URL) لحفظها محليًا مع الفاتورة.
+    val proof: String = ""
 )
 
 enum class PurchaseAction {
@@ -95,6 +97,16 @@ fun PurchaseInvoiceScreen(
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Column(Modifier.fillMaxSize().background(Page)) {
             TopBar(ui, onAction)
+            if (ui.proof.isNotBlank()) {
+                Row(
+                    Modifier.fillMaxWidth().background(Color(0xFFEAF2FF)).padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Glyph("scan", Color(0xFF1677FF), Modifier.size(16.dp))
+                    Text("صورة المستند مرفقة", fontSize = 12.sp, color = Color(0xFF1677FF), fontWeight = FontWeight.SemiBold)
+                }
+            }
             Spacer(Modifier.height(2.dp))
             // بطاقة البيانات: 44 + 26 + 40 + 40 = 150dp + 6dp حشوة = 156dp (كما في اللقطة 107→341px).
             Column(
@@ -216,6 +228,7 @@ private fun TopBar(ui: PurchaseUi, onAction: (PurchaseAction) -> Unit) {
     ) {
         // RTL: first child sits on the right — save (493→523px)، title beside the back arrow (97→167px)، back (27→46px).
         BarIcon("save", ui.canSave) { onAction(PurchaseAction.Save) }
+        BarIcon("scan", !ui.readOnly) { onAction(PurchaseAction.PickImage) }
         Text(
             if (ui.title.isNotBlank()) ui.title else if (ui.isReturn) "مرتجع شراء" else if (ui.credit) "شراء آجل" else "شراء نقدي",
             Modifier.weight(1f).padding(end = 34.dp),

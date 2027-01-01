@@ -119,15 +119,17 @@ internal suspend fun sendInvoiceDoc(
     kind: String,
     invoice: DocInvoice,
     note: String = "",
-    authorScope: String = "business"
+    authorScope: String = "business",
+    proof: String = ""
 ): InvoiceSendResult {
     if (kind != "sale" && kind != "buy") return InvoiceSendResult.Failed("نوع الفاتورة غير صالح")
     val memo = note.replace("\n", " ").trim().take(300)
+    val proofData = proof.takeIf { it.startsWith("data:image/jpeg;base64,") && it.length <= QueuedDoc.MAX_PROOF_CHARS }.orEmpty()
     fun queue(): InvoiceSendResult {
         val queued = QueuedDoc(
             id = docId, toPhone = toPhone, kind = kind, amount = invoice.amount,
             method = "credit", reference = "", note = memo, authorScope = authorScope,
-            createdAt = Clock.System.now().toEpochMilliseconds(), items = invoice.lines
+            createdAt = Clock.System.now().toEpochMilliseconds(), items = invoice.lines, proof = proofData
         )
         return if (outbox != null && outbox.enqueue(queued)) InvoiceSendResult.Queued(docId)
         else InvoiceSendResult.Failed("تعذر الاتصال وحفظ الفاتورة في الطابور؛ أعد المحاولة.")
@@ -149,6 +151,7 @@ internal suspend fun sendInvoiceDoc(
             put("reference", "")
             put("note", memo)
             put("authorScope", authorScope)
+            if (proofData.isNotBlank()) put("proof", proofData)
             put("items", buildJsonArray {
                 for (line in invoice.lines) add(buildJsonObject {
                     put("name", line.name)
