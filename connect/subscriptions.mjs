@@ -1,8 +1,17 @@
 // OYO subscription & payments subsystem.
 // Runs inside the existing Node service (core.mjs) and uses the same SQLite db.
 import { randomBytes, createHash } from 'node:crypto'
+import { Buffer } from 'node:buffer'
 
 const hash = s => createHash('sha256').update(String(s)).digest('hex')
+
+// Payment-proof validation matches the exchange system: a JPEG data URL only.
+function imageProof(check, data) {
+  check(typeof data === 'string' && data.length <= 2800000 && /^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(data), 'صورة الإثبات غير صالحة')
+  const b = Buffer.from(data.split(',')[1], 'base64')
+  check(b.length > 10 && b.readUInt16BE() === 65496, 'صورة الإثبات غير صالحة')
+  return b.length
+}
 
 // Prices in minor units (1/100 riyal). Kept in sync with the client app.
 export const SEED_PLANS = [
@@ -37,6 +46,10 @@ export function initSubscriptionTables(db) {
       created_by TEXT, created INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS admin_sessions(token TEXT PRIMARY KEY, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS sub_proofs(
+      request_id TEXT PRIMARY KEY REFERENCES sub_requests(id),
+      digest TEXT NOT NULL, data TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS sub_audit(
       seq INTEGER PRIMARY KEY AUTOINCREMENT, actor TEXT, action TEXT,
       entity TEXT, entity_id TEXT, before TEXT, after TEXT, created INTEGER NOT NULL
@@ -63,12 +76,21 @@ export function subSubmit(q, tx, check, u, b) {
   check([3, 6, 12].includes(b.months), 'مدة غير صالحة')
   const plan = q('SELECT * FROM sub_plans WHERE code=? AND active=1').get(b.plan)
   check(plan, 'باقة غير متاحة')
+  const proof = typeof b.proof === 'string' ? b.proof.trim() : ''
+  let proofDigest = null, proofSize = 0
+  if (proof) {
+    proofSize = imageProof(check, proof)
+    proofDigest = hash(proof)
+    check(!q('SELECT 1 FROM sub_proofs WHERE digest=?').get(proofDigest), 'سبق استخدام هذا الإثبات', 409)
+  }
   const id = 'SUB-' + randomBytes(4).toString('hex').toUpperCase()
   const now = Date.now()
   const price = planPrice(plan, b.months)
   tx(() => {
     q('INSERT INTO sub_requests(id,uid,plan,months,price,transfer,note,status,created,changed) VALUES(?,?,?,?,?,?,?,?,?,?)')
       .run(id, u.id, b.plan, b.months, price, String(b.transfer || '').slice(0, 120), String(b.note || '').slice(0, 500), 'pending', now, now)
+    if (proof) q('INSERT INTO sub_proofs(request_id,digest,data,size,created) VALUES(?,?,?,?,?)')
+      .run(id, proofDigest, proof, proofSize, now)
   })
   return { id, status: 'pending' }
 }
@@ -103,7 +125,16 @@ export function admin(q, check, b) {
 
 export function adminRequests(q, check, b) {
   admin(q, check, b)
-  return q('SELECT r.*, u.phone, u.name FROM sub_requests r JOIN users u ON u.id=r.uid ORDER BY r.created DESC').all()
+  return q(`SELECT r.*, u.phone, u.name,
+    (SELECT COUNT(*) FROM sub_proofs p WHERE p.request_id=r.id) AS has_proof
+    FROM sub_requests r JOIN users u ON u.id=r.uid ORDER BY r.created DESC`).all()
+}
+
+export function adminProof(q, check, b) {
+  admin(q, check, b)
+  const p = q('SELECT data FROM sub_proofs WHERE request_id=?').get(b.id)
+  check(p, 'لا يوجد إثبات مرفق لهذا الطلب', 404)
+  return { mime: 'image/jpeg', data: p.data }
 }
 
 export function adminDecide(q, tx, check, b, notifyFn, pushFn) {

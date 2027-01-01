@@ -2,7 +2,7 @@ import {Buffer} from 'node:buffer'
 import {firebaseCerts, verifyFirebaseIdToken} from './firebase-auth.mjs'
 import {getVapid} from './webpush.mjs'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
-import {initSubscriptionTables, seedPlans, subPlans, subSubmit, subStatus, adminLogin, adminRequests, adminDecide, adminSubscriptions, adminPlans, adminDiscounts, adminPayments, adminReports} from './subscriptions.mjs'
+import {initSubscriptionTables, seedPlans, subPlans, subSubmit, subStatus, adminLogin, adminRequests, adminDecide, adminSubscriptions, adminPlans, adminDiscounts, adminPayments, adminReports, adminProof} from './subscriptions.mjs'
 import {initSupportTables, supportTickets, supportOpen, supportMessages, supportSend, adminTickets, adminSupportMessages, adminSupportReply, adminSupportClose} from './support.mjs'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 export function check(ok,message='بيانات غير صالحة',status=400){
@@ -657,6 +657,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       if(b.op==='subscriptionStatus')return ok(subStatus(q,check,u))
       if(b.op==='adminLogin')return ok(adminLogin(q,tx,check,adminSecret,b))
       if(b.op==='adminRequests')return ok(adminRequests(q,check,b))
+      if(b.op==='adminProof')return ok(adminProof(q,check,b))
       if(b.op==='adminDecide')return ok(adminDecide(q,tx,check,b,notify,pushEvent))
       if(b.op==='adminSubscriptions')return ok(adminSubscriptions(q,check,b))
       if(b.op==='adminPlans')return ok(adminPlans(q,check,b))
