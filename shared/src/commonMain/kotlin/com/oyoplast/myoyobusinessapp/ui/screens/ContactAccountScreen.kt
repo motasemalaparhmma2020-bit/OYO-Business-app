@@ -2,6 +2,9 @@ package com.oyoplast.myoyobusinessapp.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,7 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,6 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -76,6 +81,12 @@ internal fun oyoWhatsAppPhone(raw: String): String {
     }
 }
 
+internal fun partyLedgerRowMatches(row: ContactLedgerRow, kind: Int, periodDays: Int, now: Long): Boolean {
+    val voucher = row.label.startsWith("سند")
+    return (kind == 0 || (kind == 2) == voucher) &&
+        (periodDays == 0 || row.timestamp in (now - periodDays * 86_400_000L)..now)
+}
+
 /**
  * Full account page of a customer/supplier: balance, invoices, vouchers and the
  * running statement, printable/shared as PDF and sendable over WhatsApp.
@@ -96,8 +107,14 @@ internal fun ContactAccountScreen(
     val customer = contact.type == Contact.ContactType.CUSTOMER
     val rows = remember(repository.invoices, repository.vouchers, contact.id) { ContactLedger.rows(repository, contact) }
     val summary = remember(rows) { ContactLedger.summary(rows) }
-    val balanceLabel = if (customer) "مستحق على العميل" else "مستحق للمورد"
+    val balanceLabel = partyBalanceLabel(customer, contact.balance)
     var editing by remember(contact.id) { mutableStateOf(false) }
+    var sharing by remember(contact.id) { mutableStateOf(false) }
+    var ledgerKind by remember(contact.id) { mutableStateOf(0) }
+    var periodDays by remember(contact.id) { mutableStateOf(0) }
+    var filtersExpanded by remember(contact.id) { mutableStateOf(false) }
+    val now = Clock.System.now().toEpochMilliseconds()
+    val visibleRows = rows.filter { partyLedgerRowMatches(it, ledgerKind, periodDays, now) }
 
     fun statementText(): String = buildString {
         appendLine("كشف حساب — ${contact.name}")
@@ -137,23 +154,20 @@ internal fun ContactAccountScreen(
         Modifier.fillMaxSize().background(OyoCss.background).padding(horizontal = 16.dp),
     ) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
         ) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.weight(1f)) {
+                        OyoFormHeader("حساب ${if (customer) "العميل" else "المورد"}", onBack)
+                    }
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(OyoCss.card)
-                            .clickable(role = Role.Button, onClick = onBack),
-                        contentAlignment = Alignment.Center,
-                    ) { Glyph("chevronLeft", OyoCss.foreground, Modifier.size(20.dp)) }
-                    Text("حساب ${if (customer) "العميل" else "المورد"}", fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        color = OyoCss.foreground, modifier = Modifier.weight(1f))
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(OyoCss.card)
-                            .clickable(role = Role.Button, onClick = { editing = true }),
+                        Modifier.size(48.dp).clip(CircleShape).background(OyoCss.card)
+                            .clickable(role = Role.Button, onClick = { editing = true })
+                            .semantics { contentDescription = "تعديل بيانات الحساب" },
                         contentAlignment = Alignment.Center,
                     ) { Glyph("edit", OyoCss.foreground, Modifier.size(19.dp)) }
                 }
@@ -177,12 +191,10 @@ internal fun ContactAccountScreen(
                         }
                     }
                     HorizontalDivider(color = OyoCss.border)
-                    Column {
-                        Text(balanceLabel, fontSize = 13.sp, color = OyoCss.mutedForeground)
-                        Text(
-                            contact.balance.rials(), fontSize = 30.sp, fontWeight = FontWeight.Bold,
-                            color = if (contact.balance > 0L) OyoCss.primaryDeep else OyoCss.success,
-                        )
+                    Column(Modifier.fillMaxWidth().clip(OyoRadius.cardShape).background(OyoCss.primarySoft).padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(balanceLabel, fontSize = 14.sp, color = OyoCss.mutedForeground)
+                        Text(partyBalanceAmount(contact.balance), fontSize = 24.sp, fontWeight = FontWeight.Bold, color = OyoCss.primaryDeep)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
@@ -207,52 +219,6 @@ internal fun ContactAccountScreen(
                 }
             }
 
-            item {
-                val (stmtCard, stmtMsg) = remember(letterhead, contact, rows) {
-                    DocShareTemplate.forStatement(letterhead, contact, rows, personalDate(Clock.System.now().toEpochMilliseconds()))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (shareActions != null || documentAction != null) {
-                        BigButton(onClick = {
-                            if (shareActions != null) shareActions.print(stmtCard)
-                            else documentAction?.invoke("print", shareTitle(), statementText())
-                        }, variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
-                            Glyph("print", OyoCss.primaryDeep, Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("طباعة", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                        BigButton(onClick = {
-                            if (shareActions != null) shareActions.sharePdf(stmtCard)
-                            else documentAction?.invoke("share", shareTitle(), statementText())
-                        }, variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
-                            Glyph("share", OyoCss.primaryDeep, Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("مشاركة PDF", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                val wa = oyoWhatsAppPhone(contact.phone)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BigButton(onClick = {
-                        if (shareActions != null) shareActions.sendWhatsApp(contact.phone, stmtMsg, stmtCard)
-                        else if (wa.isNotEmpty()) uriHandler.openUri("https://wa.me/$wa?text=" + oyoUrlEncode(stmtMsg))
-                    }, variant = OyoButtonVariant.Outline, enabled = wa.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                        Glyph("share", OyoCss.success, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("إشعار واتساب", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                    BigButton(onClick = {
-                        if (shareActions != null) shareActions.sendSms(contact.phone, stmtMsg)
-                        else if (wa.isNotEmpty()) uriHandler.openUri("sms:$wa?body=" + oyoUrlEncode(stmtMsg))
-                    }, variant = OyoButtonVariant.Outline, enabled = wa.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                        Glyph("doc", OyoCss.primary, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("إشعار رسالة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
             if (onNativeDebts != null && repository.nativeDebts(contact.id).isNotEmpty()) {
                 item {
                     BigButton(onClick = onNativeDebts, variant = OyoButtonVariant.Outline) {
@@ -265,15 +231,93 @@ internal fun ContactAccountScreen(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("كشف الحساب", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
-                    Text("عدد الحركات: ${rows.size}", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                    Text("عدد الحركات: ${visibleRows.size}", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                }
+            }
+            item {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("الكل", "الفواتير", "السندات").forEachIndexed { i, label ->
+                        OyoChip(label, ledgerKind == i) { ledgerKind = i }
+                    }
+                }
+                TextButton(onClick = { filtersExpanded = !filtersExpanded }) {
+                    Text("الفترة: " + if (periodDays == 0) "كل الفترات" else "آخر $periodDays يوم")
+                    Spacer(Modifier.width(4.dp))
+                    Glyph("chevronDown", OyoCss.primary, Modifier.size(18.dp))
+                }
+                if (filtersExpanded) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0 to "كل الفترات", 7 to "آخر 7 أيام", 30 to "آخر 30 يومًا").forEach { (days, label) ->
+                            OyoChip(label, periodDays == days) { periodDays = days; filtersExpanded = false }
+                        }
+                    }
                 }
             }
 
-            if (rows.isEmpty()) {
-                item { EmptyState("لا توجد حركات لهذا الحساب", "أي فاتورة أو سند يُنشأ له سيظهر هنا مع الرصيد", "receipt") }
+            if (visibleRows.isEmpty()) {
+                item { EmptyState(
+                    if (rows.isEmpty()) "لا توجد حركات لهذا الحساب" else "لا توجد حركات مطابقة",
+                    if (rows.isEmpty()) "أي فاتورة أو سند يُنشأ له سيظهر هنا مع الرصيد" else "غيّر نوع الحركة أو الفترة",
+                    "receipt") }
             } else {
-                items(rows, key = { it.reference + ":" + it.label + ":" + it.charge + ":" + it.settle }) { row ->
+                items(visibleRows, key = { it.reference + ":" + it.label + ":" + it.charge + ":" + it.settle }) { row ->
                     LedgerRow(row)
+                }
+            }
+        }
+        if (shareActions != null || documentAction != null || oyoWhatsAppPhone(contact.phone).isNotEmpty()) {
+            BigButton(onClick = { sharing = true }, modifier = Modifier.padding(bottom = 8.dp), variant = OyoButtonVariant.Outline) {
+                Glyph("share", OyoCss.primary, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("مشاركة وطباعة الكشف الكامل", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    if (sharing) OyoSheet(onDismiss = { sharing = false }, title = "مشاركة وطباعة الكشف الكامل") {
+        Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+            val (stmtCard, stmtMsg) = remember(letterhead, contact, rows) {
+                DocShareTemplate.forStatement(letterhead, contact, rows, personalDate(Clock.System.now().toEpochMilliseconds()))
+            }
+            if (shareActions != null || documentAction != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton(onClick = {
+                        if (shareActions != null) shareActions.print(stmtCard)
+                        else documentAction?.invoke("print", shareTitle(), statementText())
+                    }, variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                        Glyph("print", OyoCss.primaryDeep, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("طباعة", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                    BigButton(onClick = {
+                        if (shareActions != null) shareActions.sharePdf(stmtCard)
+                        else documentAction?.invoke("share", shareTitle(), statementText())
+                    }, variant = OyoButtonVariant.Outline, modifier = Modifier.weight(1f)) {
+                        Glyph("share", OyoCss.primaryDeep, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("مشاركة PDF", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            val wa = oyoWhatsAppPhone(contact.phone)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BigButton(onClick = {
+                    if (shareActions != null) shareActions.sendWhatsApp(contact.phone, stmtMsg, stmtCard)
+                    else if (wa.isNotEmpty()) uriHandler.openUri("https://wa.me/$wa?text=" + oyoUrlEncode(stmtMsg))
+                }, variant = OyoButtonVariant.Outline, enabled = wa.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                    Glyph("share", OyoCss.success, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("واتساب", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                BigButton(onClick = {
+                    if (shareActions != null) shareActions.sendSms(contact.phone, stmtMsg)
+                    else if (wa.isNotEmpty()) uriHandler.openUri("sms:$wa?body=" + oyoUrlEncode(stmtMsg))
+                }, variant = OyoButtonVariant.Outline, enabled = wa.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                    Glyph("doc", OyoCss.primary, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("رسالة", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -294,10 +338,8 @@ private fun ContactEditDialog(contact: Contact, repository: BusinessRepository, 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("يتغير الاسم ورقم الهاتف فقط. الرصيد والفواتير والسندات تبقى كما هي.",
                     fontSize = 12.5.sp, color = OyoCss.mutedForeground)
-                OutlinedTextField(name, { name = it.take(120) }, label = { Text("الاسم") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(phone, { phone = it.take(30) }, label = { Text("رقم الهاتف") },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OyoFormField("الاسم", name, { name = it.take(120) })
+                OyoFormField("رقم الهاتف", phone, { phone = it.take(30) })
                 if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.5.sp)
             }
         },
@@ -342,3 +384,4 @@ private fun LedgerRow(row: ContactLedgerRow) {
         }
     }
 }
+

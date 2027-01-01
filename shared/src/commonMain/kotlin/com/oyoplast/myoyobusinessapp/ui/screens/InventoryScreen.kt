@@ -32,12 +32,16 @@ fun InventoryScreen(repository: BusinessRepository) {
 private fun WideInventoryScreen(repository: BusinessRepository) {
     var formOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Product?>(null) }
+    var query by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("all") }
+    var filter by remember { mutableStateOf(0) }
     val products = repository.products
     Column(Modifier.fillMaxSize().background(OyoCss.background).padding(16.dp)) {
         if (formOpen || editing != null) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (editing == null) "إضافة صنف جديد" else "تعديل الصنف", Modifier.weight(1f),
-                    fontSize = 20.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+            Box(Modifier.padding(bottom = 8.dp)) {
+                OyoFormHeader(if (editing == null) "إضافة صنف جديد" else "تعديل الصنف") {
+                    formOpen = false; editing = null
+                }
             }
             InventoryProductForm(editing, categories = products.map { it.category }, warehouses = repository.warehouses,
                 onCancel = { formOpen = false; editing = null },
@@ -56,16 +60,19 @@ private fun WideInventoryScreen(repository: BusinessRepository) {
                 Button(onClick = { formOpen = true }, colors = ButtonDefaults.buttonColors(containerColor = OyoPrimary),
                     shape = RoundedCornerShape(8.dp)) { Text("+ إضافة صنف جديد", color = Color.White) }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(12.dp))
+            InventoryListControls(products, query, { query = it }, category, { category = it }, filter, { filter = it })
+            val visible = inventoryRows(products, query, category, filter)
+            Spacer(Modifier.height(8.dp))
             Card(shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = Color.White),
                 elevation = CardDefaults.cardElevation(defaultElevation = 2.dp), modifier = Modifier.fillMaxSize()) {
-                if (products.isEmpty()) {
+                if (visible.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("المخزون فارغ حالياً.", color = OyoCss.mutedForeground)
+                        EmptyState("لا توجد أصناف مطابقة", "جرّب تغيير البحث أو الفلاتر", "box")
                     }
                 } else {
                     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(products, key = { it.id }) { product ->
+                        items(visible, key = { it.id }) { product ->
                             Box(Modifier.clickable { editing = product }) { ProductRow(product) }
                         }
                     }
