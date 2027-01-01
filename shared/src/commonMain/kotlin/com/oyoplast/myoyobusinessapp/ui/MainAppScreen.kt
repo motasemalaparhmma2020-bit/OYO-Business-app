@@ -68,11 +68,6 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
     var retryPerson by remember { mutableStateOf(0) }
     // Showcase mode: seeded in-memory ledger used for design review and visual comparison.
     var demoShowcase by remember { mutableStateOf(false) }
-    // First-run wizard: only on a device that has no books, no selection and never finished onboarding.
-    val freshInstall = remember(books) { books != null && runCatching {
-        books.names().isEmpty() && books.last() == null && books.setting("onboarded.v1") == null
-    }.getOrDefault(false) }
-    var onboarding by remember { mutableStateOf(freshInstall) }
     val demoRepository = remember { com.oyoplast.myoyobusinessapp.data.DemoShowcase.build() }
     var openError by remember { mutableStateOf("") }
     val primary = remember(storage, retryShop) {
@@ -253,30 +248,8 @@ fun MainAppScreen(storage: BusinessStore? = null, personalStorage: BusinessStore
                         },canEnableBook={ scope,phone -> bookEligible(scope,phone) },
                         syncEnabled=if(appMode==AppMode.PERSONAL)personalLink.syncEnabled.value else businessLink.syncEnabled.value)}
                 } else when (appMode) {
-                    AppMode.NONE -> if (showStaffLogin) StaffLoginScreen(onExit = { showStaffLogin = false }, onEntered = { showStaffLogin = false; staffDesk = it }) else if (staffDesk != null) StaffPosScreen(staffDesk!!, onExit = { staffDesk = null }) else if (onboarding && books != null && binding == "none" && !demoShowcase) {
-                        OnboardingScreen(
-                            initialName = person?.profile?.name.orEmpty(),
-                            initialPhone = person?.profile?.phone.orEmpty(),
-                            onPersonal = { _, _ ->
-                                books.saveSetting("onboarded.v1", "1")
-                                onboarding = false
-                                previousBook = active?.takeUnless { it == "personal" }
-                                active = "personal"; selectedTab = 0; showBackup = false
-                                appMode = AppMode.PERSONAL
-                            },
-                            onBusiness = { profile, _, _ ->
-                                ShopProfileStore.save(books, "business", profile)
-                                books.saveSetting("onboarded.v1", "1")
-                                books.saveSetting("design.seed.v1", "1")
-                                onboarding = false
-                                previousBook = active?.takeUnless { it == "business" }
-                                active = "business"; selectedTab = 0; showBackup = false
-                                appMode = AppMode.BUSINESS
-                            },
-                            onExisting = { onboarding = false },
-                        )
-                    } else ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
-                        books.takeIf { binding=="none" }, onOnboarding = { onboarding = true }, onOpenDesk = { staffDesk = it }, onStaffLogin = { showStaffLogin = true }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
+                    AppMode.NONE -> if (showStaffLogin) StaffLoginScreen(onExit = { showStaffLogin = false }, onEntered = { showStaffLogin = false; staffDesk = it }) else if (staffDesk != null) StaffPosScreen(staffDesk!!, onExit = { staffDesk = null }) else ModeSelectionScreen(active,person?.profile?.name.orEmpty(),
+                        books.takeIf { binding=="none" }, onOpenDesk = { staffDesk = it }, onStaffLogin = { showStaffLogin = true }, onDemo = { demoShowcase = true; previousBook = active; active = "demo"; selectedTab = 0; showBackup = false; appMode = AppMode.BUSINESS }) { id ->
                         demoShowcase=false; previousBook=active?.takeUnless { it=="personal" }
                         active=id
                         selectedTab=0
