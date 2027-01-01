@@ -112,10 +112,12 @@ async function loadRequests(){
   document.getElementById('reqTable').querySelector('tbody').innerHTML = rows.map(r=>`<tr>
     <td>${r.name||''}</td><td dir="ltr">${r.phone||''}</td><td>${planName(r.plan)}</td><td>${monthLabel(r.months)}</td><td class="money">${rials(r.price)}</td><td dir="ltr">${r.transfer||'—'}</td><td>${r.note||''}</td>
     <td><span class="badge b ${statusBadge(r.status)[0]}">${statusBadge(r.status)[1]}</span></td>
-    <td>${r.status==='pending'?`<button class="btn p" onclick="decide('${r.id}','approved')">موافقة</button> <button class="btn d" onclick="reject('${r.id}')">رفض</button>`:'—'}</td></tr>`).join('')
+    <td>${r.status==='pending'?`<button class="btn p" onclick="decide('${r.id}','approved')">موافقة</button> <button class="btn d" onclick="reject('${r.id}')">رفض</button>`:'—'}${r.has_proof?` <button class="btn g" onclick="showProof('${r.id}')">📎 الإثبات</button>`:''}</td></tr>`).join('')
 }
 async function decide(id, action){ await api('adminDecide',{id, action}); loadRequests(); loadSubs(); loadReports() }
 async function reject(id){ const n=prompt('سبب الرفض:'); if(!n)return; await api('adminDecide',{id, action:'rejected', reviewNote:n}); loadRequests(); loadReports() }
+async function showProof(id){ const p=await api('adminProof',{id}); document.getElementById('proofImg').src=p.data; document.getElementById('proofModal').style.display='flex' }
+function closeProof(){ document.getElementById('proofModal').style.display='none'; document.getElementById('proofImg').src='' }
 async function loadSubs(){
   const rows = await api('adminSubscriptions')
   document.getElementById('subsTable').querySelector('tbody').innerHTML = rows.map(s=>`<tr><td>${s.name||''}</td><td dir="ltr">${s.phone||''}</td><td>${planName(s.plan)}</td><td>${monthLabel(s.months)}</td><td>${date(s.end)}</td><td><span class="badge b ${statusBadge(s.status)[0]}">${statusBadge(s.status)[1]}</span></td></tr>`).join('')
@@ -141,5 +143,11 @@ async function loadReports(){
 }
 if(token) show()
 </script>
+<div id="proofModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99;align-items:center;justify-content:center;padding:20px" onclick="closeProof()">
+  <div style="background:#fff;border-radius:14px;max-width:90vw;max-height:90vh;overflow:auto;padding:12px" onclick="event.stopPropagation()">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>إثبات الدفع</b><button class="btn d" onclick="closeProof()">إغلاق</button></div>
+    <img id="proofImg" alt="إثبات الدفع" style="max-width:100%;max-height:75vh;display:block">
+  </div>
+</div>
 </body>
 </html>
