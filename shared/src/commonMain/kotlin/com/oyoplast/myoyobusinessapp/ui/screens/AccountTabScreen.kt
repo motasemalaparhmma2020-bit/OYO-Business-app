@@ -74,6 +74,7 @@ internal fun AccountTabScreen(
     var shop by remember { mutableStateOf(profile.shopName.ifBlank { shopName }) }
     var phone by remember { mutableStateOf(profile.shopPhone) }
     var activity by remember { mutableStateOf(profile.activity) }
+    var address by remember { mutableStateOf(profile.area.ifBlank { profile.district }) }
     var saveMsg by remember { mutableStateOf("") }
     var saveBusy by remember { mutableStateOf(false) }
 
@@ -101,6 +102,7 @@ internal fun AccountTabScreen(
             shop = p.str("shopName").ifBlank { p.str("name").ifBlank { shop } }
             phone = p.str("shopPhone").ifBlank { phone }
             activity = p.str("activity").ifBlank { activity }
+            address = p.str("address").ifBlank { address }
             verified = p.str("phoneVerified") == "true"
         } catch (_: Exception) {}
     }
@@ -111,7 +113,7 @@ internal fun AccountTabScreen(
             try {
                 api(call, req("profileUpdate") {
                     put("name", ownerName); put("ownerName", ownerName); put("shopName", shop)
-                    put("shopPhone", phone); put("activity", activity)
+                    put("shopPhone", phone); put("activity", activity); put("address", address)
                 })
                 saveMsg = "تم الحفظ"
             } catch (e: ExchangeException) {
@@ -121,7 +123,7 @@ internal fun AccountTabScreen(
         }
         // يُحفظ محليًا دائمًا حتى دون جلسة خادم.
         ShopProfileStore.save(books, "business", profile.copy(
-            ownerName = ownerName, shopName = shop, shopPhone = phone, activity = activity))
+            ownerName = ownerName, shopName = shop, shopPhone = phone, activity = activity, area = address))
         if (call == null) saveMsg = "حُفظ محليًا (سجّل الدخول للمزامنة)"
     }
     fun requestOtp() {
@@ -174,6 +176,7 @@ internal fun AccountTabScreen(
             AccField("اسم المالك", ownerName) { ownerName = it }
             AccField("اسم المحل", shop) { shop = it }
             AccField("رقم الهاتف", phone) { phone = it }
+            AccField("العنوان", address) { address = it }
             AccField("النشاط التجاري", activity) { activity = it }
             if (saveMsg.isNotBlank()) Text(saveMsg, fontSize = 12.sp, color = if (saveMsg.startsWith("تم")) OyoCss.success else OyoCss.destructive)
             Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(if (saveBusy) OyoCss.mutedForeground else OyoCss.primary)

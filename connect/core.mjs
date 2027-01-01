@@ -123,7 +123,7 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   const defaultScope=u=>u.kind==='personal'?'personal':'business'
   // OYO-ONBOARD-01: subscriber shop profile (public directory data), idempotent migration.
   {const have=new Set(q('PRAGMA table_info(users)').all().map(c=>c.name))
-   for(const c of ['activity','activity_type','shop_name','owner_name','shop_phone','country','governorate','district','azla','area','market','phone_verified'])
+   for(const c of ['activity','activity_type','shop_name','owner_name','shop_phone','country','governorate','district','azla','area','market','phone_verified','address'])
      if(!have.has(c))q('ALTER TABLE users ADD COLUMN '+c+' TEXT').run()}
   // OYO-STAFF-02: owner approval state for cashier sales (additive, idempotent).
   {const have=new Set(q('PRAGMA table_info(staff_sales)').all().map(r=>r.name))
@@ -813,15 +813,16 @@ if(b.op==='supportTickets')return ok(supportTickets(q,check,u))
         check(u,'سجّل الدخول أولًا',401)
         return ok({phone:u.phone,name:u.name,kind:u.kind,shopName:u.shop_name||'',ownerName:u.owner_name||'',
           shopPhone:u.shop_phone||'',activity:u.activity||'',activityType:u.activity_type||'',governorate:u.governorate||'',
-          district:u.district||'',azla:u.azla||'',area:u.area||'',market:u.market||'',phoneVerified:u.phone_verified==='1'})
+          district:u.district||'',azla:u.azla||'',area:u.area||'',market:u.market||'',phoneVerified:u.phone_verified==='1',
+          address:u.address||''})
       }
       if(b.op==='profileUpdate'){
         check(u,'سجّل الدخول أولًا',401)
         const pick=(v,max)=>typeof v==='string'?v.trim().slice(0,max):''
-        q('UPDATE users SET name=?,owner_name=?,shop_name=?,shop_phone=?,activity=?,governorate=?,district=?,area=?,market=? WHERE id=?')
+        q('UPDATE users SET name=?,owner_name=?,shop_name=?,shop_phone=?,activity=?,governorate=?,district=?,area=?,market=?,address=? WHERE id=?')
           .run(pick(b.name,60)||u.name,pick(b.ownerName,60)||u.owner_name,pick(b.shopName,60)||u.shop_name,
                pick(b.shopPhone,30)||u.shop_phone,pick(b.activity,60)||u.activity,pick(b.governorate,40)||u.governorate,
-               pick(b.district,40)||u.district,pick(b.area,40)||u.area,pick(b.market,40)||u.market,u.id)
+               pick(b.district,40)||u.district,pick(b.area,40)||u.area,pick(b.market,40)||u.market,pick(b.address,120)||u.address,u.id)
         return ok({ok:true})
       }
       if(b.op==='otpRequest'){
