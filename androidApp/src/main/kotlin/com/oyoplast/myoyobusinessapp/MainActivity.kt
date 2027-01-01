@@ -34,8 +34,15 @@ class MainActivity : ComponentActivity() {
         if (!pushStarted) {
             pushStarted = true
             ConnectNotificationReceiver.schedule(this, origin)
-            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 411)
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                // Request once after an eligible session; respect refusal across Activity restarts.
+                // A user can grant the permission manually in Android's app settings.
+                val permissions = getSharedPreferences("oyo-notification-permission", MODE_PRIVATE)
+                if (!permissions.getBoolean("asked", false)) {
+                    permissions.edit().putBoolean("asked", true).apply()
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 411)
+                }
+            }
         }
         OyoConnectMessagingService.enable(this)
     }

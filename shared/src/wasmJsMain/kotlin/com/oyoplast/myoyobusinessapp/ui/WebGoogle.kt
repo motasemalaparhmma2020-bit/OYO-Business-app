@@ -51,8 +51,21 @@ private external fun jsCall3(fn: String, a: String, b: String, c: String, done: 
 @JsFun("(fn, a, done) => { const f = globalThis[fn]; if (typeof f !== 'function') { done(''); return; } f(a, done); }")
 private external fun jsCall1(fn: String, a: String, done: (String) -> Unit)
 
-@JsFun("(key, installation, done) => { const f = globalThis.oyoWebPushSubscribe; if (typeof f !== 'function') { done(''); return; } f(key, done); }")
+@JsFun("(key, done) => { const f = globalThis.oyoWebPushSubscribe; if (typeof f !== 'function') { done(''); return; } f(key, done); }")
 private external fun jsWebPushSubscribe(key: String, done: (String) -> Unit)
+
+@JsFun("() => { const f = globalThis.oyoWebPushPermission; return typeof f === 'function' ? f() : 'unavailable'; }")
+private external fun jsWebPushPermission(): String
+
+@JsFun("(done) => { const f = globalThis.oyoWebPushRequestPermission; if (typeof f !== 'function') { done('unavailable'); return; } f(done); }")
+private external fun jsWebPushRequestPermission(done: (String) -> Unit)
+
+private fun permissionState(permission: String): WebPushState = when (permission) {
+    "granted" -> WebPushState.AwaitingRegistration
+    "default" -> WebPushState.PermissionRequired
+    "denied" -> WebPushState.Blocked
+    else -> WebPushState.Unavailable
+}
 
 @JsFun("() => { try { let v = globalThis.localStorage.getItem('oyo.push.installation'); if (!v) { v = crypto.randomUUID(); globalThis.localStorage.setItem('oyo.push.installation', v); } return v; } catch (e) { return ''; } }")
 private external fun jsPushInstallation(): String
@@ -110,17 +123,58 @@ fun WebGoogleProviders(content: @Composable () -> Unit) {
     var clientId by remember { mutableStateOf("") }
     val call = postingReader()
     val scope = rememberCoroutineScope()
+    var pushState by remember { mutableStateOf(permissionState(jsWebPushPermission())) }
+    var pushBusy by remember { mutableStateOf(false) }
+    var lastPushAttempt by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(Unit) {
         runCatching {
             val me = api(call, req("me")) as JsonObject
             clientId = me["driveClient"]?.jsonPrimitive?.contentOrNull.orEmpty()
         }
-        runCatching { registerWebPush(call) }
     }
     val drive = remember { WebGoogleDriveBackup(WebDriveConfig { clientId }) }
     CompositionLocalProvider(
+        LocalWebPushState provides pushState,
         LocalWebPushEnabler provides {
-            scope.launch { runCatching { registerWebPush(call) } }
+            // Must initiate the browser prompt synchronously within the user's click.
+            // Never ask from startup, a timer, or a session-ready coroutine.
+            val permission = jsWebPushPermission()
+            if (permission == "default") {
+                jsWebPushRequestPermission { result ->
+                    pushState = permissionState(result)
+                    lastPushAttempt = null
+                }
+            } else if (!pushBusy) {
+                if (pushState != WebPushState.Registered || permission != "granted") {
+                    pushState = permissionState(permission)
+                }
+                lastPushAttempt = null
+            }
+        },
+        LocalOyoSessionReady provides {
+            val permission = jsWebPushPermission()
+            if (permission != "granted") {
+                pushState = permissionState(permission)
+                lastPushAttempt = null
+            } else if (!pushBusy) {
+                val now = Clock.System.now().toEpochMilliseconds()
+                val previous = lastPushAttempt
+                if (previous == null || now < previous || now - previous >= 60_000L) {
+                    lastPushAttempt = now
+                    pushBusy = true
+                    if (pushState != WebPushState.Registered) pushState = WebPushState.Registering
+                    scope.launch {
+                        try {
+                            val registered = registerWebPush(call)
+                            val current = jsWebPushPermission()
+                            pushState = if (registered && current == "granted") WebPushState.Registered
+                            else permissionState(current)
+                        } finally {
+                            pushBusy = false
+                        }
+                    }
+                }
+            }
         },
         LocalOyoGoogleIdentity provides { id, nonce ->
             suspendCancellableCoroutine { cont ->
@@ -334,20 +388,25 @@ private class WebGoogleDriveBackup(private val config: WebDriveConfig) : GoogleD
 private suspend fun registerWebPush(call: suspend (String) -> String): Boolean {
     val installation = jsPushInstallation()
     if (installation.isBlank()) return false
-    val key = runCatching {
+    val key = try {
         val res = api(call, req("pushKey")) as JsonObject
         res["key"]?.jsonPrimitive?.contentOrNull.orEmpty()
-    }.getOrNull().orEmpty()
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) { "" }
     if (key.isBlank()) return false
     val registration = suspendCancellableCoroutine { cont ->
-        jsWebPushSubscribe(key) { value -> if (cont.isActive) cont.resume(value) }
+        var finished = false
+        jsWebPushSubscribe(key) { value ->
+            if (!finished) { finished = true; if (cont.isActive) cont.resume(value) }
+        }
     }
     if (registration.isBlank()) return false
-    runCatching {
+    return try {
         api(call, req("pushRegister") {
             put("registration", registration)
             put("installation", installation)
         })
-    }
-    return true
+        true
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) { false }
 }

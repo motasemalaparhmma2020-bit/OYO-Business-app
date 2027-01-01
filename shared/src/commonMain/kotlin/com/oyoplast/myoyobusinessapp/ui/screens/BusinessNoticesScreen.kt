@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessNotice
 import com.oyoplast.myoyobusinessapp.data.NoticeKind
 import com.oyoplast.myoyobusinessapp.ui.LocalWebPushEnabler
+import com.oyoplast.myoyobusinessapp.ui.LocalWebPushState
+import com.oyoplast.myoyobusinessapp.ui.WebPushState
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoDangerSoft
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
@@ -106,6 +108,22 @@ internal fun BusinessNoticesScreen(
     var filter by remember { mutableStateOf("all") }
     var filterOpen by remember { mutableStateOf(false) }
     val pushEnabler = LocalWebPushEnabler.current
+    val pushState = LocalWebPushState.current
+    val pushHint = when (pushState) {
+        WebPushState.PermissionRequired -> "إشعارات الجرس تلقائية. اسمح للمتصفح مرة واحدة لتفعيل تنبيهات الجهاز."
+        WebPushState.Blocked -> "إشعارات الجرس تلقائية. التنبيهات الخارجية محظورة؛ اسمح بها من إعدادات المتصفح."
+        WebPushState.Unavailable -> "إشعارات الجرس تلقائية. هذا المتصفح لا يدعم التنبيهات الخارجية."
+        WebPushState.AwaitingRegistration -> "إشعارات الجرس تلقائية. يتم ربط تنبيهات الجهاز عند توفر الاتصال بحسابك."
+        WebPushState.Registering -> "إشعارات الجرس تلقائية. جارٍ تسجيل الجهاز للتنبيهات الخارجية."
+        WebPushState.Registered -> "إشعارات الجرس تلقائية. تم تسجيل المتصفح للتنبيهات الخارجية."
+        null -> "إشعارات الجرس تلقائية. اسمح بالتنبيهات الخارجية من إعدادات الجهاز."
+    }
+    val pushAction = when (pushState) {
+        WebPushState.PermissionRequired -> "سماح"
+        WebPushState.Blocked -> "إعادة التحقق"
+        WebPushState.AwaitingRegistration -> "إعادة المحاولة"
+        else -> null
+    }
     val filters = remember {
         listOf("all" to "جميع الإشعارات", "unread" to "غير المقروءة") +
             NoticeKind.entries.map { it.name to it.label }
@@ -166,15 +184,14 @@ internal fun BusinessNoticesScreen(
             }
         }
 
-        if (pushEnabler != null) {
-            Row(
-                Modifier.fillMaxWidth().clip(OyoRadius.cardShape).background(OyoCss.primarySoft).padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Glyph("bell", OyoCss.primaryStrong, Modifier.size(18.dp))
-                Text("فعّل الإشعارات الفورية ليصلك تنبيه على الجهاز عند وصول سند أو فاتورة",
-                    fontSize = 12.sp, color = OyoCss.primaryDeep, modifier = Modifier.weight(1f))
-                Text("تفعيل", Modifier.clip(OyoRadius.pillShape).background(OyoCss.primary)
+        Row(
+            Modifier.fillMaxWidth().clip(OyoRadius.cardShape).background(OyoCss.primarySoft).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Glyph("bell", OyoCss.primaryStrong, Modifier.size(18.dp))
+            Text(pushHint, fontSize = 12.sp, color = OyoCss.primaryDeep, modifier = Modifier.weight(1f))
+            if (pushEnabler != null && pushAction != null) {
+                Text(pushAction, Modifier.clip(OyoRadius.pillShape).background(OyoCss.primary)
                     .clickable(role = Role.Button) { pushEnabler() }.padding(horizontal = 12.dp, vertical = 6.dp),
                     fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
             }

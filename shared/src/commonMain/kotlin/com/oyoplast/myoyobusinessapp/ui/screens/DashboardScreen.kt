@@ -127,58 +127,55 @@ private fun HeroCard(salesToday: Long?, cash: Long?, receivables: Long?, change:
 }
 
 // ---------------------------------------------------------------------------
-// Weekly store performance
+// Compact home shortcuts: smart entry and weekly store performance
 // ---------------------------------------------------------------------------
 @Composable
-private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, designSeed: Boolean, open: () -> Unit) {
-    val change = if (currentWeek != null && previousWeek != null && previousWeek > 0)
-        (((currentWeek - previousWeek) * 100) / previousWeek).toInt()
-    else if (designSeed && currentWeek != null && currentWeek > 0) 12 else null
-    Row(Modifier.fillMaxWidth().oyoTap(open).oyoCard().padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(Modifier.weight(1f)) {
-            // Reference: text-lg (18px) bold title, text-sm muted subtitle (index.tsx:120-123).
-            Text("أداء متجرك هذا الأسبوع", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("المبيعات", fontSize = 14.sp, color = OyoCss.mutedForeground, maxLines = 1)
-                if (change != null) {
-                    Text((if (change >= 0) "↑ " else "↓ ") + (if (change >= 0) change else -change) + "%",
-                        fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                        color = if (change >= 0) OyoCss.success else OyoCss.destructive, maxLines = 1)
-                    Text("مقارنة بالأسبوع الماضي", fontSize = 14.sp, color = OyoCss.mutedForeground,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                } else {
-                    Text("سجّل مبيعاتك لمقارنة الأداء", fontSize = 14.sp, color = OyoCss.mutedForeground,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+private fun HomeShortcutCard(title: String, icon: String, open: () -> Unit, modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit) {
+    Column(modifier.oyoTap(open).oyoCard().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(OyoCss.primarySoft),
+                contentAlignment = Alignment.Center) {
+                Glyph(icon, OyoCss.primary, Modifier.size(26.dp))
             }
+            Glyph("chevronLeft", OyoCss.primary, Modifier.size(18.dp))
         }
-        // Reference: size-12 rounded-2xl (48px / 22px) on primary-soft, icon size-7 (28px).
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(OyoRadius.card)).background(OyoCss.primarySoft),
-            contentAlignment = Alignment.Center) {
-            Glyph("trend", OyoCss.primary, Modifier.size(28.dp))
-        }
-        Glyph("back", OyoCss.mutedForeground, Modifier.size(20.dp))
+        Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground,
+            lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp), content = content)
     }
 }
 
-// ---------------------------------------------------------------------------
-// Smart entry card (opens the central OYO assistant)
-// ---------------------------------------------------------------------------
 @Composable
-private fun SmartEntryCard(open: () -> Unit) {
-    Row(Modifier.fillMaxWidth().oyoTap(open)
-        .clip(RoundedCornerShape(OyoRadius.card)).background(OyoCss.primarySoft).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color.White), contentAlignment = Alignment.Center) {
-            Glyph("camera", OyoCss.primary, Modifier.size(24.dp))
+private fun WeeklyCard(currentWeek: Long?, previousWeek: Long?, designSeed: Boolean,
+    modifier: Modifier = Modifier, open: () -> Unit) {
+    val change = if (currentWeek != null && previousWeek != null && previousWeek > 0)
+        (((currentWeek - previousWeek) * 100) / previousWeek).toInt()
+    else if (designSeed && currentWeek != null && currentWeek > 0) 12 else null
+    HomeShortcutCard("أداء متجرك هذا الأسبوع", "trend", open, modifier) {
+        if (change != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("المبيعات", fontSize = 12.sp, color = OyoCss.mutedForeground, maxLines = 1)
+                Text((if (change >= 0) "↑ " else "↓ ") + (if (change >= 0) change else -change) + "%",
+                    fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    color = if (change >= 0) OyoCss.success else OyoCss.destructive, maxLines = 1)
+            }
+            Text("مقارنة بالأسبوع الماضي", fontSize = 11.sp, color = OyoCss.mutedForeground,
+                lineHeight = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        } else {
+            Text("سجّل مبيعاتك لمقارنة الأداء", fontSize = 12.sp, color = OyoCss.mutedForeground,
+                lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        Column(Modifier.weight(1f)) {
-            Text("إدخال ذكي", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
-            Text("صوّر مستنداً أو استورد ملفاً", fontSize = 13.sp, color = OyoCss.mutedForeground)
-        }
-        Glyph("chevronLeft", OyoCss.primary, Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun SmartEntryCard(modifier: Modifier = Modifier, open: () -> Unit) {
+    HomeShortcutCard("إدخال ذكي", "camera", open, modifier) {
+        Text("صوّر مستنداً أو استورد ملفاً", fontSize = 12.sp, color = OyoCss.mutedForeground,
+            lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -278,10 +275,13 @@ internal fun DashboardScreen(repository:BusinessRepository,open:(Int)->Unit,
         verticalArrangement = Arrangement.spacedBy(12.dp)){
         HeroCard(salesToday,cash,receivables,change,series,
             onSales={open(11)},onCash={open(7)},onReceivables={open(4)})
-        WeeklyCard(currentWeek,previousWeek,demoMode){onWeeklyPerformance?.invoke() ?: open(5)}
-        Spacer(Modifier.height(8.dp))
-        SmartEntryCard { onSmartEntry?.invoke() ?: open(18) }
-        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SmartEntryCard(Modifier.weight(1f).fillMaxHeight()) { onSmartEntry?.invoke() ?: open(18) }
+            WeeklyCard(currentWeek,previousWeek,demoMode,Modifier.weight(1f).fillMaxHeight()) {
+                onWeeklyPerformance?.invoke() ?: open(5)
+            }
+        }
         HomeServices(open, homeServiceIds, onCustomizeServices)
         Spacer(Modifier.height(8.dp))
         RecentEntries(history.take(2),{open(9)}){details=it}

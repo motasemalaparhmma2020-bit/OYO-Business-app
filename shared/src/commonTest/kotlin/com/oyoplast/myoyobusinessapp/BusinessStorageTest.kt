@@ -174,10 +174,46 @@ class BusinessStorageTest {
 
     @Test fun versionTwelveBackupStillOpens() {
         val current = setup(MemoryStore()).exportBusinessBackup()
-        assertTrue(current.startsWith("15:OYO-BUSINESS-24"))
+        assertTrue(current.startsWith("15:OYO-BUSINESS-25"))
         val reopened = BusinessRepository(MemoryStore().apply { value = current })
         assertEquals(1, reopened.products.size)
         assertTrue(reopened.customAccounts.isEmpty())
+    }
+
+    @Test fun version25BranchMetadataAndIncrementalUpdatesSurviveAReload() {
+        val branch = Branch("B2", "فرع مثبت", "business", true)
+        val state = BusinessSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            branches = listOf(branch))
+        val base = BusinessSnapshotCodec.encode(state)
+        assertTrue(base.startsWith("15:OYO-BUSINESS-25"))
+        assertEquals(listOf(branch), BusinessSnapshotCodec.decode(base).branches)
+
+        val next = state.copy(contacts = listOf(Contact("c", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
+        val appended = assertNotNull(BusinessSnapshotCodec.appendSegment(base, state, next))
+        assertTrue(appended.startsWith(base))
+        assertTrue(appended.length > base.length)
+        assertEquals(next, BusinessSnapshotCodec.decode(appended))
+        assertFailsWith<IllegalArgumentException> {
+            BusinessSnapshotCodec.decode(base.replaceFirst("OYO-BUSINESS-25", "OYO-BUSINESS-26"))
+        }
+    }
+
+    @Test fun version24LegacyBranchOpensWithDefaultsAndMigratesOnWrite() {
+        // v24 branch records contained only id and name; this fixture does not use the business encoder.
+        val old = listOf("OYO-BUSINESS-24", 0, 0, 0, 0, 0, -1, 0, 0,
+            CurrencyCatalogCodec.encode(CurrencyCatalog()), CurrencyCashCodec.encode(CurrencyCashBook()),
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 1, "B2", "الفرع القديم", 0, 0, 0, 0)
+            .joinToString("") { value ->
+                val field = value.toString()
+                "${field.length}:$field"
+            }
+        val state = BusinessSnapshotCodec.decode(old)
+        assertEquals(listOf(Branch("B2", "الفرع القديم")), state.branches)
+        val next = state.copy(contacts = listOf(Contact("c", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
+        assertNull(BusinessSnapshotCodec.appendSegment(old, state, next))
+        val migrated = BusinessSnapshotCodec.encode(next)
+        assertTrue(migrated.startsWith("15:OYO-BUSINESS-25"))
+        assertEquals(next, BusinessSnapshotCodec.decode(migrated))
     }
 
     @Test fun storeOrderApprovalCreatesOneInvoiceAndOneStockPost() {

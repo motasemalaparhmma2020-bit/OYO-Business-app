@@ -35,8 +35,11 @@ internal data class BusinessSnapshot(
  * Unknown schema or malformed data fails closed; no destructive reset.
  */
 internal object BusinessSnapshotCodec {
+    private const val CURRENT_SCHEMA = 25
+    private const val HEADER = "OYO-BUSINESS-$CURRENT_SCHEMA"
+
     fun encode(state: BusinessSnapshot): String = Writer().apply {
-        put("OYO-BUSINESS-25")
+        put(HEADER)
         list(state.products) { p ->
             put(p.id); put(p.name); put(p.barcode); put(p.buyPrice); put(p.sellPrice)
             put(p.stockQuantity); put(p.category); put(p.unit); put(p.inventoryValue)
@@ -152,7 +155,7 @@ internal object BusinessSnapshotCodec {
         // Schema numbers are sequential, so a field added in schema N reads as `v >= N`.
         val v = version.removePrefix("OYO-BUSINESS-").toIntOrNull()
         require(v != null) { "Unsupported business snapshot schema" }
-        require(v in 1..24) { "Unsupported business snapshot schema" }
+        require(v in 1..CURRENT_SCHEMA) { "Unsupported business snapshot schema" }
         val products = list {
             val base = Product(get(), get(), get(), long(), long(), double(), get(), get(), long())
             if (v >= 7) base.copy(
@@ -255,7 +258,7 @@ internal object BusinessSnapshotCodec {
     private fun Reader.applySegment(state: BusinessSnapshot, legacyActor: Boolean, version: Int): BusinessSnapshot {
         val start = mark()
         var last: Exception? = null
-        val versions = (listOf(version) + (23 downTo 1)).distinct()
+        val versions = (listOf(version) + (CURRENT_SCHEMA - 1 downTo 1)).distinct()
         for (ver in versions) for (legacy in listOf(false, true)) {
             reset(start)
             try { return applySegmentOnce(state, legacy, ver) } catch (e: Exception) { last = e }
@@ -292,7 +295,7 @@ internal object BusinessSnapshotCodec {
     fun appendSegment(base: String?, prev: BusinessSnapshot, next: BusinessSnapshot): String? {
         if (base.isNullOrEmpty()) return null
         // An upgraded book is rewritten in full once, so the base text always carries the current header.
-        if (!base.startsWith("15:OYO-BUSINESS-24")) return null
+        if (!base.startsWith("${HEADER.length}:$HEADER")) return null
         // Rows may change in place (stock, balances); only their identity and order must be stable.
         if (next.products.size < prev.products.size || next.products.take(prev.products.size).map { it.id } != prev.products.map { it.id }) return null
         if (next.contacts.size < prev.contacts.size || next.contacts.take(prev.contacts.size).map { it.id } != prev.contacts.map { it.id }) return null
