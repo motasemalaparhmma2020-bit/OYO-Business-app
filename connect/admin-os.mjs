@@ -355,16 +355,23 @@ export async function adminOs(q,tx,check,b,ctx={}){
   // ---- Internal finance ----
   if(op==='adm.expenses'){
     requireAuth(q,check,b,'view.finance')
-    return q('SELECT * FROM admin_expenses ORDER BY created DESC LIMIT 200').all()
+    return q('SELECT id,kind,amount,fund,note,created_by,created,(proof IS NOT NULL) AS has_proof FROM admin_expenses ORDER BY created DESC LIMIT 200').all()
+  }
+  if(op==='adm.expenseProof'){
+    requireAuth(q,check,b,'view.finance')
+    const e=q('SELECT proof FROM admin_expenses WHERE id=?').get(b.id)
+    check(e&&e.proof,'لا يوجد إثبات مرفق',404)
+    return {data:e.proof}
   }
   if(op==='adm.expenseAdd'){
     const s=requireAuth(q,check,b,'record.expense')
     const amt=Number(b.amount),kind=text(b.kind,60),fund=text(b.fund,40)||'الصندوق الرئيسي'
     check(kind&&amount(amt),'أدخل نوع المصروف ومبلغًا صحيحًا')
+    const proof=typeof b.proof==='string'&&b.proof.startsWith('data:image/jpeg;base64,')&&b.proof.length<=2800000?b.proof:null
     const id='EXP-'+randomBytes(4).toString('hex').toUpperCase()
     tx(()=>{
-      q('INSERT INTO admin_expenses(id,kind,amount,fund,note,created_by,created) VALUES(?,?,?,?,?,?,?)')
-        .run(id,kind,amt,fund,text(b.note,300)||'',s.actor,now())
+      q('INSERT INTO admin_expenses(id,kind,amount,fund,note,proof,created_by,created) VALUES(?,?,?,?,?,?,?,?)')
+        .run(id,kind,amt,fund,text(b.note,300)||'',proof,s.actor,now())
       q('UPDATE admin_funds SET balance=balance-?,changed=? WHERE name=?').run(amt,now(),fund)
       audit(q,s.actor,s.role,'expense.record','expense',id,null,{kind,amount:amt,fund})
     })
