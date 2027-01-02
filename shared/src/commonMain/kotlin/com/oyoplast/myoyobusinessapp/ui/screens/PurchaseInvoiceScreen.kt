@@ -24,29 +24,23 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
-private val BarEdge = Color(0xFF1C5089)
-private val BarBetween = Color(0xFF156597)
-private val BarMid = Color(0xFF0A6EA9)
-private val Edge = Color(0xFF2A6590)
-private val Pink = Color(0xFFD45783)
-private val Ink = Color(0xFF141414)
-private val Gray = Color(0xFF8C8C8C)
-private val Hint = Color(0xFF9E9E9E)
-private val Underline = Color(0xFF8A8A8A)
-private val Hair = Color(0xFFABABAB)
-private val ReturnPink = Color(0xFFE8467C)
-private val Page = Color(0xFFFAFAFA)
+private val Ink = Color(0xFF1F2937)
+private val Gray = Color(0xFF6B7280)
+private val Hint = Color(0xFF9CA3AF)
+private val Hair = Color(0xFFE5E9F0)
+private val ReturnPink = Color(0xFFE11D2A)
 
 data class PurchaseLine(val id: String, val name: String, val qty: String, val price: String, val total: String, val unit: String = "")
 
@@ -94,198 +88,434 @@ fun PurchaseInvoiceScreen(
     onLineClick: (PurchaseLine) -> Unit,
     onSuggestion: (String) -> Unit = {}
 ) {
+    var showDetails by remember { mutableStateOf(false) }
+    var showReview by remember { mutableStateOf(false) }
+    val title = if (ui.title.isNotBlank()) ui.title
+        else if (ui.isReturn) "مرتجع شراء" else if (ui.credit) "شراء آجل" else "شراء نقدي"
+
+    // Reset review step after a successful save clears the lines.
+    LaunchedEffect(ui.lines.isEmpty(), ui.notice) {
+        if (ui.notice != null && ui.lines.isEmpty()) showReview = false
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-        Column(Modifier.fillMaxSize().background(Page)) {
-            TopBar(ui, onAction)
+        if (showReview || ui.readOnly) {
+            InvoiceReviewContent(
+                ui = ui,
+                title = if (ui.readOnly) title else "مراجعة الفاتورة",
+                onBack = { if (ui.readOnly) onAction(PurchaseAction.Back) else showReview = false },
+                onAction = onAction,
+            )
+            return@CompositionLocalProvider
+        }
+
+        Column(Modifier.fillMaxSize().background(OyoCss.background)) {
+            OyoTopBar(title = title, onBack = { onAction(PurchaseAction.Back) }) {
+                if (!ui.readOnly) {
+                    Box(
+                        Modifier.size(42.dp).clip(CircleShape).clickable { onAction(PurchaseAction.PickImage) },
+                        contentAlignment = Alignment.Center,
+                    ) { Glyph("camera", Color.White, Modifier.size(21.dp)) }
+                }
+            }
+
             if (ui.proof.isNotBlank()) {
                 Row(
-                    Modifier.fillMaxWidth().background(Color(0xFFEAF2FF)).padding(horizontal = 10.dp, vertical = 5.dp),
+                    Modifier.fillMaxWidth().background(OyoCss.primarySoft).padding(horizontal = 14.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Glyph("camera", Color(0xFF1677FF), Modifier.size(16.dp))
-                    Text("صورة المستند مرفقة", fontSize = 12.sp, color = Color(0xFF1677FF), fontWeight = FontWeight.SemiBold)
+                    Glyph("camera", OyoCss.primary, Modifier.size(16.dp))
+                    Text("صورة المستند مرفقة", fontSize = 12.sp, color = OyoCss.primary, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Spacer(Modifier.height(2.dp))
-            // بطاقة البيانات: 44 + 26 + 40 + 40 = 150dp + 6dp حشوة = 156dp (كما في اللقطة 107→341px).
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 1.5.dp).clip(RoundedCornerShape(3.dp))
-                    .background(Color.White).border(1.dp, Edge, RoundedCornerShape(3.dp))
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // صف 1: آجل/نقد + الصندوق يمينًا (ينزل تحت المفتاح عند «نقد») · المخزن وسطًا · مرتجع يسارًا.
-                Row(
-                    Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
+                if (ui.notice != null) {
+                    item {
                         Row(
-                            Modifier.clickable { onChange(ui.copy(credit = !ui.credit)) },
-                            verticalAlignment = Alignment.CenterVertically
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFDCFCE7)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            MiniSwitch(ui.credit) { onChange(ui.copy(credit = it)) }
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (ui.credit) "آجل" else "نقد", color = Ink, fontSize = 15.sp, maxLines = 1)
+                            Glyph("check", OyoCss.success, Modifier.size(18.dp))
+                            Text(ui.notice, color = Color(0xFF166534), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                if (ui.error != null) {
+                    item {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFFFDE8EA)).padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Glyph("warning", OyoCss.destructive, Modifier.size(18.dp))
+                            Text(ui.error, color = OyoCss.destructive, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                // Party, payment mode, date & warehouse card
+                item {
+                    Panel(Modifier.fillMaxWidth()) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                                .clickable { onAction(PurchaseAction.PickSupplier) }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Glyph("person", OyoCss.mutedForeground, Modifier.size(18.dp))
+                            Text(ui.partnerCaption, fontSize = 13.sp, color = Gray)
+                            Text(
+                                ui.supplier.ifBlank { ui.partnerPlaceholder },
+                                Modifier.weight(1f),
+                                color = if (ui.supplier.isBlank()) Hint else Ink,
+                                fontSize = 15.sp,
+                                fontWeight = if (ui.supplier.isBlank()) FontWeight.Normal else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                            )
+                            Glyph("chevronLeft", Gray, Modifier.size(16.dp))
+                        }
+                        HorizontalDivider(color = Hair)
+                        OyoSegmentedSwitch(
+                            options = listOf(false to "نقدي", true to "آجل"),
+                            selected = ui.credit,
+                            onSelect = { onChange(ui.copy(credit = it)) },
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Glyph("calendar", Gray, Modifier.size(16.dp))
+                            Text("التاريخ", fontSize = 13.sp, color = Gray, modifier = Modifier.weight(1f))
+                            Text(ui.date, fontSize = 14.sp, color = Ink, fontWeight = FontWeight.SemiBold)
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Glyph("box", Gray, Modifier.size(16.dp))
+                            Text("المخزن", fontSize = 13.sp, color = Gray, modifier = Modifier.weight(1f))
+                            PickMenu(ui.warehouse, ui.warehouses, size = 14) { onChange(ui.copy(warehouse = it)) }
                         }
                         if (!ui.credit) {
-                            Spacer(Modifier.height(2.dp))
-                            PickMenu(ui.fund.ifBlank { "الصندوق" }, ui.funds, size = 14) { onChange(ui.copy(fund = it)) }
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Glyph("wallet", Gray, Modifier.size(16.dp))
+                                Text("الصندوق", fontSize = 13.sp, color = Gray, modifier = Modifier.weight(1f))
+                                PickMenu(ui.fund.ifBlank { "الصندوق" }, ui.funds, size = 14) { onChange(ui.copy(fund = it)) }
+                            }
+                        }
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Glyph("coins", Gray, Modifier.size(16.dp))
+                            Text("العملة", fontSize = 13.sp, color = Gray, modifier = Modifier.weight(1f))
+                            PickMenu(ui.currency, ui.currencies, size = 14) { onChange(ui.copy(currency = it)) }
+                            Spacer(Modifier.width(12.dp))
+                            Row(
+                                Modifier.clickable { onChange(ui.copy(isReturn = !ui.isReturn)) },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text("مرتجع", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                SquareCheck(ui.isReturn) { onChange(ui.copy(isReturn = it)) }
+                            }
                         }
                     }
-                    PickMenu(ui.warehouse, ui.warehouses, size = 15) { onChange(ui.copy(warehouse = it)) }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("مرتجع", color = Ink, fontSize = 15.sp, maxLines = 1)
-                        Spacer(Modifier.width(6.dp))
-                        SquareCheck(ui.isReturn) { onChange(ui.copy(isReturn = it)) }
-                    }
                 }
-                // صف 2: العملة في الوسط — الضغط يفتح العملات المسجّلة سابقًا.
-                Row(
-                    Modifier.fillMaxWidth().height(26.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PickMenu(ui.currency, ui.currencies, size = 14) { onChange(ui.copy(currency = it)) }
-                    if (ui.rate != null) Field(ui.rate, "سعر الصرف", Modifier.width(90.dp), true) { onChange(ui.copy(rate = it)) }
-                }
-                // صف 3: العميل يمينًا بخط وردي · التاريخ يسارًا.
-                Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(
-                        Modifier.weight(1f).clickable { onAction(PurchaseAction.PickSupplier) }
-                    ) {
-                        Text(
-                            ui.supplier.ifBlank { ui.partnerCaption },
+
+                // Smart Entry button + barcode/item search bar
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                .background(OyoCss.primarySoft)
+                                .border(1.dp, OyoCss.primary.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                                .clickable { onAction(PurchaseAction.PickImage) }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Glyph("camera", OyoCss.primary, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("إدخال بالكاميرا", color = OyoCss.primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Row(
                             Modifier.fillMaxWidth(),
-                            color = if (ui.supplier.isBlank()) Gray else Ink,
-                            fontSize = 14.sp, maxLines = 1, textAlign = TextAlign.Start
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OyoSearchField(
+                                value = ui.itemQuery,
+                                onChange = { onChange(ui.copy(itemQuery = it)) },
+                                placeholder = "ابحث عن صنف أو امسح الباركود",
+                                modifier = Modifier.weight(1f),
+                            )
+                            Box(
+                                Modifier.size(48.dp).clip(RoundedCornerShape(14.dp)).background(OyoCss.primary)
+                                    .clickable { onAction(PurchaseAction.AddItem) },
+                                contentAlignment = Alignment.Center,
+                            ) { Glyph("plusThick", Color.White, Modifier.size(22.dp)) }
+                        }
+                        if (ui.suggestions.isNotEmpty()) {
+                            Column(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White).border(1.dp, Hair, RoundedCornerShape(12.dp)),
+                            ) {
+                                ui.suggestions.forEach { suggestion ->
+                                    Text(
+                                        suggestion,
+                                        Modifier.fillMaxWidth().clickable { onSuggestion(suggestion) }
+                                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                                        color = Ink,
+                                        fontSize = 14.sp,
+                                        maxLines = 1,
+                                    )
+                                    HorizontalDivider(color = Hair)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Items header
+                item {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "الأصناف (${ui.lines.size})",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Ink,
+                            modifier = Modifier.weight(1f),
                         )
-                        Spacer(Modifier.height(4.dp))
-                        Box(Modifier.fillMaxWidth().height(1.5.dp).background(Pink))
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text(ui.date, Modifier.width(74.dp), color = Ink, fontSize = 14.sp, maxLines = 1)
-                }
-                // صف 4: رقم الفاتورة وملاحظات على خط واحد يبدأ بعد 80dp من اليسار.
-                Column(Modifier.fillMaxWidth().padding(end = 68.dp)) {
-                    Row(Modifier.fillMaxWidth().height(38.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("رقم", color = Ink, fontSize = 14.sp, maxLines = 1)
-                        Field(ui.number, "", Modifier.width(64.dp), label = null) { onChange(ui.copy(number = it)) }
-                        Field(ui.notes, "ملاحظات", Modifier.weight(1f)) { onChange(ui.copy(notes = it)) }
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Underline))
-                }
-            }
-            Spacer(Modifier.height(1.dp))
-            // مربع البحث: 41dp (341→403px) مع دائرة «+» يسارًا.
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 1.5.dp).height(41.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(Color.White)
-                    .border(1.dp, Edge, RoundedCornerShape(3.dp)).padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Field(ui.itemQuery, "اكتب اسم الصنف", Modifier.weight(1f), height = 36, enabled = !ui.readOnly) { onChange(ui.copy(itemQuery = it)) }
-                Spacer(Modifier.width(6.dp))
-                Box(
-                    Modifier.size(24.dp).clip(CircleShape).background(Edge)
-                        .clickable(enabled = !ui.readOnly) { onAction(PurchaseAction.AddItem) },
-                    contentAlignment = Alignment.Center
-                ) { Glyph("plus", Color.White, Modifier.size(15.dp)) }
-            }
-            if (!ui.readOnly && ui.suggestions.isNotEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 1.5.dp).background(Color.White).border(1.dp, Hair)) {
-                    ui.suggestions.forEach { suggestion ->
-                        Text(suggestion, Modifier.fillMaxWidth().clickable { onSuggestion(suggestion) }.padding(horizontal = 12.dp, vertical = 10.dp), color = Ink, fontSize = 15.sp, maxLines = 1)
-                        HorizontalDivider(color = Color(0xFFEFEFEF))
+                        Text(
+                            "+ إضافة صنف",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = OyoCss.primary,
+                            modifier = Modifier.clickable { onAction(PurchaseAction.AddItem) },
+                        )
                     }
                 }
-            }
-            Spacer(Modifier.height(1.dp))
-            // ترويسة الجدول: 33dp (403→452px) وخط فاصل #ABABAB.
-            Column(Modifier.fillMaxWidth().background(Color.White)) {
-                Cells("الصنف", "الوحدة", "الكمية", "السعر", "الاجمالي", header = true)
-                HorizontalDivider(color = Hair)
-            }
-            LazyColumn(Modifier.weight(1f).background(Color.White)) {
+
+                if (ui.lines.isEmpty()) {
+                    item {
+                        Panel(Modifier.fillMaxWidth()) {
+                            Text(
+                                "لم تتم إضافة أصناف بعد. اضغط «+» لاختيار صنف.",
+                                fontSize = 13.sp,
+                                color = Gray,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+
                 items(ui.lines, key = { it.id }) { line ->
-                    Cells(line.name, line.unit, line.qty, line.price, line.total, onClick = { onLineClick(line) })
-                    HorizontalDivider(color = Color(0xFFE9E9E9))
+                    Row(
+                        Modifier.fillMaxWidth().oyoCard(RoundedCornerShape(14.dp), borderColor = Hair)
+                            .clickable { onLineClick(line) }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Tile("box", OyoCss.primary, dim = 38)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(line.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${line.qty} ${line.unit.ifBlank { "" }} × ${line.price}".trim(),
+                                fontSize = 12.sp,
+                                color = Gray,
+                                maxLines = 1,
+                            )
+                        }
+                        Text("${line.total} ر.ي", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink, maxLines = 1)
+                    }
+                }
+
+                // Collapsible discount / tax / notes / reference number
+                item {
+                    Panel(Modifier.fillMaxWidth(), onClick = { showDetails = !showDetails }) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("الخصم والرسوم والتفاصيل", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
+                            Glyph(if (showDetails) "chevronDown" else "chevronLeft", Gray, Modifier.size(16.dp))
+                        }
+                        if (showDetails) {
+                            HorizontalDivider(color = Hair, modifier = Modifier.padding(vertical = 6.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Field(ui.number, "رقم المرجع", Modifier.weight(1f), label = "رقم") { onChange(ui.copy(number = it)) }
+                                Field(ui.notes, "ملاحظات", Modifier.weight(1.5f)) { onChange(ui.copy(notes = it)) }
+                            }
+                            OyoInfoRow("الخصم", "${ui.discount.ifBlank { "0" }} ر.ي")
+                            OyoInfoRow("الضريبة", "${ui.tax.ifBlank { "0" }}%")
+                            if (ui.credit) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("المبلغ المدفوع", fontSize = 13.sp, color = Gray, modifier = Modifier.weight(1f))
+                                    Field(ui.paid, "0", Modifier.width(120.dp), number = true, height = 34) { onChange(ui.copy(paid = it)) }
+                                }
+                                OyoInfoRow("المتبقي", "${ui.remaining} ر.ي", valueColor = OyoCss.destructive, bold = true)
+                            }
+                            Text(
+                                "تعديل الخصم والمدفوع",
+                                fontSize = 13.sp,
+                                color = OyoCss.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 4.dp).clickable { onAction(PurchaseAction.OpenDiscount) },
+                            )
+                        }
+                    }
                 }
             }
-            Footer(ui, onChange, onAction)
+
+            OyoBottomActionBar(
+                primaryLabel = "مراجعة الفاتورة",
+                onPrimary = { showReview = true },
+                enabled = ui.lines.isNotEmpty(),
+                summaryLabel = if (ui.credit) "الإجمالي (المتبقي: ${ui.remaining})" else "الإجمالي",
+                summaryValue = "${ui.net} ر.ي",
+            )
         }
     }
 }
 
 @Composable
-private fun TopBar(ui: PurchaseUi, onAction: (PurchaseAction) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .background(Brush.horizontalGradient(0f to BarEdge, 0.25f to BarBetween, 0.5f to BarMid, 0.75f to BarBetween, 1f to BarEdge))
-            .height(44.dp).padding(horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // RTL: first child sits on the right — save (493→523px)، title beside the back arrow (97→167px)، back (27→46px).
-        BarIcon("save", ui.canSave) { onAction(PurchaseAction.Save) }
-        BarIcon("camera", !ui.readOnly) { onAction(PurchaseAction.PickImage) }
-        Text(
-            if (ui.title.isNotBlank()) ui.title else if (ui.isReturn) "مرتجع شراء" else if (ui.credit) "شراء آجل" else "شراء نقدي",
-            Modifier.weight(1f).padding(end = 34.dp),
-            color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-            maxLines = 1, textAlign = TextAlign.End
-        )
-        BarIcon("back", true) { onAction(PurchaseAction.Back) }
+private fun InvoiceReviewContent(
+    ui: PurchaseUi,
+    title: String,
+    onBack: () -> Unit,
+    onAction: (PurchaseAction) -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(OyoCss.background)) {
+        OyoTopBar(title = title, onBack = onBack)
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (ui.error != null) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFFDE8EA)).padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Glyph("warning", OyoCss.destructive, Modifier.size(18.dp))
+                        Text(ui.error, color = OyoCss.destructive, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            if (ui.notice != null) {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFFDCFCE7)).padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Glyph("check", OyoCss.success, Modifier.size(18.dp))
+                        Text(ui.notice, color = Color(0xFF166534), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+            item {
+                Panel(Modifier.fillMaxWidth()) {
+                    if (ui.number.isNotBlank()) OyoInfoRow("رقم الفاتورة", ui.number, icon = "doc")
+                    OyoInfoRow(ui.partnerCaption, ui.supplier.ifBlank { "نقدي" }, icon = "person")
+                    OyoInfoRow("التاريخ", ui.date, icon = "calendar")
+                    OyoInfoRow("المخزن", ui.warehouse, icon = "box")
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("نوع الدفع", fontSize = 13.sp, color = Gray, modifier = Modifier.weight(1f))
+                        OyoPill(if (ui.credit) "آجل" else "نقدي", if (ui.credit) OyoTone.Info else OyoTone.Success)
+                    }
+                }
+            }
+            item {
+                Text("الأصناف (${ui.lines.size})", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+            }
+            item {
+                Panel(Modifier.fillMaxWidth()) {
+                    ui.lines.forEachIndexed { idx, line ->
+                        if (idx > 0) HorizontalDivider(color = Hair, modifier = Modifier.padding(vertical = 4.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(line.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = Ink)
+                                Text("${line.qty} ${line.unit} × ${line.price}".trim(), fontSize = 12.sp, color = Gray)
+                            }
+                            Text("${line.total} ر.ي", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink)
+                        }
+                    }
+                }
+            }
+            item {
+                Panel(Modifier.fillMaxWidth()) {
+                    OyoInfoRow("الخصم", "${ui.discount.ifBlank { "0" }} ر.ي")
+                    OyoInfoRow("الضريبة", "${ui.taxAmount.ifBlank { "0" }} ر.ي")
+                    HorizontalDivider(color = Hair, modifier = Modifier.padding(vertical = 4.dp))
+                    OyoInfoRow("الإجمالي", "${ui.net} ر.ي", bold = true)
+                    if (!ui.credit) OyoInfoRow("الصندوق", ui.fund.ifBlank { "الصندوق الرئيسي" }, icon = "wallet")
+                    OyoInfoRow("المدفوع", "${ui.paid.ifBlank { "0" }} ر.ي")
+                    OyoInfoRow("المتبقي", "${ui.remaining} ر.ي", valueColor = if (ui.credit) OyoCss.destructive else OyoCss.success, bold = true)
+                }
+            }
+        }
+        if (!ui.readOnly) {
+            OyoBottomActionBar(
+                primaryLabel = "اعتماد وحفظ",
+                onPrimary = { onAction(PurchaseAction.Save) },
+                enabled = ui.canSave,
+            )
+        }
     }
 }
 
-@Composable
-private fun BarIcon(kind: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Box(
-        Modifier.size(40.dp).clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) { Glyph(kind, if (enabled) Color.White else Color.White.copy(alpha = 0.45f), Modifier.size(23.dp)) }
-}
-
-/** مفتاح صغير 26×14dp كما في المرجع (458→496px). */
-@Composable
-private fun MiniSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
-    Box(
-        Modifier.width(26.dp).height(14.dp).clip(RoundedCornerShape(7.dp))
-            .background(if (on) Edge else Color(0xFFCFCFCF)).clickable { onChange(!on) },
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart
-    ) {
-        Box(Modifier.padding(horizontal = 1.5.dp).size(11.dp).clip(CircleShape).background(Color.White))
-    }
-}
-
-/** مربع الاختيار 18dp بحدّ 1.5dp (24→52px). */
+/** مربع الاختيار 18dp بحدّ 1.5dp. */
 @Composable
 private fun SquareCheck(on: Boolean, onChange: (Boolean) -> Unit) {
     Box(
-        Modifier.size(18.dp).clip(RoundedCornerShape(2.dp)).background(if (on) ReturnPink else Color.White)
-            .border(1.5.dp, if (on) ReturnPink else Ink, RoundedCornerShape(2.dp))
+        Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(if (on) ReturnPink else Color.White)
+            .border(1.5.dp, if (on) ReturnPink else Ink, RoundedCornerShape(4.dp))
             .clickable { onChange(!on) },
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) { if (on) Glyph("check", Color.White, Modifier.size(13.dp)) }
 }
 
-/** قائمة منسدلة بنفس المرجع: نص + ▾، وعند الضغط قائمة خيارات بيضاء. */
+/** قائمة منسدلة: نص + ▾، وعند الضغط قائمة خيارات بيضاء. */
 @Composable
-private fun PickMenu(label: String, options: List<String>, size: Int = 15, onPick: (String) -> Unit) {
+private fun PickMenu(label: String, options: List<String>, size: Int = 14, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
             Modifier.clickable(enabled = options.isNotEmpty()) { open = true },
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, color = Ink, fontSize = size.sp, maxLines = 1)
-            Spacer(Modifier.width(6.dp))
-            Text("▾", color = Ink, fontSize = 11.sp)
+            Text(label, color = Ink, fontSize = size.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            Glyph("chevronDown", Gray, Modifier.size(14.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { option ->
-                DropdownMenuItem(text = { Text(option, color = Ink, fontSize = 15.sp) }, onClick = { open = false; onPick(option) })
+                DropdownMenuItem(text = { Text(option, color = Ink, fontSize = 14.sp) }, onClick = { open = false; onPick(option) })
             }
         }
     }
@@ -310,61 +540,8 @@ private fun Field(
                         inner()
                     }
                 }
-                HorizontalDivider(Modifier.padding(top = 2.dp), color = if (enabled) Underline else Color(0xFFDDDDDD))
+                HorizontalDivider(Modifier.padding(top = 2.dp), color = if (enabled) OyoCss.border else Color(0xFFDDDDDD))
             }
         }
     )
-}
-
-@Composable
-private fun Cells(name: String, unit: String, qty: String, price: String, total: String, header: Boolean = false, onClick: (() -> Unit)? = null) {
-    val color = if (header) Color(0xFF2B2B2B) else Ink
-    val size = if (header) 14.sp else 14.sp
-    Row(
-        Modifier.fillMaxWidth().background(Color.White)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .height(if (header) 32.dp else 44.dp).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // مراكز أعمدة المرجع (px): الاجمالي 105 · السعر 248 · الكمية 351 · الصنف 503 → أوزان 0.92/0.72/0.85/1.2
-        // خمسة أعمدة كما في المرجع: الصنف · الوحدة · الكمية · السعر · الاجمالي
-        Text(name, Modifier.weight(1.05f), color = color, fontSize = size, maxLines = 1, textAlign = TextAlign.Start)
-        Text(unit, Modifier.weight(0.5f), color = color, fontSize = if (header) size else 12.sp, maxLines = 1, textAlign = TextAlign.Center)
-        Text(qty, Modifier.weight(0.62f), color = color, fontSize = size, textAlign = TextAlign.Center)
-        Text(price, Modifier.weight(0.78f), color = color, fontSize = size, textAlign = TextAlign.Center)
-        Text(total, Modifier.weight(1.0f), color = color, fontSize = size, textAlign = TextAlign.End)
-    }
-}
-
-@Composable
-private fun Footer(ui: PurchaseUi, onChange: (PurchaseUi) -> Unit, onAction: (PurchaseAction) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 1.5.dp).clip(RoundedCornerShape(3.dp))
-            .background(Color.White).border(1.dp, Edge, RoundedCornerShape(3.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    ) {
-        if (ui.notice != null) Text(ui.notice, color = Color(0xFF16A34A), fontSize = 13.sp)
-        if (ui.error != null) Text(ui.error, color = Color(0xFFDC2626), fontSize = 13.sp)
-        // صفوف المرجع: الخصم↔الصافي · الضريبة % · رسوم أخرى · المبلغ المدفوع↔المبلغ المتبقي
-        val openDiscount: (() -> Unit)? = if (ui.readOnly) null else ({ onAction(PurchaseAction.OpenDiscount) })
-        Entry("الخصم", ui.discount, "الصافي", ui.net, editable = ui.discountEnabled && !ui.readOnly, onOpen = openDiscount) { onChange(ui.copy(discount = it)) }
-        Entry("الضريبة %", ui.tax, "", "", editable = !ui.readOnly, onOpen = openDiscount) { onChange(ui.copy(tax = it)) }
-        Entry("رسوم أخرى", ui.otherCosts, "", "", editable = ui.otherCostsEnabled && !ui.readOnly, onOpen = openDiscount) { onChange(ui.copy(otherCosts = it)) }
-        Entry("المبلغ المدفوع", ui.paid, "المبلغ المتبقي", ui.remaining, editable = ui.credit && !ui.readOnly, onOpen = openDiscount) { onChange(ui.copy(paid = it)) }
-    }
-}
-
-@Composable
-private fun Entry(label: String, value: String, resultLabel: String, result: String, editable: Boolean = true, onOpen: (() -> Unit)? = null, onValue: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(26.dp).clickable(enabled = onOpen != null) { onOpen?.invoke() }, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.width(96.dp), color = Ink, fontSize = 14.sp, maxLines = 1)
-        if (editable) Field(value, "0", Modifier.width(64.dp), true, height = 24, onValue = onValue)
-        else Text(value.ifBlank { "0" }, Modifier.width(64.dp).padding(horizontal = 4.dp), color = Ink, fontSize = 14.sp)
-        Spacer(Modifier.weight(1f))
-        if (resultLabel.isNotEmpty()) {
-            Text(resultLabel, color = Ink, fontSize = 14.sp, maxLines = 1)
-            Spacer(Modifier.width(88.dp))
-            Text(result, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
-    }
 }

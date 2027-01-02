@@ -193,6 +193,7 @@ internal fun Glyph(kind: String, color: Color = OyoCss.primary, modifier: Modifi
                 line(15f, 2f, 15f, 7f); line(15f, 7f, 20f, 7f)
                 line(9f, 18f, 9f, 15f); line(13f, 18f, 13f, 11f); line(17f, 18f, 17f, 13f)
             }
+            "filter" -> poly(3f, 5f, 21f, 5f, 14f, 13f, 14f, 20f, 10f, 18f, 10f, 13f, close = true)
             else -> { circle(12f, 12f, 10f); line(12f, 11f, 12f, 17f); dot(12f, 7f) }
         }
     }
@@ -634,5 +635,138 @@ internal fun OyoSearchField(
             )
         }
         trailing?.invoke()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Unified OYO-UI-01..09 sub-screen chrome (blue top bar, sticky CTA footer,
+// key/value info rows, and segmented toggle).
+// ---------------------------------------------------------------------------
+@Composable
+internal fun OyoTopBar(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Row(
+        Modifier.fillMaxWidth().background(OyoCss.primary).heightIn(min = 56.dp)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) { Glyph("backArrow", Color.White, Modifier.size(22.dp)) }
+        Text(
+            title,
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+            color = Color.White,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        actions()
+    }
+}
+
+@Composable
+internal fun OyoBottomActionBar(
+    primaryLabel: String,
+    onPrimary: () -> Unit,
+    enabled: Boolean = true,
+    summaryLabel: String? = null,
+    summaryValue: String? = null,
+    secondaryContent: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    Column(
+        Modifier.fillMaxWidth()
+            .shadow(6.dp, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp), clip = false)
+            .background(OyoCss.card, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .border(1.dp, OyoCss.border, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (summaryLabel != null && summaryValue != null) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(summaryLabel, fontSize = 14.sp, color = OyoCss.mutedForeground, modifier = Modifier.weight(1f))
+                Text(summaryValue, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+            }
+        }
+        Button(
+            onClick = onPrimary,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = OyoCss.primary,
+                contentColor = Color.White,
+                disabledContainerColor = OyoCss.muted,
+                disabledContentColor = OyoCss.mutedForeground,
+            ),
+        ) {
+            Text(primaryLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        secondaryContent?.invoke(this)
+    }
+}
+
+@Composable
+internal fun OyoInfoRow(
+    label: String,
+    value: String,
+    icon: String? = null,
+    valueColor: Color = OyoCss.foreground,
+    bold: Boolean = false,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (icon != null) Glyph(icon, OyoCss.mutedForeground, Modifier.size(16.dp))
+        Text(label, fontSize = 13.sp, color = OyoCss.mutedForeground, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            fontSize = if (bold) 15.sp else 14.sp,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.SemiBold,
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun <T> OyoSegmentedSwitch(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(OyoCss.muted).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        options.forEach { (value, label) ->
+            val active = value == selected
+            Box(
+                Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                    .background(if (active) OyoCss.primary else Color.Transparent)
+                    .clickable(role = Role.Tab) { onSelect(value) }
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                    color = if (active) Color.White else OyoCss.foreground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
