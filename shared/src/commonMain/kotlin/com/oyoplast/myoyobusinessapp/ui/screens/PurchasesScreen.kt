@@ -1,281 +1,125 @@
 package com.oyoplast.myoyobusinessapp.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.oyoplast.myoyobusinessapp.ui.OyoButton
-import com.oyoplast.myoyobusinessapp.ui.OyoCard
-import com.oyoplast.myoyobusinessapp.ui.OyoEmptyState
-import com.oyoplast.myoyobusinessapp.ui.OyoHeader
-import com.oyoplast.myoyobusinessapp.ui.OyoSpace
-import com.oyoplast.myoyobusinessapp.ui.OyoTextField
-import com.oyoplast.myoyobusinessapp.ui.OyoTopAppBar
-import com.oyoplast.myoyobusinessapp.data.*
-import com.oyoplast.myoyobusinessapp.model.*
+import com.oyoplast.myoyobusinessapp.data.BusinessRepository
+import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
+import com.oyoplast.myoyobusinessapp.model.Contact
+import com.oyoplast.myoyobusinessapp.model.InvoiceItem
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable
-fun PurchasesScreen(
-    viewModel: PurchasesViewModel = PurchasesViewModel(),
-    modifier: Modifier = Modifier
-) {
-    var filter by FilterType.All
-    var searchTerm by remember { mutableStateOf("") }
-    var draft by remember { mutableStateOf<DraftPurchase?>(null) }
-    var isSaving by remember { mutableStateOf(false) }
-
-    OyoHeader(
-        title = "عمليات الشراء",
-        showBackButton = false,
-        actions = {
-            OyoButton(
-                onClick = {},
-                text = "إضافة عملية",
-                buttonType = OyoButton.ButtonType.Primary,
-            )
-        }
-    ) {
-
-        Column(
-            modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.Top,
-            horizontalAlignment = Alignment.Start,
-            verticalScroll = rememberScrollState(),
-            modifier = Modifier
-                .padding(horizontal = OyoSpace.lg)
-                .verticalPadding(OyoSpace.lg)
-        ) {
-
-            // Search and Filter Row
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = OyoSpace.lg),
-                contentAlignment = Alignment.CenterStart,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OyoTextField(
-                        label = "بحث بالرقم أو المورد",
-                        value = searchTerm,
-                        onValueChange = { searchTerm = it },
-                        enabled = !isSaving,
-                    )
-
-                    OutlinedButton(
-                        onClick = { filter = FilterType.All },
-                        modifier = Modifier.padding(start = OyoSpace.xs),
-                        style = OutlinedButtonStyleConfiguration(
-                            copyDefaults = true,
-                            contentColor = OyoTheme.colorScheme.onPrimary,
-                        ),
-                        text = "全部"
-                    )
+fun PurchasesScreen(repository: BusinessRepository, contacts: (() -> Unit)? = null, inventory: (() -> Unit)? = null) {
+    var multi by remember { mutableStateOf(false) }
+    if (multi) { MultiCurrencyInvoiceScreen(repository, false, { multi = false }); return }
+    var supplierId by remember { mutableStateOf<String?>(null) }
+    var productId by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("") }
+    var price by remember { mutableStateOf("") }
+    var paid by remember { mutableStateOf("0") }
+    var funds by remember { mutableStateOf(FundsAccount.CASH) }
+    var message by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf(false) }
+    val lines = remember { mutableStateListOf<InvoiceItem>() }
+    val suppliers = repository.contacts.filter { it.type == Contact.ContactType.SUPPLIER }
+    val supplier = suppliers.find { it.id == supplierId }
+    val product = repository.products.find { it.id == productId }
+    // OYO-TAX-02: the banner, the dialog and the save guard all use the posted total (VAT included).
+    val preview = repository.previewPurchaseTotals(lines.toList())
+    val total = preview?.total
+    val paidMinor = paid.toLongOrNull()?.takeIf { it in 0L..Long.MAX_VALUE / 100L }?.times(100)
+    val q = quantity.toDoubleOrNull()
+    val unit = price.toLongOrNull()?.takeIf { it in 1L..Long.MAX_VALUE / 100L }?.times(100)
+    val rawTotal = if (q != null && unit != null) q * unit else Double.NaN
+    val validLine = product != null && q != null && q.isFinite() && q > 0 && unit != null && rawTotal.isFinite() && rawTotal >= 1 && rawTotal < Long.MAX_VALUE.toDouble() && lines.none { it.productId == productId }
+    val canSave = supplier != null && lines.isNotEmpty() && total != null && paidMinor != null && paidMinor in 0L..total && (paidMinor == 0L || paidMinor <= repository.fundsBalance(funds))
+    Column(Modifier.fillMaxSize().background(OyoCss.background)) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AmountBanner("إجمالي فاتورة الشراء", total?.rials() ?: "—", "receipt")
+            Panel(Modifier.fillMaxWidth()) {
+                Heading("المورد")
+                if (suppliers.isEmpty()) {
+                    Text("أضف موردًا قبل إنشاء فاتورة.")
+                    if (contacts != null) OutlinedButton(onClick = contacts) { Text("إضافة مورد") }
+                } else {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        suppliers.forEach { sup -> OyoChip(sup.name, sup.id == supplierId) { supplierId = sup.id } }
+                    }
+                    if (supplier != null) Text("الرصيد قبل الفاتورة: " + supplier.balance.rials(), color = OyoCss.mutedForeground)
                 }
             }
-
-            // Filter chips
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.Center,
-            ) {
-                FilterChip(
-                    label = { Text("الكل") },
-                    selected = filter == FilterType.All,
-                    onSelected = { filter = FilterType.All },
-                )
-                FilterChip(
-                    label = { Text("مشتريات") },
-                    selected = filter == FilterType.Purchase,
-                    onSelected = { filter = FilterType.Purchase },
-                )
-                FilterChip(
-                    label = { Text("مرتجع") },
-                    selected = filter == FilterType.Return,
-                    onSelected = { filter = FilterType.Return },
-                )
-            }
-
-            // Summary Card
-            OyoSummaryCard(
-                title = "إجمالي المشتريات",
-                amount = "0.00",
-                onClick = {},
-            )
-
-            // Purchases list (placeholder)
-            if (draft == null) {
-                OyoEmptyState(
-                    icon = "🛒",
-                    title = "لا توجد عمليات شراء",
-                    description = "يمكنك إضافة عملية شراء من الأعلى",
-                    action = "إضافة عملية شراء",
-                    onAction = {},
-                )
-            } else {
-                // Purchase form will go here
-                PurchaseForm(draft = draft!!)
-            }
-        }
-    }
-}
-
-// Filter types for the purchases screen
-enum class FilterType {
-    All,
-    Purchase,
-    Return
-}
-
-// Draft purchase data class
-data class DraftPurchase(
-    val id: String = java.util.UUID.randomUUID().toString(),
-    val supplierName: String = "",
-    val supplierPhone: String = "",
-    val items: List<PurchaseItem> = emptyList(),
-    val totalAmount: Double = 0.0,
-    val paidAmount: Double = 0.0,
-    val discount: Double = 0.0,
-    val notes: String = ""
-) {
-    data class PurchaseItem(
-        val productName: String,
-        val quantity: Int,
-        val unitPrice: Double,
-        val total: Double
-    )
-)
-
-// Purchase form composable
-@Composable
-fun PurchaseForm(
-    draft: DraftPurchase,
-    onSave: (DraftPurchase) -> Unit = {},
-    onCancel: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    var quantity by remember { mutableStateOf(1) }
-    
-    OyoCard(modifier = Modifier.fillMaxWidth().padding(vertical = OyoSpace.xs)) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.Start,
-            verticalArrangement = Arrangement.SpaceBetween,
-            spacing = OyoSpace.md,
-        ) {
-            // Supplier info row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Center,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "المورد: ${draft.supplierName}",
-                    style = OyoTokens.OyoType.body,
-                    color = OyoTokens.OyoTextSecondary,
-                )
-            }
-
-            // Product selection
-            OyoTextField(
-                label = "اسم الصنف أو الباركود",
-                value = "",
-                onValueChange = {},
-                enabled = false,
-                keyboardType = KeyboardType.Text,
-            )
-
-            // Quantity and price
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Center,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                OyoTextField(
-                    label = "الكمية",
-                    value = quantity.toString(),
-                    onValueChange = { quantity = it.toIntOrElse(1) },
-                )
-                OyoTextField(
-                    label = "السعر",
-                    value = draft.totalAmount.toStringAsFixed(2),
-                    enabled = false,
-                )
-            }
-
-            // Item list area
-            if (draft.items.isNotEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalArrangement = Arrangement.Start,
-                    spacing = OyoSpace.xs,
-                ) {
-                    // Header row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("الصنف", style = OyoTokens.OyoType.caption, color = OyoTokens.OyoTextSecondary)
-                        Text("الكمية", style = OyoTokens.OyoType.caption, color = OyoTokens.OyoTextSecondary)
-                        Text("السعر", style = OyoTokens.OyoType.caption, color = OyoTokens.OyoTextSecondary)
-                        Text("الإجمالي", style = OyoTokens.OyoType.caption, color = OyoTokens.OyoTextSecondary)
+            Panel(Modifier.fillMaxWidth()) {
+                Heading("أصناف الفاتورة")
+                lines.forEach { item ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.productName, fontWeight = FontWeight.SemiBold)
+                            Text("${item.quantity} × ${item.unitPrice.rials()}", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                        }
+                        Text(item.total.rials(), fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { lines.remove(item) }) { Text("حذف") }
                     }
-                    
-                    // Items
-                    foreach (draft.items) { item ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(item.productName, style = OyoTokens.OyoType.body)
-                            Text(item.quantity.toString(), style = OyoTokens.OyoType.body)
-                            Text(item.unitPrice.toStringAsFixed(2), style = OyoTokens.OyoType.body)
-                            Text(item.total.toStringAsFixed(2), style = OyoTokens.OyoType.body)
+                    HorizontalDivider()
+                }
+                if (repository.products.isEmpty()) {
+                    Text("أضف صنفًا إلى المخزون.")
+                    if (inventory != null) OutlinedButton(onClick = inventory) { Text("فتح المخزون") }
+                } else {
+                    OutlinedTextField(query, { query = it.take(100) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("بحث عن صنف") })
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        repository.products.filter { it.name.contains(query, true) || it.barcode.contains(query) }.forEach { prod ->
+                            OyoChip(prod.name, productId == prod.id) { productId = prod.id; price = (prod.buyPrice / 100).toString() }
                         }
                     }
-                    
-                    // Total row
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("الصافي", style = OyoTokens.OyoType.body, color = OyoTokens.OyoTextSecondary)
-                        Text(draft.totalAmount.toStringAsFixed(2), style = OyoTokens.OyoType.heroAmount, color = OyoTokens.OyoPrimary)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(quantity, { quantity = it.take(14) }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("الكمية") })
+                        OutlinedTextField(price, { price = it.take(14) }, modifier = Modifier.weight(1f), singleLine = true, label = { Text("سعر الوحدة ر.ي") })
                     }
+                    OutlinedButton(onClick = {
+                        if (validLine && product != null && q != null && unit != null) {
+                            lines.add(InvoiceItem(product.id, product.name, q, unit, rawTotal.toLong()))
+                            quantity = ""; productId = null; price = ""; query = ""; message = ""
+                        }
+                    }, enabled = validLine, modifier = Modifier.fillMaxWidth()) { Text("إضافة الصنف للفاتورة") }
+                    if (productId != null && lines.any { it.productId == productId }) Text("الصنف موجود؛ احذفه ثم أعد إدخاله بالكمية المطلوبة.", fontSize = 12.sp)
                 }
             }
-
-            // Notes
-            OyoTextField(
-                label = "ملاحظات",
-                value = draft.notes,
-                onValueChange = {},
-            )
-
-            // Action buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.Center,
-            ) {
-                OyoButton(
-                    onClick = {},
-                    text = "حفظ",
-                    buttonType = OyoButton.ButtonType.Primary,
-                )
-                OyoButton(
-                    onClick = onCancel,
-                    text = "إلغاء",
-                    buttonType = OyoButton.ButtonType.Outlined,
-                )
+            Panel(Modifier.fillMaxWidth()) {
+                Heading("الدفع")
+                OutlinedTextField(paid, { paid = it.take(14) }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("المدفوع بالريال") })
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FundsAccount.entries.forEach { option -> OyoChip(option.title, funds == option) { funds = option } }
+                }
+                Text("رصيد حساب الدفع: " + repository.fundsBalance(funds).rials(), color = OyoCss.mutedForeground, fontSize = 13.sp)
+                if (preview != null && repository.taxRateBp > 0L) {
+                    Text("الإجمالي قبل الضريبة: " + preview.subtotal.rials(), color = OyoCss.mutedForeground, fontSize = 13.sp)
+                    Text("ضريبة القيمة المضافة: " + preview.tax.rials(), color = OyoCss.mutedForeground, fontSize = 13.sp)
+                }
             }
+            if (message.isNotBlank()) Text(message, color = if (message.startsWith("تم")) OyoCss.success else OyoCss.destructive)
+            Button(onClick = { confirm = true }, enabled = canSave, modifier = Modifier.fillMaxWidth()) { Text("حفظ فاتورة الشراء") }
         }
     }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("تأكيد حفظ فاتورة الشراء") },
+        text = { Text("مجموع الفاتورة: ${(total ?: 0L).rials()} · المدفوع: ${(paidMinor ?: 0L).rials()}\n" +
+            (if ((total ?: 0L) > (paidMinor ?: 0L)) "الآجل: " + ((total ?: 0L) - (paidMinor ?: 0L)).rials() + " سيُرحّل لـ ${supplier?.name}.\n" else "") +
+            "\nسيضاف المخزون وتُرحّل المبالغ إلى الحسابات.") },
+        confirmButton = { TextButton(enabled = canSave, onClick = {
+            confirm = false
+            if (supplier != null && paidMinor != null && canSave) {
+                if (repository.processPurchase(supplier.id, supplier.name, lines.toList(), paidMinor, funds)) {
+                    lines.clear(); paid = "0"; message = "تم حفظ الفاتورة وتحديث المخزون"
+                } else message = "تعذر حفظ الفاتورة؛ راجع القيم والرصيد."
+            }
+        }) { Text("حفظ") } }, dismissButton = { TextButton(onClick = { confirm = false }) { Text("رجوع") } })
 }

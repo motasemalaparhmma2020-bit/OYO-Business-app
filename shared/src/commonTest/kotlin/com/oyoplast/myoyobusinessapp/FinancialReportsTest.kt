@@ -45,8 +45,11 @@ class FinancialReportsTest {
         assertTrue(repo.addContact(Contact("s", "supplier", "", Contact.ContactType.SUPPLIER, 200)))
         val report = repo.accountingEngine.financialReport()
         val capital = report.trialBalance.single { it.account.id == AccountingEngine.ACC_CAPITAL }
-        assertEquals(300L, capital.debit)
+        assertEquals(200L, capital.debit)
         assertEquals(0L, capital.credit)
+        val drawings = report.trialBalance.single { it.account.id == AccountingEngine.ACC_DRAWINGS }
+        assertEquals(100L, drawings.debit)
+        assertEquals(0L, drawings.credit)
         assertTrue(report.trialBalanced)
         assertTrue(report.positionBalanced)
     }

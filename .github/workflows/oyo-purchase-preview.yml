@@ -1,0 +1,47 @@
+name: OYO purchase preview shots
+
+# OYO-PREVIEW-01: builds the wasm app and screenshots the purchase screen at 360dp and 411dp.
+# Build + screenshots only: nothing is deployed and main is not touched.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+      - name: Build wasm distribution
+        run: ./gradlew --no-daemon --max-workers=2 :webApp:wasmJsBrowserDistribution
+      - name: Package offline release and Connect service assets
+        run: |
+          dist=webApp/build/dist/wasmJs/productionExecutable
+          find "$dist" -type f -name '*.map' -delete
+          node scripts/generate-offline-shell.cjs "$dist" "$GITHUB_SHA" scripts/offline-shell-template.js
+          bash scripts/stage-connect-assets.sh "$dist"
+      - name: Stage static files
+        run: |
+          rm -rf web-dist
+          mkdir -p web-dist
+          cp -r webApp/build/dist/wasmJs/productionExecutable/. web-dist/
+      - name: Install Playwright Chromium
+        run: |
+          npm i -D playwright@1.49.1
+          npx playwright install --with-deps chromium
+      - name: Screenshot 360dp and 411dp
+        run: node scripts/purchase-preview-shots.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: purchase-shots
+          path: shots/*.png

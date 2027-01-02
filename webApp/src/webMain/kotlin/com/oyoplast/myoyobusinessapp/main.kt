@@ -16,6 +16,11 @@ import androidx.compose.ui.window.ComposeViewport
 
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    // OYO-PREVIEW-01: static screenshots of one screen (?preview=purchase). Removal before merge.
+    if (oyoPreviewName() == "purchase") {
+        ComposeViewport { PurchaseInvoicePreview() }
+        return
+    }
     val store = platformBusinessStore()
     val books = com.oyoplast.myoyobusinessapp.data.DeviceBooks { id ->
         object : com.oyoplast.myoyobusinessapp.data.BusinessStore {
@@ -35,12 +40,15 @@ fun main() {
             result = runCatching { openPersonalBrowserStore() }
         }
         val current = result
-        if (current != null) App(store, null, current.getOrNull(), current.isFailure, books) { attempt++ }
+        if (current != null) com.oyoplast.myoyobusinessapp.ui.WebGoogleProviders {
+            App(store, null, current.getOrNull(), current.isFailure, books) { attempt++ }
+        }
         else Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             BasicText("جاري فتح بيانات أويو المحلية…")
         }
     }
 }
 
+internal expect fun oyoPreviewName(): String?
 internal expect fun readBookValue(key: String): String?
 internal expect fun writeBookValue(key: String, value: String)

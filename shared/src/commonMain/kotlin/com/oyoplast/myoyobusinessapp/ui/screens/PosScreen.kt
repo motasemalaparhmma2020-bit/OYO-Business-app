@@ -22,24 +22,16 @@ import com.oyoplast.myoyobusinessapp.model.InvoiceItem
 import com.oyoplast.myoyobusinessapp.model.Product
 import com.oyoplast.myoyobusinessapp.model.toFormattedMoney
 import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable
-fun PosScreen(repository: BusinessRepository, onCart: (Boolean) -> Unit = {}) {
+fun PosScreen(repository: BusinessRepository, onBack: (() -> Unit)? = null, onCart: (Boolean) -> Unit = {}) {
     var multi by remember{mutableStateOf(false)}
     var quickCart by remember{mutableStateOf(false)}
     if(multi)MultiCurrencyInvoiceScreen(repository,true,{multi=false},onCart)
-    else Column(Modifier.fillMaxSize()){
-        if(!quickCart)Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.End) {
-            TextButton({multi=true}) {
-                Glyph("coins", OyoPrimary, Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("فاتورة مبيعات متعددة العملات", fontSize = 12.sp)
-            }
-        }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()){
-            val cartState:(Boolean)->Unit={quickCart=it;onCart(it)}
-            if(maxWidth<600.dp)MobilePosScreen(repository,cartState)else WidePosScreen(repository,cartState)
-        }
+    else BoxWithConstraints(Modifier.fillMaxSize()){
+        val cartState:(Boolean)->Unit={quickCart=it;onCart(it)}
+        if(maxWidth<600.dp)MobilePosScreen(repository,cartState,onBack,{multi=true})else WidePosScreen(repository,cartState)
     }
 }
 
@@ -60,12 +52,15 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
 
     val totalBeforeDiscount = cartItems.sumOf { it.total }
     val discount = (discountText.toLongOrNull() ?: 0L) * 100 // Convert to minor units
-    val totalAmount = kotlin.math.max(0L, totalBeforeDiscount - discount)
+    // OYO-TAX-02: the checkout amount is the posted total (VAT included), not subtotal - discount.
+    val salePreview = repository.previewSaleTotals(cartItems.toList(), discount)
+    val totalAmount = salePreview?.total ?: 0L
+    val saleTax = salePreview?.tax ?: 0L
 
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .background(Bg)
+            .background(OyoCss.background)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
@@ -79,7 +74,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                 text = "نقطة البيع (POS)",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
-                color = Ink
+                color = OyoCss.foreground
             )
             Spacer(modifier = Modifier.height(8.dp))
 
@@ -94,7 +89,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
 
             if (repository.products.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("لا توجد منتجات. أضف منتجات من قسم المخزون.", color = Muted)
+                    Text("لا توجد منتجات. أضف منتجات من قسم المخزون.", color = OyoCss.mutedForeground)
                 }
             } else {
                 LazyVerticalGrid(
@@ -154,7 +149,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                     text = "سلة المبيعات",
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Ink
+                    color = OyoCss.foreground
                 )
                 Spacer(modifier = Modifier.height(12.dp))
 
@@ -175,7 +170,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(item.productName, fontWeight = FontWeight.Medium, fontSize = 14.sp)
-                                Text("${item.quantity} × ${item.unitPrice.toFormattedMoney()}", fontSize = 12.sp, color = Muted)
+                                Text("${item.quantity} × ${item.unitPrice.toFormattedMoney()}", fontSize = 12.sp, color = OyoCss.mutedForeground)
                             }
                             Text(item.total.toFormattedMoney(), fontWeight = FontWeight.Bold, color = OyoPrimary, fontSize = 14.sp)
                         }
@@ -226,7 +221,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                             }
                         }
                     } else {
-                        Text("لا يوجد عملاء. أضف عميلاً من قسم العملاء والموردين.", fontSize = 11.sp, color = Red)
+                        Text("لا يوجد عملاء. أضف عميلاً من قسم العملاء والموردين.", fontSize = 11.sp, color = OyoCss.destructive)
                     }
                 }
 
@@ -237,6 +232,10 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                 ) {
                     Text("الإجمالي النهائي:", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Text(totalAmount.toFormattedMoney(), fontWeight = FontWeight.Bold, fontSize = 18.sp, color = OyoPrimary)
+                }
+                if (saleTax > 0L) Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("منها ضريبة القيمة المضافة:", fontSize = 13.sp)
+                    Text(saleTax.toFormattedMoney(), fontSize = 13.sp)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -279,7 +278,7 @@ private fun WidePosScreen(repository: BusinessRepository, onCart: (Boolean) -> U
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         msg,
-                        color = if (msg.contains("نجاح")) Green else Red,
+                        color = if (msg.contains("نجاح")) OyoCss.success else OyoCss.destructive,
                         fontSize = 13.sp
                     )
                 }
@@ -303,7 +302,7 @@ fun ProductPosCard(product: Product, onClick: () -> Unit) {
             Text(product.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1)
             Spacer(modifier = Modifier.height(4.dp))
             Text("السعر: ${product.sellPrice.toFormattedMoney()}", fontSize = 13.sp, color = OyoPrimary)
-            Text("المتاح: ${product.stockQuantity} ${product.unit}", fontSize = 12.sp, color = Muted)
+            Text("المتاح: ${product.stockQuantity} ${product.unit}", fontSize = 12.sp, color = OyoCss.mutedForeground)
         }
     }
 }

@@ -1,0 +1,32 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // User profile images
+    match /users/{userId}/profile-image.jpg {
+      allow read: if request.auth.uid == userId;
+      allow write: if request.auth.uid == userId && 
+                      request.resource.size < 5 * 1024 * 1024 &&
+                      request.resource.contentType.matches('image/.*');
+    }
+
+    // Transaction receipts and attachments
+    match /transactions/{transactionId}/{fileName} {
+      allow read: if request.auth.uid == resource.metadata.owner || 
+                     request.auth.uid == resource.metadata.peer;
+      allow write: if request.auth.uid == request.resource.metadata.owner &&
+                      request.resource.size < 10 * 1024 * 1024;
+    }
+
+    // Ledger backups (user specific)
+    match /backups/{userId}/{fileName} {
+      allow read: if request.auth.uid == userId;
+      allow write: if request.auth.uid == userId;
+      allow delete: if request.auth.uid == userId;
+    }
+
+    // Deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -34,8 +34,10 @@ internal actual fun postingReader(): suspend (String) -> String {
         withContext(Dispatchers.IO) {
             if(code.startsWith("device|"))return@withContext runCatching { deviceSecret(app,code) }.getOrDefault("error")
             requireNotNull(base)
+            if (code.startsWith("api|")) return@withContext connectJson(base, code.substringAfter("|"))
+            val feed = code.startsWith("book-feed|")
             val sync = code.contains('|')
-            val target = if (sync) "sync" else "redeem"
+            val target = if (feed) "book-feed" else if (sync) "sync" else "redeem"
             val c = URL("$base/connect/$target").openConnection() as HttpsURLConnection
             try {
                 c.instanceFollowRedirects = false
@@ -45,7 +47,12 @@ internal actual fun postingReader(): suspend (String) -> String {
                 c.connectTimeout = 8000
                 c.readTimeout = 12000
                 c.setRequestProperty("Content-Type", "text/plain")
-                c.outputStream.use { it.write(code.encodeToByteArray()) }
+                if (feed) {
+                    val cookie = android.webkit.CookieManager.getInstance().getCookie("$base/connect/") ?: return@withContext "expired"
+                    c.setRequestProperty("Origin",base)
+                    c.setRequestProperty("Cookie",cookie)
+                }
+                c.outputStream.use { it.write((if(feed) code.substringAfter('|') else code).encodeToByteArray()) }
                 if (sync && c.responseCode == 401) return@withContext "expired"
                 require(c.responseCode == 200 && c.contentType?.startsWith("text/plain") == true)
                 c.inputStream.bufferedReader().use { input ->
@@ -65,7 +72,7 @@ internal actual fun postingReader(): suspend (String) -> String {
 }
 
 @Synchronized
-private fun deviceSecret(context: android.content.Context, code: String): String {
+internal fun deviceSecret(context: android.content.Context, code: String): String {
     val p=code.split('|',limit=4)
     val slot=p[2]
     require(slot in listOf("owner","personal","business"))
@@ -94,4 +101,43 @@ private fun deviceSecret(context: android.content.Context, code: String): String
     c.updateAAD(slot.encodeToByteArray())
     val encoded=android.util.Base64.encodeToString(c.iv+c.doFinal(p[3].encodeToByteArray()),android.util.Base64.NO_WRAP)
     return if(prefs.edit().putString(slot,encoded).commit())"ok" else "error"
+}
+
+/** Same authenticated HTTPS session as the existing service. Never expose cookies to Compose. */
+internal fun connectJson(base: String, body: String): String {
+    require(body.length <= 8_200_000)
+    val cookies = android.webkit.CookieManager.getInstance()
+    val endpoint = "$base/connect/api"
+    val conn = URL(endpoint).openConnection() as HttpsURLConnection
+    try {
+        conn.instanceFollowRedirects = false
+        conn.requestMethod = "POST"
+        conn.doOutput = true
+        conn.useCaches = false
+        conn.connectTimeout = 10000
+        conn.readTimeout = 20000
+        conn.setRequestProperty("Origin", base)
+        conn.setRequestProperty("Content-Type", "application/json")
+        cookies.getCookie(endpoint)?.let { conn.setRequestProperty("Cookie", it) }
+        conn.outputStream.use { it.write(body.encodeToByteArray()) }
+        val status = conn.responseCode
+        if (status in 200..299) {
+            conn.headerFields.entries.filter { it.key?.equals("Set-Cookie", true) == true }
+                .flatMap { it.value }.forEach { cookies.setCookie(endpoint, it) }
+            cookies.flush()
+        }
+        val input = if (status in 200..299) conn.inputStream else conn.errorStream
+        val result = input?.bufferedReader()?.use { reader ->
+            val out = StringBuilder()
+            val buffer = CharArray(4096)
+            while (true) {
+                val n = reader.read(buffer)
+                if (n < 0) break
+                require(out.length + n <= 8_200_000)
+                out.append(buffer, 0, n)
+            }
+            out.toString()
+        }.orEmpty()
+        return "$status\n$result"
+    } finally { conn.disconnect() }
 }

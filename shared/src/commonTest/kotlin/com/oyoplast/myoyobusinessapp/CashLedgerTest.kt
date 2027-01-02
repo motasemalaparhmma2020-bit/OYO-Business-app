@@ -27,7 +27,8 @@ class CashLedgerTest {
         assertEquals(10500L, repo.cashBalance)
         assertEquals(1000L, repo.accountingEngine.calculateNetProfit())
         val balances = repo.accountingEngine.getAccounts().associate { it.id to it.balance }
-        assertEquals(9500L, balances[AccountingEngine.ACC_CAPITAL])
+        assertEquals(10000L, balances[AccountingEngine.ACC_CAPITAL])
+        assertEquals(-500L, balances[AccountingEngine.ACC_DRAWINGS])
         assertEquals(4, repo.cashJournal().size)
     }
 

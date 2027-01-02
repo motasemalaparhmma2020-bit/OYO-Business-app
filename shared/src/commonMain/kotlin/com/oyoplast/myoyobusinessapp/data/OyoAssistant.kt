@@ -1,5 +1,8 @@
 package com.oyoplast.myoyobusinessapp.data
 
+import com.oyoplast.myoyobusinessapp.model.Money
+import com.oyoplast.myoyobusinessapp.model.Product
+
 import com.oyoplast.myoyobusinessapp.engine.financialReport
 import com.oyoplast.myoyobusinessapp.engine.periodIncome
 import com.oyoplast.myoyobusinessapp.model.Contact
@@ -10,6 +13,7 @@ import kotlin.time.ExperimentalTime
 
 /** Five local agents over the device's own books. No network call, no data leaves the device. */
 enum class AssistantAgent(val title: String, val icon: String, val hint: String) {
+    SMART_INPUT("إدخال ذكي", "camera", "صوّر فاتورة أو سندًا أو استورد ملفًا لملء البيانات تلقائيًا"),
     ACCOUNTANT("المحاسب", "receipt", "كشف حساب طرف أو سند أو ربح اليوم"),
     INVENTORY("المخزون", "box", "أصناف ناقصة أو راكدة وقيمة المخزون"),
     SALES("المبيعات", "cart", "مبيعات اليوم والعملاء الآجلون والأكثر بيعًا"),
@@ -41,15 +45,39 @@ object OyoAssistant {
     private fun dayStart(now: Long) = now - (now + 10800000L) % 86400000L
     private fun counts(query: String, vararg words: String) = words.any { normalize(it) in query }
 
+    /** Route explicit questions and cross-agent suggestions without leaving the active book. */
+    fun route(current:AssistantAgent, raw:String, ctx:AssistantContext):AssistantAgent {
+        val q=normalize(raw)
+        return when {
+            counts(q,"كيف","مشكله","مساعده","دعم","مزامنه","نسخ احتياطي","ابلاغ","صلاحيات")->AssistantAgent.SUPPORT
+            counts(q,"حلل","تحليل","خطه","ميزانيه","ادخار","توفير")->AssistantAgent.ADVISOR
+            counts(q,"صوّر","صور","كاميرا","استورد","استيراد","رفع ملف","ادخال ذكي","إدخال ذكي","التقط","قراءه بيانات","قراءة بيانات","نقل بيانات","ملف","excel","csv","pdf")->AssistantAgent.SMART_INPUT
+            counts(q,"كشف حساب","سند","ارصده","رصيد","ربح","دين","ديون","مصروفاتي")->AssistantAgent.ACCOUNTANT
+            !ctx.individual&&counts(q,"مخزون","اصناف","صنف","باركود","راكد")->AssistantAgent.INVENTORY
+            !ctx.individual&&counts(q,"مبيعات","الاكثر بيعا","العملاء الاجلون")->AssistantAgent.SALES
+            else->current
+        }
+    }
+
     fun suggestions(agent: AssistantAgent, ctx: AssistantContext): List<String> = when (agent) {
-        AssistantAgent.ACCOUNTANT -> listOf("ربح اليوم", "كشف حساب أحمد", "أرصدة الصناديق", "السندات رقم 1001")
+        AssistantAgent.SMART_INPUT -> listOf("تصوير فاتورة", "تصوير سند", "استيراد ملفات", "نقل البيانات")
+        AssistantAgent.ACCOUNTANT -> if(ctx.individual)listOf("مصروفاتي","رصيدي","ديوني","الادخار") else listOf("ربح اليوم", "كشف حساب أحمد", "أرصدة الصناديق", "السندات رقم 1001")
         AssistantAgent.INVENTORY -> listOf("أصناف ناقصة", "أصناف راكدة", "قيمة المخزون", "صنف أكياس")
         AssistantAgent.SALES -> listOf("مبيعات اليوم", "العملاء الآجلون", "الأكثر بيعًا")
-        AssistantAgent.ADVISOR -> listOf("حلل الربح", "خطة شهرية", "نصائح لتوفير المصروف")
-        AssistantAgent.SUPPORT -> listOf("كيف أنسخ بياناتي", "كيف تعمل المزامنة", "قفل جهاز الكاشير", "مشكلة في المتجر")
+        AssistantAgent.ADVISOR -> if(ctx.individual)listOf("تحليل المصروفات","خطة شهرية","اقتراح ميزانية") else listOf("حلل الربح", "خطة شهرية", "نصائح لتوفير المصروف")
+        AssistantAgent.SUPPORT -> listOf("كيف أنسخ بياناتي", "كيف تعمل المزامنة", "كيف أرسل سندًا", "الإبلاغ عن مشكلة")
     }
 
     fun greet(agent: AssistantAgent, ctx: AssistantContext): AssistantReply {
+        if (agent == AssistantAgent.SMART_INPUT) {
+            return AssistantReply(
+                "الإدخال الذكي يملأ النماذج من مستنداتك ويتركها قابلة للتعديل قبل الاعتماد.\n" +
+                    "• صوّر فاتورة أو سندًا من زر الكاميرا بالأسفل.\n" +
+                    "• استورد Excel/CSV لقراءة الجداول مباشرة.\n" +
+                    "المرحلة الحالية: إرفاق المستندات محليًا — استخراج الحقول (قراءة عربية) يُفعَّل تدريجيًا.",
+                suggestions(agent, ctx),
+            )
+        }
         val who = when {
             ctx.individual && ctx.personal != null -> "الدفتر الشخصي"
             ctx.business != null -> "دفتر النشاط"
@@ -69,6 +97,7 @@ object OyoAssistant {
         val now = if (ctx.nowMillis > 0) ctx.nowMillis else Clock.System.now().toEpochMilliseconds()
         return try {
             when (agent) {
+                AssistantAgent.SMART_INPUT -> smartInput(q, ctx)
                 AssistantAgent.ACCOUNTANT -> accountant(q, ctx, now)
                 AssistantAgent.INVENTORY -> inventory(q, ctx)
                 AssistantAgent.SALES -> sales(q, ctx, now)
@@ -79,6 +108,36 @@ object OyoAssistant {
             AssistantReply("تعذر حساب الإجابة ضمن حدود القيم المالية. راجع البيانات أو جرّب سؤالًا آخر.",
                 suggestions(agent, ctx))
         }
+    }
+
+    /** Smart entry: fills forms from a photographed voucher/invoice or an imported file, never replaces them. */
+    private fun smartInput(q: String, ctx: AssistantContext): AssistantReply {
+        if (counts(q, "استورد", "استيراد", "نقل بيانات", "ملف", "excel", "csv", "pdf", "اكسل")) {
+            return AssistantReply(
+                "استيراد الملفات: ارفع Excel أو CSV أو PDF من زر المرفقات بالأسفل. تُقرأ الجداول (Excel/CSV) مباشرة دون تحويلها لصور، وهذا أسرع وأدق من التصوير.\n" +
+                    "المرحلة الحالية: إرفاق الملف محليًا للمعالجة — الاستخراج الفعلي للحقول يُفعَّل في المراحل القادمة دون استبدال النماذج الحالية.",
+                listOf("تصوير فاتورة", "استيراد ملفات", "نقل البيانات"),
+            )
+        }
+        if (counts(q, "سند", "قبض", "صرف")) {
+            return AssistantReply(
+                "تصوير السند: التقط صورة السند من زر الكاميرا، ثم راجع المبلغ والطرف والصندوق قبل الاعتماد. تبقى كل الحقول قابلة للتعديل.",
+                listOf("تصوير سند", "تصوير فاتورة", "استيراد ملفات"),
+            )
+        }
+        if (counts(q, "فاتوره", "فاتورة", "شراء", "مشتريات", "بيع")) {
+            return AssistantReply(
+                "تصوير الفاتورة: التقط صورة الفاتورة الورقية من زر الكاميرا. سيملأ الوكيل المورد/العميل والأصناف والكميات والأسعار والإجمالي لمراجعتها ثم الاعتماد.",
+                listOf("تصوير فاتورة", "تصوير سند", "استيراد ملفات"),
+            )
+        }
+        return AssistantReply(
+            "الإدخال الذكي يملأ النماذج من مستنداتك ويتركها قابلة للتعديل قبل الاعتماد.\n" +
+                "• صوّر فاتورة أو سندًا من زر الكاميرا بالأسفل.\n" +
+                "• استورد Excel/CSV لقراءة الجداول مباشرة.\n" +
+                "المرحلة الحالية: إرفاق المستندات محليًا — استخراج الحقول (قراءة عربية) يُفعَّل تدريجيًا.",
+            listOf("تصوير فاتورة", "تصوير سند", "استيراد ملفات", "نقل البيانات"),
+        )
     }
 
     private fun accountant(q: String, ctx: AssistantContext, now: Long): AssistantReply {
@@ -232,7 +291,9 @@ object OyoAssistant {
         // swallowed by the today branch.
         if (counts(q, "افضل", "اكثر", "الاعلي")) {
             val counts = mutableMapOf<String, Double>()
-            for (invoice in business.invoices.filter { it.type == Invoice.InvoiceType.SALE }) {
+            for (invoice in business.invoices.filter {
+                it.type == Invoice.InvoiceType.SALE && it.status == Invoice.InvoiceStatus.COMPLETED
+            }) {
                 for (item in invoice.items) counts[item.productName] = (counts[item.productName] ?: 0.0) + item.quantity
             }
             val top = counts.entries.sortedByDescending { it.value }.take(10)
@@ -330,21 +391,63 @@ object OyoAssistant {
     }
 
     private fun support(q: String): AssistantReply {
+        if (counts(q, "فرع", "فروع", "تحويل بين")) return AssistantReply(
+            "الفروع: المزيد ← الخدمات ← الفروع. اضغط «إضافة فرع» واكتب اسمه. للتحويل بين فرعين اضغط «تحويل بين فرعين» واختر المُرسِل والمُستقبِل والمبلغ (يُسجَّل على 126/226 ويُلغى تلقائيًا في القوائم الموحّدة). عند تعدد المخازن يظهر صف «المخزن» في شاشة البيع لاختيار مخزن البيع.",
+            listOf("كيف أضيف صنفًا", "كيف أبيع صنفًا", "كيف أعمل مرتجعًا"))
+        if (counts(q, "قيد", "فواتير", "فاتوره", "بيع", "شراء", "اشتري")) return AssistantReply(
+            "البيع: تبويب نقطة البيع ← أضف الأصناف للسلة ← اختر (نقدي/آجل) وطريقة الدفع ← اختر مركز التكلفة أو المخزن إن أردت ← «إتمام البيع». الشراء: المخزون ← «شراء» ← اختر المورد والأصناف والكمية والسعر والمدفوع ← حفظ. الفاتورة الآجلة تزيد رصيد العميل/المورد تلقائيًا، والنقدية تخصم من الصندوق المختار.",
+            listOf("كيف أعمل مرتجعًا", "كيف ألغي فاتورة", "كيف أضيف صنفًا"))
+        if (counts(q, "مرتجع", "ارجاع", "استرجاع")) return AssistantReply(
+            "المرتجعات: التقارير ← «الفواتير والمرتجعات» ← ابحث عن الفاتورة ← «إرجاع المتبقي» (كامل) أو «مرتجع جزئي» بكمية محددة. المرتجع يعيد البضاعة لنفس مخزن الفاتورة، ويردّ النقدية إن كانت مدفوعة، أو يخفض دين العميل إن كان آجلًا. للفاتورة المسدَّدة يُردّ المبلغ من الخزينة التي استلمته.",
+            listOf("كيف ألغي فاتورة", "كيف أبيع صنفًا", "كيف أضيف صنفًا"))
+        if (counts(q, "الغاء", "الغي", "ملغا", "ملغاة")) return AssistantReply(
+            "الإلغاء: التقارير ← الفواتير والمرتجعات ← زر «إلغاء الفاتورة» واكتب السبب. يُعكس القيد بالكامل ويعود المخزون والرصيد كما قبل الفاتورة، وتبقى الفاتورة في السجل بحالة «ملغاة». لا يمكن الإلغاء إذا كان لها مرتجع أو سند سداد أو الفترة مقفلة.",
+            listOf("كيف أبيع صنفًا", "كيف أعمل مرتجعًا"))
+        if (counts(q, "اصل", "اصول", "اهلاك", " depreciation")) return AssistantReply(
+            "الأصول الثابتة: المزيد ← الأصول الثابتة ← «إضافة أصل» (الاسم، التكلفة، العمر بالأشهر، القيمة التخريدية) — التكلفة تُدفع من الصندوق. شهريًا اضغط «إهلاك الشهر» لكل أصل، وعند البيع/التلف اضغط «استبعاد» وأدخل المتحصلات (0 إن كان إتلافًا).",
+            listOf("كيف أضيف مصروفًا", "كيف أقرأ التقارير"))
+        if (counts(q, "شيك", "شيكات", "بنك", "تسويه", "كشف البنك")) return AssistantReply(
+            "الشيكات والتسوية: المزيد ← التسوية البنكية. سجّل الشيك (وارد/صادر) برقمه وتاريخه ومبلغه — لا يتحرك المال عند التسجيل. عند التحصيل اضغط «تحصيل»، وللارتجاع «ارتجاع» بسببه. في الأعلى أدخل رصيد كشف البنك ليقارنها بالدفاتر ويعرض الشيكات المعلقة والفرق.",
+            listOf("كيف أقرأ التقارير", "كيف أضيف مصروفًا"))
+        if (counts(q, "عرض", "عروض", "امر شراء", "اوامر")) return AssistantReply(
+            "عروض الأسعار وأوامر الشراء: المزيد ← «عروض الأسعار وأوامر الشراء» ← «جديد»: اختر النوع (عرض سعر للعميل / أمر شراء للمورد) والطرف والصنف والكمية. لا يحرّك مخزونًا ولا مالًا. عند القبول اضغط «قبول وتوليد فاتورة» فيُنشأ القيد مرة واحدة.",
+            listOf("كيف أبيع صنفًا", "كيف أضيف صنفًا"))
+        if (counts(q, "راتب", "رواتب", "موظف", "موظفين")) return AssistantReply(
+            "الرواتب: المزيد ← الرواتب. أضف الموظف (الاسم، الراتب الأساسي، البدلات، الاستقطاعات). في بداية كل شهر اضغط «استحقاق» لتسجيل المستحق (مصروف 522 مقابل التزام 219)، وعند الدفع اضغط «صرف» (ينقص من الصندوق المختار). لا يُقبل استحقاق الشهر نفسه مرتين.",
+            listOf("كيف أقرأ التقارير", "كيف أضيف مصروفًا"))
+        if (counts(q, "ضريبه", "قيمه مضافه", "vat")) return AssistantReply(
+            "الضريبة: المزيد ← الضريبة. أدخل النسبة % واختر «الأسعار شاملة الضريبة» أو «غير شاملة». تُحسب تلقائيًا على كل بيع وشراء جديد، ومرتجعٌ ما يردّ الضريبة بنسبته. الرصيد المستحق يظهر في نفس الشاشة (214 مستحقة − 124 مدخلات).",
+            listOf("كيف أبيع صنفًا", "كيف أقرأ التقارير"))
+        if (counts(q, "دليل", "شجره", "حسابات", "حساب")) return AssistantReply(
+            "دليل الحسابات: المزيد ← دليل الحسابات. تظهر الأصول والالتزامات وحقوق الملكية والإيرادات والمصروفات بأرصدتها. يمكنك «إضافة حساب» فرعي تحت المجموعة المناسبة، أو إعادة تسمية/حذف حساب أضفته أنت (الحسابات الأساسية محمية).",
+            listOf("كيف أقرأ التقارير", "كيف أضيف مصروفًا"))
+        if (counts(q, "تقرير", "تقارير", "تدفق", "تدفقات", "اعمار", "ديون")) return AssistantReply(
+            "التقارير: المزيد ← التقارير التحليلية: اختر الفترة (اليوم/آخر 7/الشهر/الربع/السنة) لعرض قائمة الدخل والمركز المالي والمبيعات حسب الصنف والعميل والمشتريات حسب المورد والمصروفات حسب البند وتنبيهات المخزون. وتجد «التدفقات النقدية» و«أعمار الديون» في نفس التبويب. زر طباعة / PDF وتصدير CSV متاحان.",
+            listOf("كيف أعمل مرتجعًا", "كيف أقرأ الأرباح"))
+        if (counts(q, "صنف", "اصناف", "منتج", "اضافه")) return AssistantReply(
+            "إضافة صنف: تبويب المخزون ← زر الإضافة ← اكتب الاسم وسعر الشراء والبيع والكمية ووحدة القياس والباركود إن وجد، وأضف صورة المنتج (تُقصّ تلقائيًا مربع 800×800). يمكنك تحديد «الحد الأدنى» للتنبيه عند النقص، ثم حفظ.",
+            listOf("كيف أبيع صنفًا", "قيمة المخزون", "أصناف ناقصة"))
         if (counts(q, "نسخ", "احتياط", "استعاده")) return AssistantReply(
             "النسخ الاحتياطي: حسابي ← النسخ الاحتياطي والاستعادة. اختر كلمة مرور 12 حرفًا على الأقل، ثم «تجهيز نسخة مشفرة» و«حفظ ملف النسخة». الاستعادة تُقبل في دفتر فارغ فقط. احفظ كلمة المرور خارج الجهاز.",
             listOf("كيف تعمل المزامنة", "مشكلة في المتجر"),
         )
         if (counts(q, "مزامنه", "مزامنة", "انترنت", "اتصال")) return AssistantReply(
-            "المزامنة تعمل تلقائيًا عند توفر الإنترنت: من «حسابي» ← «مزامنة الدفتر» تربط الجهاز برمز، ثم تُزامن الكتابات تلقائيًا وتُحفظ محليًا عند الانقطاع وتُعاد عند العودة. لا تُغلق التطبيق أثناء أول ربط.",
+            "المزامنة تعمل تلقائيًا دون أي زر تفعيل. اربط هوية Google من حسابي ← حساب أويو مرة واحدة، وبعدها يبدأ الربط والمزامنة تلقائيًا. البيانات تبقى محليًا عند انقطاع الإنترنت وتُعاد المحاولة عند الاتصال. إذا ظهر تعارض فلن تُستبدل البيانات.",
             listOf("كيف أنسخ بياناتي", "مشكلة في المتجر"),
         )
+        if(counts(q,"ابلاغ","بلاغ")||(counts(q,"مشكله","خلل")&&!counts(q,"متجر","طلب"))) return AssistantReply(
+            "صف المشكلة من زر «الإبلاغ عن مشكلة» أعلى المحادثة. يمكنك مشاركة البلاغ مع جهة الدعم التي تختارها. لا تُرسل كلمات المرور أو البيانات الحساسة.",
+            listOf("الإبلاغ عن مشكلة","كيف تعمل المزامنة"))
+        if(counts(q,"سند","ارسال","مستفيد")) return AssistantReply(
+            "من الخدمات أو زر الإضافة اختر إرسال سند قبض أو صرف أو فاتورة. ابحث برقم هاتف المستلم أو اختره من المفضلة، ثم راجع البيانات وأكد الإرسال. تظهر الموافقة والرفض في الإشعارات.",
+            listOf("كيف تعمل المزامنة","الإبلاغ عن مشكلة"))
         if (counts(q, "قفل", "كاشير", "دخول", "صلاحيات", "موظف")) return AssistantReply(
             "للتسليم لموظف: حسابي ← صلاحيات الجهاز ← «ربط جهاز المحل بالمالك». بعد الربط يمكنك القفل والفتح، والأدوار (كاشير/أمين مخزن/محاسب/مراجع) تحدّ ما يمكنه فعله. الأدوار ليست مصادقة قوية — احمِ الجهاز برمز قفل النظام.",
             listOf("كيف تعمل المزامنة", "كيف أنسخ بياناتي"),
         )
         if (counts(q, "متجر", "طلب", "طلب شراء")) return AssistantReply(
             "المتجر: العميل يدخل رقم هاتف المحل على صفحة المتجر، يتصفح المنتجات ويرسل طلبًا. في التطبيق: المخزون ← «متجر المحل» لنشر المنتجات، و«طلبات المتجر» لقبول الطلب أو رفضه، ثم اعتماد الفاتورة والتسليم من دورة البيع.",
-            listOf("كيف تعمل المزامنة", "كيف أنسخ بياناتي"),
+            listOf("كيف تعمل المزامنة", "الإبلاغ عن مشكلة"),
         )
         if (counts(q, "نقاط البيع", "بيع", "فاتوره")) return AssistantReply(
             "نقاط البيع: تبويب «البيع» ← أضف الصنف إلى السلة ← «متابعة البيع» ← «متابعة للدفع» ← اختر طريقة الدفع (مدفوع/آجل/جزئي) وحساب الاستلام ← «تأكيد البيع». الفاتورة تُحفظ في السجل وتُخصم من المخزون.",
@@ -355,4 +458,26 @@ object OyoAssistant {
             suggestions(AssistantAgent.SUPPORT, AssistantContext()),
         )
     }
+}
+
+
+/** OYO-ACT-01: a spoken sale order, ready to preview before anything is posted. */
+data class SaleDraft(val productId: String, val productName: String, val quantity: Double, val price: Money, val cash: Boolean, val party: String?) {
+    val total: Money get() = (quantity * price).toLong()
+}
+
+/** Recognises «سجّل بيع صنف شاي 3 × 200 لعميل أحمد نقدًا». Returns null when the sentence is not an order. */
+fun draftSale(q: String, products: List<Product>): SaleDraft? {
+    val normal = q.map { ch ->
+        val i = "٠١٢٣٤٥٦٧٨٩".indexOf(ch)
+        if (i >= 0) ('0' + i) else ch
+    }.joinToString("")
+    if (!normal.contains("بيع")) return null
+    if (!(normal.contains("سجل") || normal.contains("سجّل") || normal.contains("انشئ") || normal.contains("أنشئ"))) return null
+    val numbers = Regex("\\d+(\\.\\d+)?").findAll(normal).mapNotNull { it.value.toDoubleOrNull() }.toList()
+    if (numbers.size < 2) return null
+    val product = products.filter { it.name.isNotBlank() && normal.contains(it.name) }.maxByOrNull { it.name.length } ?: return null
+    val party = Regex("لعميل\\s+(\\S+)|للعميل\\s+(\\S+)|لـ\\s*(\\S+)").find(normal)?.groupValues?.drop(1)?.firstOrNull { it.isNotBlank() }
+    val cash = normal.contains("نقد") || normal.contains("كاش")
+    return SaleDraft(product.id, product.name, numbers[0], numbers[1].toLong(), cash, party)
 }

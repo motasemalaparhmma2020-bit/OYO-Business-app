@@ -15,7 +15,7 @@ fun BusinessRepository.auditBusiness(): List<AuditFinding> {
     val accounts = accountingEngine.getAccounts().associateBy { it.id }
     fun balance(id: String) = accounts.getValue(id).balance
     try {
-        val replay = AccountingEngine()
+        val replay = AccountingEngine(accounts.values.map { it.copy(balance = 0L) })
         if (entries.isNotEmpty() && !replay.postEntries(entries)) error("JOURNAL", "تعذر إعادة ترحيل دفتر اليومية.")
         else if (replay.getAccounts().associateBy { it.id } != accounts) error("REPLAY", "الأرصدة الحالية لا تطابق دفتر اليومية.")
         val report = accountingEngine.financialReport()
@@ -38,15 +38,38 @@ fun BusinessRepository.auditBusiness(): List<AuditFinding> {
         }
         val journalIds = entries.map { it.id }.toSet()
         for (invoice in invoices) {
-            if (invoice.status != Invoice.InvoiceStatus.COMPLETED) continue
-            if ("JE-" + invoice.id !in journalIds) error("INVOICE-" + invoice.id, "فاتورة دون قيد رئيسي: " + invoice.id)
+            when (invoice.status) {
+                Invoice.InvoiceStatus.COMPLETED ->
+                    if ("JE-" + invoice.id !in journalIds) error("INVOICE-" + invoice.id, "فاتورة دون قيد رئيسي: " + invoice.id)
+                // OYO-LIFECYCLE-01: a cancelled document must carry its reversal and no return.
+                Invoice.InvoiceStatus.CANCELLED -> {
+                    if ("JE-CANCEL-" + invoice.id !in journalIds)
+                        error("CANCEL-" + invoice.id, "فاتورة ملغاة دون قيد عكسي: " + invoice.id)
+                    if (linkedReturnInvoices(invoices, invoice.id).isNotEmpty())
+                        error("CANCEL-RET-" + invoice.id, "فاتورة ملغاة لها مرتجع مسجل: " + invoice.id)
+                }
+            }
         }
         for (voucher in vouchers) {
             if ("JE-VCH-" + voucher.id !in journalIds) error("VOUCHER-" + voucher.id, "سند دون قيد: " + voucher.id)
         }
+        // OYO-ALLOC-01: a refund can only be promised back to a till that can be read from the
+        // voucher entry. Ambiguous vouchers stay unallocated, so surface them instead of failing.
+        val fundsAccounts = BusinessRepository.FundsAccount.entries.map { it.accountId }.toSet()
+        val entriesById = entries.associateBy { it.id }
+        for (voucher in vouchers) {
+            val entry = entriesById["JE-VCH-" + voucher.id] ?: continue
+            val receipt = voucher.type == Voucher.VoucherType.RECEIPT
+            val sides = entry.lines.filter { it.accountId in fundsAccounts &&
+                (if (receipt) it.debit else it.credit) == voucher.amount }.map { it.accountId }.distinct()
+            if (sides.size != 1) warning("SETTLE-" + voucher.id,
+                "تعذر تحديد حساب النقدية للسند؛ المرتجع المرتبط به لن يُرد إلى خزينة محددة.")
+        }
         val closings = entries.filter { it.id.startsWith("CLOSE-") }
         if (closings.any { it.timestamp > closedThrough || it.id != "CLOSE-" + it.timestamp })
             error("CLOSING", "قيد إقفال غير مطابق لقفل الفترة.")
+        if (this.snapshotSize() > 3_500_000)
+            warning("SIZE", "حجم الدفتر قارب حد التخزين في المتصفح؛ صدّر نسخة احتياطية وقلّل الصور المرفقة.")
         if (entries.zipWithNext().any { (a, b) -> b.timestamp < a.timestamp })
             warning("CLOCK", "توجد قيود بتواريخ غير مرتبة؛ راجع ساعة الجهاز.")
     } catch (_: Exception) {

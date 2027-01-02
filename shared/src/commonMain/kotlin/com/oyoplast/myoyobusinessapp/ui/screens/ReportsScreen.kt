@@ -11,10 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.engine.financialReport
 import com.oyoplast.myoyobusinessapp.model.Money
-import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable
 fun ReportsScreen(repository: BusinessRepository) {
@@ -47,7 +48,7 @@ fun ReportsScreen(repository: BusinessRepository) {
             }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { AmountBanner("نتيجة النشاط منذ آخر إقفال مالي",report.netProfit.rials(),"chart") }
+            if (tab == 0) item { AmountBanner("نتيجة النشاط منذ آخر إقفال مالي",report.netProfit.rials(),"chart") }
             when (tab) {
                 0 -> item {
                     ReportCard("قائمة الدخل") {
@@ -56,6 +57,14 @@ fun ReportsScreen(repository: BusinessRepository) {
                         ReportLine("تكلفة المبيعات", report.costOfSales)
                         ReportLine("المصروفات (شاملة فروق الصرف)", report.operatingExpenses)
                         ReportLine("منها خسائر فروق الصرف", ledger.getAccounts().first{it.id==com.oyoplast.myoyobusinessapp.engine.AccountingEngine.ACC_FX_LOSS}.balance)
+                        val categories = ledger.getAccounts().filter {
+                            it.type == com.oyoplast.myoyobusinessapp.model.Account.AccountType.EXPENSE &&
+                                it.id != "501" && it.id != "503" && it.balance != 0L
+                        }.sortedBy { it.id }
+                        if (categories.isNotEmpty()) {
+                            Text("تفصيل المصروفات حسب البند", fontSize = 12.sp, color = OyoCss.mutedForeground)
+                            categories.forEach { account -> ReportLine(account.name, account.balance) }
+                        }
                         HorizontalDivider()
                         ReportLine("صافي الربح / الخسارة", report.netProfit)
                     }
@@ -69,7 +78,7 @@ fun ReportsScreen(repository: BusinessRepository) {
                         ReportLine("نتيجة النشاط", report.netProfit)
                         ReportLine("حقوق الملكية", report.equityIncludingProfit)
                         Text(if (report.positionBalanced) "المركز المالي متوازن" else "المركز المالي غير متوازن",
-                            color = if (report.positionBalanced) Green else MaterialTheme.colorScheme.error)
+                            color = if (report.positionBalanced) OyoCss.success else OyoCss.destructive, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 2 -> {
@@ -78,7 +87,7 @@ fun ReportsScreen(repository: BusinessRepository) {
                             ReportLine("إجمالي المدين", report.totalDebit)
                             ReportLine("إجمالي الدائن", report.totalCredit)
                             Text(if (report.trialBalanced) "متوازن" else "غير متوازن",
-                                color = if (report.trialBalanced) Green else MaterialTheme.colorScheme.error)
+                                color = if (report.trialBalanced) OyoCss.success else OyoCss.destructive, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     items(report.trialBalance, key = { it.account.id }) { row ->
@@ -110,7 +119,7 @@ fun ReportsScreen(repository: BusinessRepository) {
 @Composable
 private fun ReportCard(title: String, content: @Composable ColumnScope.() -> Unit) {
     Panel(Modifier.fillMaxWidth()) {
-        Text(title, fontWeight = FontWeight.Bold, color = Ink)
+        Text(title, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
         content()
     }
 }
@@ -118,7 +127,7 @@ private fun ReportCard(title: String, content: @Composable ColumnScope.() -> Uni
 @Composable
 private fun ReportLine(label: String, value: Money) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, Modifier.weight(1f))
-        Text(value.rials(), color = OyoPrimary, fontWeight = FontWeight.Medium)
+        Text(label, Modifier.weight(1f), color = OyoCss.mutedForeground)
+        Text(value.rials(), color = OyoCss.primaryDeep, fontWeight = FontWeight.Bold)
     }
 }

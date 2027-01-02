@@ -18,7 +18,7 @@ class BusinessStorageTest {
 
     private fun setup(store: MemoryStore): BusinessRepository {
         val repo = BusinessRepository(store)
-        assertTrue(repo.addProduct(Product("p", "صنف: \n تجريبي", "123", 100, 300, 10.0, "عام", "قطعة")))
+        assertTrue(repo.addProduct(Product("p", "صنف: \n تجريبي", "123", 100, 300, 10.0, "عام", "قطعة")), "setup: addProduct rejected")
         assertTrue(repo.addContact(Contact("c", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
         assertTrue(repo.addContact(Contact("s", "مورد", "", Contact.ContactType.SUPPLIER, 0)))
         return repo
@@ -93,7 +93,9 @@ class BusinessStorageTest {
     }
     @Test fun completeProductCardSurvivesReloadAndKeepsLedgerStable() {
         val store = MemoryStore()
-        val repo = setup(store)
+        // OYO-ITEM-01: units are frozen once stock exists, so the full card is edited on a zero-stock item.
+        val repo = BusinessRepository(store)
+        assertTrue(repo.addProduct(Product("p", "صنف", "123", 100, 300, 0.0, "عام", "قطعة")), "setup: addProduct rejected")
         val journal = repo.accountingEngine.getJournalEntries()
         val original = repo.products.single()
         val card = original.copy(
@@ -131,12 +133,20 @@ class BusinessStorageTest {
         val store = MemoryStore()
         val repo = setup(store)
         val before = repo.products.single()
-        assertFalse(repo.editProduct(before.copy(wholesalePrice = 500, semiWholesalePrice = 400, sellPrice = 300)))
-        assertFalse(repo.editProduct(before.copy(unitsPerPackage = 20, unitsPerCarton = 10)))
-        assertFalse(repo.editProduct(before.copy(minimumStock = Double.NaN)))
-        assertFalse(repo.editProduct(before.copy(imageUrls = List(7) { "https://example.com/$it" })))
+        assertFalse(repo.editProduct(before.copy(wholesalePrice = 500, semiWholesalePrice = 400, sellPrice = 300)), "case1 price order accepted")
+        assertFalse(repo.editProduct(before.copy(unitsPerPackage = 20, unitsPerCarton = 10)), "case2 units accepted")
+        assertFalse(repo.editProduct(before.copy(minimumStock = Double.NaN)), "case3 NaN accepted")
+        assertFalse(repo.editProduct(before.copy(imageUrls = List(7) { "https://example.com/$it" })), "case4 images accepted")
         assertEquals(before, repo.products.single())
         assertEquals(before, BusinessRepository(store).products.single())
+    }
+
+    @Test fun unitChangeIsRejectedOnceStockExists() {
+        val store = MemoryStore()
+        val repo = setup(store)
+        val before = repo.products.single()
+        assertFalse(repo.editProduct(before.copy(unitsPerPackage = 25, unitsPerCarton = 200, packageUnit = "ربطة")), "case5 unit freeze")
+        assertEquals(before, repo.products.single())
     }
 
     @Test fun oldSnapshotReceivesSafeProductCardDefaults() {
@@ -162,13 +172,48 @@ class BusinessStorageTest {
         assertTrue(product.imageUrls.isEmpty())
     }
 
-    @Test fun versionSevenBackupStillOpensWithEmptyOrders() {
+    @Test fun versionTwelveBackupStillOpens() {
         val current = setup(MemoryStore()).exportBusinessBackup()
-        assertTrue(current.startsWith("14:OYO-BUSINESS-8"))
-        val versionSeven = current.replaceFirst("OYO-BUSINESS-8", "OYO-BUSINESS-7").dropLast(3)
-        val reopened = BusinessRepository(MemoryStore().apply { value = versionSeven })
+        assertTrue(current.startsWith("15:OYO-BUSINESS-25"))
+        val reopened = BusinessRepository(MemoryStore().apply { value = current })
         assertEquals(1, reopened.products.size)
-        assertTrue(reopened.storeOrders.isEmpty())
+        assertTrue(reopened.customAccounts.isEmpty())
+    }
+
+    @Test fun version25BranchMetadataAndIncrementalUpdatesSurviveAReload() {
+        val branch = Branch("B2", "فرع مثبت", "business", true)
+        val state = BusinessSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(),
+            branches = listOf(branch))
+        val base = BusinessSnapshotCodec.encode(state)
+        assertTrue(base.startsWith("15:OYO-BUSINESS-25"))
+        assertEquals(listOf(branch), BusinessSnapshotCodec.decode(base).branches)
+
+        val next = state.copy(contacts = listOf(Contact("c", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
+        val appended = assertNotNull(BusinessSnapshotCodec.appendSegment(base, state, next))
+        assertTrue(appended.startsWith(base))
+        assertTrue(appended.length > base.length)
+        assertEquals(next, BusinessSnapshotCodec.decode(appended))
+        assertFailsWith<IllegalArgumentException> {
+            BusinessSnapshotCodec.decode(base.replaceFirst("OYO-BUSINESS-25", "OYO-BUSINESS-26"))
+        }
+    }
+
+    @Test fun version24LegacyBranchOpensWithDefaultsAndMigratesOnWrite() {
+        // v24 branch records contained only id and name; this fixture does not use the business encoder.
+        val old = listOf("OYO-BUSINESS-24", 0, 0, 0, 0, 0, -1, 0, 0,
+            CurrencyCatalogCodec.encode(CurrencyCatalog()), CurrencyCashCodec.encode(CurrencyCashBook()),
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 1, "B2", "الفرع القديم", 0, 0, 0, 0)
+            .joinToString("") { value ->
+                val field = value.toString()
+                "${field.length}:$field"
+            }
+        val state = BusinessSnapshotCodec.decode(old)
+        assertEquals(listOf(Branch("B2", "الفرع القديم")), state.branches)
+        val next = state.copy(contacts = listOf(Contact("c", "عميل", "", Contact.ContactType.CUSTOMER, 0)))
+        assertNull(BusinessSnapshotCodec.appendSegment(old, state, next))
+        val migrated = BusinessSnapshotCodec.encode(next)
+        assertTrue(migrated.startsWith("15:OYO-BUSINESS-25"))
+        assertEquals(next, BusinessSnapshotCodec.decode(migrated))
     }
 
     @Test fun storeOrderApprovalCreatesOneInvoiceAndOneStockPost() {

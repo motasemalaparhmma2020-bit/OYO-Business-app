@@ -64,17 +64,24 @@ class ReturnsAndControlsTest {
         assertEquals(before, repo.exportBusinessBackup())
     }
 
-    @Test fun settledDebtAndFailedRefundCannotBeReversed() {
+    /** OYO-ALLOC-01 (B5b): a receipt is allocated to the invoice it settled, so the settled part
+     *  is refunded out of the drawer and only the unpaid part clears the customer balance. */
+    @Test fun settledDebtRefundsTheReceiptAndCreditsTheRest() {
         val repo = BusinessRepository().apply { seed() }
         assertTrue(repo.processSale("c", "عميل", listOf(item(1.0, 300)), 0, 0))
         val id = repo.invoices.last().id
         assertTrue(repo.addVoucher(Voucher("10000", Voucher.VoucherType.RECEIPT, "c", "عميل", 100, 0, "")))
-        val before = repo.exportBusinessBackup()
-        assertFalse(repo.returnInvoice(id))
-        assertEquals(before, repo.exportBusinessBackup())
+        assertTrue(repo.returnInvoice(id))
+        val returned = repo.invoices.last { it.type == Invoice.InvoiceType.SALE_RETURN }
+        assertEquals(300L, returned.totalAmount)
+        assertEquals(100L, returned.paidAmount)
+        assertEquals(0L, repo.contacts.first { it.id == "c" }.balance)
+        assertEquals(0L, repo.fundsBalance(FundsAccount.CASH))
         assertTrue(repo.processSale(null, null, listOf(item(1.0, 300)), 300, 0))
         val cashSale = repo.invoices.last().id
-        assertTrue(repo.postCash("a", BusinessRepository.CashKind.EXPENSE, 400, "مصروف"))
+        // The drawer now holds only this sale's 300; spending it leaves nothing to refund from.
+        assertTrue(repo.postCash("a", BusinessRepository.CashKind.EXPENSE, 300, "مصروف"))
+        assertEquals(0L, repo.fundsBalance(FundsAccount.CASH))
         assertFalse(repo.returnInvoice(cashSale))
     }
 
@@ -123,7 +130,7 @@ class ReturnsAndControlsTest {
         assertEquals(-1L, repo.closedThrough)
         assertTrue(repo.products.isEmpty())
         assertTrue(repo.postCash("1", BusinessRepository.CashKind.CAPITAL_DEPOSIT, 100, "opening"))
-        assertTrue(store.data!!.startsWith("14:OYO-BUSINESS-8"))
+        assertTrue(store.data!!.startsWith("15:OYO-BUSINESS-25"))
         assertEquals(100L, BusinessRepository(store).cashBalance)
     }
 }

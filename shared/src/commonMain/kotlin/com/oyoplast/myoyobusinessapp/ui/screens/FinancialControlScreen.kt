@@ -35,7 +35,7 @@ internal fun FinancialControlScreen(repository: BusinessRepository, onBack: () -
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                Card(Modifier.fillMaxWidth()) {
+                Panel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("مطابقة البيانات المحلية", fontWeight = FontWeight.Bold)
                         if (findings.isEmpty()) Text("لم تظهر اختلافات في الفحوصات الحالية.")
@@ -49,7 +49,7 @@ internal fun FinancialControlScreen(repository: BusinessRepository, onBack: () -
                 }
             }
             item {
-                Card(Modifier.fillMaxWidth()) {
+                Panel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("إقفال نتيجة النشاط", fontWeight = FontWeight.Bold)
                         Text("النتيجة غير المقفلة: " + (report?.netProfit?.toFormattedMoney() ?: "غير متاحة"))
@@ -71,7 +71,7 @@ internal fun FinancialControlScreen(repository: BusinessRepository, onBack: () -
                 val income = runCatching { ledger.periodIncome(from, entry.timestamp) }.getOrNull()
                 val position = runCatching { ledger.reportAt(entry.timestamp) }.getOrNull()
                 item(key = entry.id) {
-                    Card(Modifier.fillMaxWidth()) {
+                    Panel(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text(date(entry.timestamp), fontWeight = FontWeight.Bold)
                             Text("الإيرادات: " + (income?.revenue?.toFormattedMoney() ?: "غير متاح"))

@@ -14,6 +14,10 @@ import com.oyoplast.myoyobusinessapp.data.*
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.model.Invoice
 import kotlin.time.Instant
+import com.oyoplast.myoyobusinessapp.ui.LocalDeviceBooks
+import com.oyoplast.myoyobusinessapp.ui.platformDocShareActions
+import com.oyoplast.myoyobusinessapp.ui.platformDocumentAction
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 internal enum class InvoiceGroup(val label:String) {
     ALL("الكل"), SALES("المبيعات"), PURCHASES("المشتريات")
@@ -26,7 +30,14 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
     var group by remember(initialGroup) { mutableStateOf(initialGroup) }
     var search by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Invoice?>(null) }
+    var cancelling by remember { mutableStateOf<Invoice?>(null) }
+    var cancelReason by remember { mutableStateOf("") }
     var partial by remember { mutableStateOf<Invoice?>(null) }
+    val documentAction = platformDocumentAction()
+    val shareActions = platformDocShareActions()
+    val books = LocalDeviceBooks.current
+    val letterhead = remember(books) { ShopLetterhead.load(books) }
+    var showLock by remember { mutableStateOf(false) }
     var lockCutoff by remember { mutableStateOf<Long?>(null) }
     var message by remember { mutableStateOf("") }
     var partialError by remember { mutableStateOf(false) }
@@ -47,24 +58,27 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                 style = MaterialTheme.typography.titleLarge)
             TextButton(onClick = onBack) { Text("رجوع") }
         }
+        TextButton(onClick = { showLock = !showLock }) { Text(if (showLock) "إخفاء رقابة الفترة" else "إدارة قفل الفترة") }
+        if (showLock) {
         Text(if (repository.closedThrough < 0) "لا توجد فترة مقفلة"
             else "قفل الترحيل حتى " + time(repository.closedThrough))
         OutlinedButton(onClick = { lockCutoff = latest }, enabled = latest != null && latest > repository.closedThrough,
             modifier = Modifier.fillMaxWidth()) { Text("قفل الحركات حتى آخر قيد أو تحويل") }
         Text("القفل يمنع تعديل أو عكس فواتير الفترة المقفلة، وليس إقفالاً سنوياً للأرباح.",
             style = MaterialTheme.typography.bodySmall)
+        }
         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             items(InvoiceGroup.entries) { option ->
-                FilterChip(group==option,{group=option},label={ Text(option.label) })
+                OyoChip(option.label, group==option) { group=option }
             }
         }
-        OutlinedTextField(search, { search = it }, Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text("رقم الفاتورة أو اسم الحساب") })
+        OyoSearchField(search, { search = it }, "رقم الفاتورة أو اسم الحساب")
+        Text("الفواتير المطابقة: ${visible.size}", style = MaterialTheme.typography.bodySmall, color = OyoCss.mutedForeground)
         if (message.isNotBlank()) Text(message)
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (visible.isEmpty()) item { Text("لا توجد فواتير مطابقة.") }
             items(visible, key = { it.id }) { invoice ->
-                Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
+                Panel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(10.dp)) {
                         val kind = when (invoice.type) {
                             Invoice.InvoiceType.SALE -> "بيع"
@@ -77,13 +91,37 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                         val debt=repository.invoiceDebt(invoice.id)
                         if(debt==null)Text(invoice.totalAmount.rials())else{
                             val catalog=repository.currencyCatalog
-                            Text(catalog.nativeMoney(debt.terms.code,debt.terms.total),fontWeight=FontWeight.Bold,color=Blue)
+                            Text(catalog.nativeMoney(debt.terms.code,debt.terms.total),fontWeight=FontWeight.Bold,color=OyoCss.primary)
                             Text("مدفوع: "+catalog.nativeMoney(debt.terms.code,debt.terms.total-debt.native)+" • متبقي: "+catalog.nativeMoney(debt.terms.code,debt.native))
                             Text("سعر الفاتورة: "+formatFx(debt.terms.rate,4)+" ر.ي",fontSize=12.sp)
                             if(debt.native>0)TextButton({nativeVoucher=invoice.id}){Text("تسوية الفاتورة")}
-                            Text("مرتجع العملة الأجنبية غير متاح بعد",fontSize=12.sp,color=Muted)
+                            Text("مرتجع العملة الأجنبية غير متاح بعد",fontSize=12.sp,color=OyoCss.mutedForeground)
                         }
-                        if (invoice.type == Invoice.InvoiceType.SALE || invoice.type == Invoice.InvoiceType.PURCHASE) {
+                        if (shareActions != null || documentAction != null) {
+                            val party = invoice.contactId?.let { id -> repository.contacts.firstOrNull { it.id == id } }
+                            val partyPhone = party?.phone.orEmpty()
+                            val (invCard, invMsg) = DocShareTemplate.forInvoice(
+                                letterhead = letterhead,
+                                invoice = invoice,
+                                date = personalDate(invoice.timestamp),
+                                balanceMinor = party?.balance ?: 0L,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = {
+                                    if (shareActions != null) shareActions.print(invCard)
+                                    else documentAction?.invoke("print", "فاتورة " + invoice.id, invoiceDocument(invoice))
+                                }) { Text("طباعة") }
+                                if (shareActions != null) {
+                                    TextButton(onClick = { shareActions.sharePdf(invCard) }) { Text("مشاركة PDF") }
+                                    TextButton(onClick = { shareActions.sendWhatsApp(partyPhone, invMsg, invCard) }) { Text("واتساب") }
+                                    TextButton(onClick = { shareActions.sendSms(partyPhone, invMsg) }) { Text("رسالة") }
+                                }
+                            }
+                        }
+                        if (invoice.status == Invoice.InvoiceStatus.CANCELLED) {
+                            Text("ملغاة" + (if (invoice.cancelReason.isNotBlank()) " — " + invoice.cancelReason else ""),
+                                color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        } else if (invoice.type == Invoice.InvoiceType.SALE || invoice.type == Invoice.InvoiceType.PURCHASE) {
                             val returned = repository.isFullyReturned(invoice.id)
                             if (returned) Text("مرتجعة بالكامل")
                             else if (invoice.timestamp <= repository.closedThrough) Text("الفترة مقفلة")
@@ -91,6 +129,9 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
                                 Row {
                                     TextButton(onClick = { pending = invoice; message = "" }) { Text("إرجاع المتبقي") }
                                     TextButton(onClick = { partial = invoice; message = ""; partialError = false }) { Text("مرتجع جزئي") }
+                                }
+                                TextButton(onClick = { cancelling = invoice; cancelReason = ""; message = "" }) {
+                                    Text("إلغاء الفاتورة", color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
@@ -147,6 +188,22 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
             }) { Text("ترحيل المرتجع") } },
             dismissButton = { TextButton(onClick = { partial = null }) { Text("إلغاء") } })
     }
+    cancelling?.let { invoice ->
+        AlertDialog(onDismissRequest = { cancelling = null }, title = { Text("إلغاء الفاتورة " + invoice.id) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("يُعكس قيد الفاتورة بالكامل، ويعود المخزون والرصيد كما كانا قبلها، وتبقى الفاتورة في السجل بحالة «ملغاة» مع سبب الإلغاء. لا يمكن الإلغاء إذا كان للفاتورة مرتجع أو سند سداد مرتبط بها.")
+                    OutlinedTextField(cancelReason, { cancelReason = it.take(200) }, Modifier.fillMaxWidth(),
+                        singleLine = true, label = { Text("سبب الإلغاء") })
+                }
+            },
+            confirmButton = { TextButton(enabled = cancelReason.isNotBlank(), onClick = {
+                val saved = repository.cancelInvoice(invoice.id, cancelReason)
+                message = if (saved) "تم إلغاء الفاتورة وعكس قيدها." else "رفض الإلغاء: تحقق من وجود مرتجع أو سداد أو قفل فترة."
+                cancelling = null
+            }) { Text("تأكيد الإلغاء") } },
+            dismissButton = { TextButton(onClick = { cancelling = null }) { Text("رجوع") } })
+    }
     lockCutoff?.let { cutoff ->
         AlertDialog(onDismissRequest = { lockCutoff = null }, title = { Text("تأكيد قفل الفترة") },
             text = { Text("قفل القيود حتى " + time(cutoff) + ". لا يمكن إلغاء هذا القفل من النسخة الحالية. احفظ نسخة احتياطية قبل التأكيد.") },
@@ -158,3 +215,27 @@ internal fun InvoiceControlsScreen(repository: BusinessRepository, initialGroup:
     }
 }
 
+
+/** OYO-DOC-01 (B6): a printable document for any invoice, sale or purchase, straight from the list. */
+private fun invoiceDocument(invoice: Invoice): String = buildString {
+    val title = when (invoice.type) {
+        Invoice.InvoiceType.SALE -> "فاتورة بيع"
+        Invoice.InvoiceType.PURCHASE -> "فاتورة شراء"
+        Invoice.InvoiceType.SALE_RETURN -> "مرتجع بيع"
+        Invoice.InvoiceType.PURCHASE_RETURN -> "مرتجع شراء"
+    }
+    appendLine(title + " " + invoice.id)
+    appendLine("التاريخ: " + personalDate(invoice.timestamp))
+    appendLine("الطرف: " + (invoice.contactName ?: "عميل نقدي"))
+    appendLine()
+    invoice.items.forEach { appendLine("- " + it.productName + " × " + it.quantity + " = " + it.total.rials()) }
+    appendLine()
+    appendLine("الإجمالي: " + invoice.totalAmount.rials())
+    if (invoice.discount > 0L) appendLine("الخصم: " + invoice.discount.rials())
+    if (invoice.taxAmount > 0L) appendLine("الضريبة: " + invoice.taxAmount.rials())
+    appendLine("المدفوع: " + invoice.paidAmount.rials())
+    appendLine("المتبقي: " + (invoice.totalAmount - invoice.paidAmount).rials())
+    invoice.dueDate?.let { appendLine("تاريخ الاستحقاق: " + personalDate(it)) }
+    if (invoice.notes.isNotBlank()) appendLine("ملاحظات: " + invoice.notes)
+    if (invoice.status == Invoice.InvoiceStatus.CANCELLED) appendLine("ملغاة — السبب: " + invoice.cancelReason)
+}

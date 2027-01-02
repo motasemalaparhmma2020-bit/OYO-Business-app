@@ -7,7 +7,7 @@
     else if(event.target?.tagName==='SCRIPT'||event.error)message('تعذر تحميل بعض ملفات أويو. تحقق من الاتصال ثم أعد المحاولة. لم تُحذف بياناتك.');
   },true);
   window.addEventListener('unhandledrejection',()=>message('تعذر إكمال تشغيل أويو. تحقق من الاتصال ثم أعد المحاولة.'));
-  setTimeout(()=>message('ما زال أويو يحمّل محرك العرض. عند ضعف الشبكة قد يستغرق التحميل الأول وقتاً أطول.'),15000);
+  setTimeout(()=>message('ما زال أويو يحمّل محرك العرض. عند ضعف الشبكة قد يستغرق التحميل الأول وقتاً أطول.'),8000);
   if(!('serviceWorker' in navigator)||!window.isSecureContext)return;
   let registration,approved=false,checking=false,banner;
   const build=document.querySelector('meta[name="oyo-build"]')?.content;

@@ -1,0 +1,614 @@
+{
+  "skills": {
+    "compose": {
+      "commit": "5841d1e146d205e7fc6ab22bf297cb1b7f4b4c5b",
+      "computedHash": "37c075c8d10daf6ceb7b1477866696f585885310f79a8c8a2cef30f3a232c559",
+      "skillPath": "skills/compose/SKILL.md",
+      "source": "Meet-Miyani/compose-skill",
+      "sourceType": "github"
+    },
+    "compose-architecture": {
+      "commit": "5841d1e146d205e7fc6ab22bf297cb1b7f4b4c5b",
+      "computedHash": "9b6836f9f19f424ed6f0745cef840f8511380e65937dda731a53b1a69dec8302",
+      "skillPath": "skills/compose-architecture/SKILL.md",
+      "source": "Meet-Miyani/compose-skill",
+      "sourceType": "github"
+    },
+    "compose-data": {
+      "commit": "5841d1e146d205e7fc6ab22bf297cb1b7f4b4c5b",
+      "computedHash": "5e49283d74c076108faf80a7c76956042b12ecb958917e27bb28fff3b09d696d",
+      "skillPath": "skills/compose-data/SKILL.md",
+      "source": "Meet-Miyani/compose-skill",
+      "sourceType": "github"
+    },
+    "compose-feature": {
+      "commit": "5841d1e146d205e7fc6ab22bf297cb1b7f4b4c5b",
+      "computedHash": "cfc1ec608a6587f07d1f88f2d2017a9eb53bc8c6a951f8a702d86d405012311a",
+      "skillPath": "skills/compose-feature/SKILL.md",
+      "source": "Meet-Miyani/compose-skill",
+      "sourceType": "github"
+    },
+    "compose-platform": {
+      "commit": "5841d1e146d205e7fc6ab22bf297cb1b7f4b4c5b",
+      "computedHash": "5564018b517ec55716bb6d57e9353ec72e7af30643c410714bb44d2c7f4138d3",
+      "skillPath": "skills/compose-platform/SKILL.md",
+      "source": "Meet-Miyani/compose-skill",
+      "sourceType": "github"
+    },
+    "compose-project": {
+      "commit": "5841d1e146d205e7fc6ab22bf297cb1b7f4b4c5b",
+      "computedHash": "5dfe2547c15b2d642e56462e5ceba688d6ebf14048676feb87d4215673741567",
+      "skillPath": "skills/compose-project/SKILL.md",
+      "source": "Meet-Miyani/compose-skill",
+      "sourceType": "github"
+    },
+    "compose-ui": {
+      "commit": "5841d1e146d205e7fc6ab22bf297cb1b7f4b4c5b",
+      "computedHash": "3f399d1d24672a54ecf902cccc030fc4c64680ce2f4c8052d0be758cc4e55f08",
+      "skillPath": "skills/compose-ui/SKILL.md",
+      "source": "Meet-Miyani/compose-skill",
+      "sourceType": "github"
+    },
+    "kmp-analytics": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "f509c7350e10430eaf0680f5d5dcb15c0c739ad37589f1d4a41334bb28a6cf51",
+      "skillPath": "skills/kmp-analytics/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-android-cli": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "558b61af71f8a25590daec8014d0eb8b47bc747046fdd2e73d4aee5d3301db28",
+      "skillPath": "skills/kmp-android-cli/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-api-mimicry": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "59fb7e691c1055ce9023a870706d5ea85713b0dc1f49a1851236226024d96663",
+      "skillPath": "skills/kmp-api-mimicry/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-audit": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "42e954967382c3b22109bca40599bd333b89756b4f8b62de9e5442b65222be02",
+      "skillPath": "skills/kmp-audit/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-benchmark": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "883f48f065c89ef068086e972bd1ac327b33c4bafd46061ca2d1685d2d0078f0",
+      "skillPath": "skills/kmp-benchmark/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-biometric-auth": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "01d4b61944827a14ae21c7797ec5eb76c3ea7387c3bbc052c05e027355a6a677",
+      "skillPath": "skills/kmp-biometric-auth/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-ci-github-actions": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "108838486725ebbde001f5bf4c034ea8c4f6ba62c4a09e9fc37931f56552c9d9",
+      "skillPath": "skills/kmp-ci-github-actions/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-clean-architecture": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "3ef747125c2234a84fa0dff1807feab29b92aa07f1ef514267846ed242b1a21b",
+      "skillPath": "skills/kmp-clean-architecture/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-code-quality": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "ca033beaba3e38b9bcd2accf3aa4a51d6ea2c23dcaa2546c57d067c4fda9fb35",
+      "skillPath": "skills/kmp-code-quality/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-accessibility": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "40ad2a70497e38e5a33b0578e12cf2bd6ded6826de93e1bcab4acf10ea340550",
+      "skillPath": "skills/kmp-compose-accessibility/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-adaptive-layout": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "ab87fe5b64688e5d94fadfc80e2a65bd14512e4cd269ff468b74b1d899cb7251",
+      "skillPath": "skills/kmp-compose-adaptive-layout/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-animation": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "8ec40c1a3060512deb20a1fe8fb0d368c9e1130c6e86f49a0b94ee251f773ec5",
+      "skillPath": "skills/kmp-compose-animation/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-design-system": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "a1700e0d8b5d185a8b14092ce6a45f16f7c6e3618371ceff7c0c3a859b33ab78",
+      "skillPath": "skills/kmp-compose-design-system/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-design-system-extended": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "4b640865a11fe72460b96ed05da08de1281706a1cdba9730e01f022532bb7065",
+      "skillPath": "skills/kmp-compose-design-system-extended/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-graphics-modifiers": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "812ee73796b9b14f8a99a28714e4cc51b52b13da5d49f7d7c26a0ffba1091efc",
+      "skillPath": "skills/kmp-compose-graphics-modifiers/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-preview-driven-development": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "362d6e345c4c26fa5be105de555e0421fc45ecdcc902b001eaa8b7c8bec02255",
+      "skillPath": "skills/kmp-compose-preview-driven-development/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-slot-api": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "98e50885ceac9c32d5fc548de78aa8781fd4cabcce1a1933a3f9b98a4e3de11d",
+      "skillPath": "skills/kmp-compose-slot-api/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-state-container": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "c219d00e73ba0fc8f1d6e8893df8907d0e263e76419d17132ad236a6fa350f1c",
+      "skillPath": "skills/kmp-compose-state-container/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-state-hoisting": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "cb9f189c2919d0ab7b26cecbd0a085a5824ba38d5c072ea89c6d9eb2527d49b8",
+      "skillPath": "skills/kmp-compose-state-hoisting/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-compose-web-performance": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "682d6f8d67e484b7dd8e7e65092c9beaad226db19a93010625579b51fea1f49e",
+      "skillPath": "skills/kmp-compose-web-performance/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-coroutines-flow-patterns": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "bcbdeafcab33d71593a6d56dabb21ab4f86198f1c1c6f5f6b9d2a58093ec2730",
+      "skillPath": "skills/kmp-coroutines-flow-patterns/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-crash-reporting": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "fb1c358faf4665c4fbf26220c66e9792475ccfd097b303744bbaeb0b738ed6e1",
+      "skillPath": "skills/kmp-crash-reporting/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-datastore": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "03a4c907172da1962c619159e07a0ec2502ab70a2a8df65111454318fc64da25",
+      "skillPath": "skills/kmp-datastore/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-deep-linking": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "d5030df0713b223923dc23b2edd1ecc7de82dcf6baffe78ec40f157ec22ea081",
+      "skillPath": "skills/kmp-deep-linking/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-delivery-lifecycle": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "bc6d69c95b6afd5c4f4b2490fe983b822b8bcbfc4f05459f4ed0b5d13f861bb6",
+      "skillPath": "skills/kmp-delivery-lifecycle/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-dependency-injection": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "8d4071022592b6229970fa7a44cb3539fc86ea20e123aa895eb5d880b8ae81ce",
+      "skillPath": "skills/kmp-dependency-injection/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-desktop-app": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "e17cc17548c73af74795c4bd7fc36d554f1f7976a242811cb820a871c6c050e5",
+      "skillPath": "skills/kmp-desktop-app/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-docs-site": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "92ed840735b59f8ebdcbf328fff62d66784701463041436f04e67e3bd693ea90",
+      "skillPath": "skills/kmp-docs-site/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-expect-actual": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "8032ebc5d11b7ba10e2e37867b62f54475710fe93f4cb8653dbea132c66c2ded",
+      "skillPath": "skills/kmp-expect-actual/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-expert": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "d03519b1e0671eb743d4a2d78387379e247e6b3dfdc5c9baea6726a0f504f6bc",
+      "skillPath": "skills/kmp-expert/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-feature-flags": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "eace42ca76fd038da99312f98620f909de97ee788c6cc2cf71ba49e11e4521c7",
+      "skillPath": "skills/kmp-feature-flags/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-feature-scaffold": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "97b18e8b7b23bfa610aafaa5a0d868fe4b27d9de334202da9caada6f2eda7b2c",
+      "skillPath": "skills/kmp-feature-scaffold/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-flavor-environment": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "c27a203719e86ae3cddd34bb1b8a8d17512bc365f7573119c71322c76a179b1a",
+      "skillPath": "skills/kmp-flavor-environment/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-form-validation": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "e84d496684685e45573db872d2ab663baba511730fe1a528711f34e1ec044740",
+      "skillPath": "skills/kmp-form-validation/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-github-issue-governance": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "5d699a6290d9892f619e83ab2d46d1d3e58c4b782a8f60703ab0269903dcea74",
+      "skillPath": "skills/kmp-github-issue-governance/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-image-loading": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "cae8027cae19df14230c43aca72653e88f3587d70448552c9654f26c4c0b915e",
+      "skillPath": "skills/kmp-image-loading/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-imagevector-generator": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "8a3e99e4df522c68f5cfccafd381d2b8f09ac30c512c76072033ca7fbc1f1df3",
+      "skillPath": "skills/kmp-imagevector-generator/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-in-app-purchases": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "17584c15997fb1738c5c12c6b2e17d472093fb5caed18ac6f9e32a22db72c4fe",
+      "skillPath": "skills/kmp-in-app-purchases/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-jni-pro": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "05cd700c0b07068985d8f2f2f2861cb8b91cf38045987621c6fa2a00bc348c97",
+      "skillPath": "skills/kmp-jni-pro/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-kotlin-rpc": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "5490db85f802a1ca831d7fc54e70e196284b3675d738c47dc65922abcdcdd373",
+      "skillPath": "skills/kmp-kotlin-rpc/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-kotlinpoet": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "77ac3424f2c4289b91e1266b7ee8f467c7cd56238a0e91a89f74cbbf7312291d",
+      "skillPath": "skills/kmp-kotlinpoet/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-ktor-auth-service": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "954cad84a51eafc31b32c5d94cefbbb831555966a70589b8e70ff343874168ed",
+      "skillPath": "skills/kmp-ktor-auth-service/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-ktor-realtime": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "c94a736c880b36a9d916951fe559105ed8d736a103d5b6b3b4c4a57509e30fa8",
+      "skillPath": "skills/kmp-ktor-realtime/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-ktor-server": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "9f6d487478ca0bdb3b97103d8ac5718b63ed8e527dfcaa9748363832871e85bf",
+      "skillPath": "skills/kmp-ktor-server/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-layout-system": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "b6907fc852c185cdf0a798efa20ed392ef0fcb7e3855b3149e3c6cfeb39b70c9",
+      "skillPath": "skills/kmp-layout-system/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-legal-docs": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "6fe15a188f678368c0330be67ce71c6f88ac4c85e28f0b31cc9225165757bce8",
+      "skillPath": "skills/kmp-legal-docs/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-lessons": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "d9ad9d8ca444cc5d8f65ea614feb39253db02352bffb2920febad695d59c91a9",
+      "skillPath": "skills/kmp-lessons/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-library-publishing": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "637451a7960316d642fe7ab0f289686de3518df77f1b11afcbf641da435247b4",
+      "skillPath": "skills/kmp-library-publishing/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-logging": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "b0b0e325379e524b92358ab3236633aadb92b38f06ac9a50e6249745a3277f48",
+      "skillPath": "skills/kmp-logging/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-mcp-sdk": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "ae87bf773516b4e03c11d0db3badd58bbbc825716a3ee5bddeb3e0157aadb357",
+      "skillPath": "skills/kmp-mcp-sdk/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-migration": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "82ea7ba70c3391be072a4b0865e93d0567cc8c54d71028c93294ddec60a1d1f3",
+      "skillPath": "skills/kmp-migration/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-mongodb-database": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "d362c5b5676d1ff19b0ac2e8854caed0e779b064abd420addf94497d24b39961",
+      "skillPath": "skills/kmp-mongodb-database/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-mvi": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "ac86c43e78f1dc7f02df09c4cc88f4f2f24ea388e4e525f724c1db6986220863",
+      "skillPath": "skills/kmp-mvi/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-native-authoring": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "1fbf98f1e161e811accdc96fda904387a8f21b8cd11cef3ba5b7da0d1a7a6a8c",
+      "skillPath": "skills/kmp-native-authoring/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-navigation": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "91e9a1b9a526f381e97e44312e271ec331e6cf2bf465cf8585fcf3871338614c",
+      "skillPath": "skills/kmp-navigation/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-network-layer": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "e194bdbb6966f38766a5a3be29027612536c34dc70a8d973233cb92f1710f1e2",
+      "skillPath": "skills/kmp-network-layer/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-offline-first": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "daadaff699defe9529c7c4bb66edfec18f1bd21368c3540fc357c795e43c739a",
+      "skillPath": "skills/kmp-offline-first/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-openrewrite": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "36441b48adc887dedab6e134f6d253db1bac11caf31c980136a761e1196d78fa",
+      "skillPath": "skills/kmp-openrewrite/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-paging": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "be088cf9f9d789b7f5f6956d9d4e631a97fec967544d69ff47651686482390f6",
+      "skillPath": "skills/kmp-paging/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-permissions": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "69e052f5bfb5046e5fbb7588c81c540fe59adc896578b3d083d21484e67d7544",
+      "skillPath": "skills/kmp-permissions/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-presenter-module": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "7dd8c1fe146900d157f5dc3bf55d92a103936b54b1268fbe3e761a745dc40a68",
+      "skillPath": "skills/kmp-presenter-module/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-proguard-r8": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "ce2bb28a36af8675fa7d801cbf71534236a8f6435c76ae93b6807f439e7662df",
+      "skillPath": "skills/kmp-proguard-r8/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-project-docs-maintainer": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "102c94cc241e3ea78f26a09e145ef8f25ad29f21a9d0647a05f2e09a85230c06",
+      "skillPath": "skills/kmp-project-docs-maintainer/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-push-notifications": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "82da3e4e1bcd180c3d73a5e44c8df3dd1b246971288d3515eca4f123174b96ac",
+      "skillPath": "skills/kmp-push-notifications/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-refactor": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "66c2e676110a3eb9f9ffae0a5b5912811da9f30b1989c6a1cf44ac1a9b905860",
+      "skillPath": "skills/kmp-refactor/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-release": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "b5df7742577775857578eed24eb86582a3c782446e0215dd3a970be0585a2406",
+      "skillPath": "skills/kmp-release/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-repository-pattern": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "9bb740ec8cfd2a904bf073966ffebdca14e42fc3ccebea71c6b0ff88c27f895a",
+      "skillPath": "skills/kmp-repository-pattern/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-resilience": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "d07b153ccfeb38c37b3733df1214493ae40b33729a97de1ab186f921550da60f",
+      "skillPath": "skills/kmp-resilience/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-roborazzi": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "9d95503f0db949ab21349a5d5ff3bdd681215807134560958d3d5de6fa17fcec",
+      "skillPath": "skills/kmp-roborazzi/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-security": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "ef864561a97402220b4a95df02154578a0ff9bb2d581446b648e1190e2de33b9",
+      "skillPath": "skills/kmp-security/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-shadcn-compose": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "c9b526879551673725d3d97ae94473a3e3b0ae4e73eae86b381348e01b0dc694",
+      "skillPath": "skills/kmp-shadcn-compose/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-shadcn-compose-layouts": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "cc90b299c4d9a40006f46e85445b4df05e96ce1f609a3dce25f1cefe323abb35",
+      "skillPath": "skills/kmp-shadcn-compose-layouts/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-shared-resources": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "9ed2fd9f1b5d093bb3c7d009a61da1c71a37020cdf041f4957514d53f2c0d186",
+      "skillPath": "skills/kmp-shared-resources/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-skill-harvester": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "92d809365477d2fe80f4b71483eab4ebef1d2100a9078d34bc4ff471501c7c2d",
+      "skillPath": "skills/kmp-skill-harvester/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-sqldelight-setup": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "4a6793b6398ed67f1ad5c4c0b440e8aaf9e5279d2e5e65c5ac4c6657bd03eb16",
+      "skillPath": "skills/kmp-sqldelight-setup/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-token-saver": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "04cbb110ab63b80ced2bca91209efa0aeb09d05bb748ea7dc1b18ae9bcf7ffc8",
+      "skillPath": "skills/kmp-token-saver/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-unit-testing": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "e7cb0a0883446d370a7194bf7132bb3ae9e023b5d7c87034d784d926e289fc0f",
+      "skillPath": "skills/kmp-unit-testing/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-update": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "14af85aa21403046f8cf1a50c45373da88c7c8f685151479a264f9716edeb233",
+      "skillPath": "skills/kmp-update/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-workmanager": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "5fd0033a0a6ef420f5d5da3f8c154ce0b444cb789d984929911e99cc408d9b44",
+      "skillPath": "skills/kmp-workmanager/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    },
+    "kmp-xcframework-spm": {
+      "commit": "0a04a9b571e349e22408ea9f864a26000dcb9a8b",
+      "computedHash": "020677f1b1bdaa677ad7816a58997e7504af9aa1ec24b1d59cfce5be527aaaf7",
+      "skillPath": "skills/kmp-xcframework-spm/SKILL.md",
+      "source": "ronjunevaldoz/kmp-agent-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

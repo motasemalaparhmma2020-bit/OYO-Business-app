@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.*
 import kotlinx.coroutines.launch
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
 
 @Composable
 internal fun PersonalSetupScreen(repo: PersonalRepository, back: () -> Unit) {
@@ -42,12 +43,12 @@ internal fun PersonalSetupScreen(repo: PersonalRepository, back: () -> Unit) {
     val scope = rememberCoroutineScope()
     val enabled = !submitting && !repo.saving
     val value = if (amount.isBlank()) 0L else parsePersonalMoney(amount)?.takeIf { it <= 99_999_999_999_999L }
-    Box(Modifier.fillMaxSize().background(Bg), contentAlignment=Alignment.TopCenter) {
+    Box(Modifier.fillMaxSize().background(OyoCss.background), contentAlignment=Alignment.TopCenter) {
         Column(Modifier.widthIn(max=480.dp).fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=14.dp)) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
                 TextButton({ if (restore) restore=false else if(step==1) {step=0;attempted=false} else back() },enabled=enabled,modifier=Modifier.testTag("setup-back")) {
-                    Glyph("back",Blue,Modifier.size(18.dp).rotate(180f))
+                    Glyph("back",OyoCss.primary,Modifier.size(18.dp).rotate(180f))
                     Text(" رجوع")
                 }
                 OyoMark(60)
@@ -56,23 +57,23 @@ internal fun PersonalSetupScreen(repo: PersonalRepository, back: () -> Unit) {
                 PersonalBackup(repo)
             } else {
                 Spacer(Modifier.height(30.dp))
-                Text("إعداد حسابك الشخصي",fontWeight=FontWeight.Bold,fontSize=26.sp,color=Ink)
-                Text(if(step==0) "أدخل بياناتك الشخصية." else "اختر عملة حسابك ورصيدك الافتتاحي.",color=Muted,fontSize=16.sp)
+                Text("إعداد حسابك الشخصي",fontWeight=FontWeight.Bold,fontSize=26.sp,color=OyoCss.foreground)
+                Text(if(step==0) "أدخل بياناتك الشخصية." else "اختر عملة حسابك ورصيدك الافتتاحي.",color=OyoCss.mutedForeground,fontSize=16.sp)
                 Spacer(Modifier.height(24.dp))
                 Panel(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(3.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         if(step==0) PersonalDetailsFields(draft,enabled,attempted)
                         else {
-                        Text("عملة الحساب",fontWeight=FontWeight.Bold,color=Ink)
+                        Text("عملة الحساب",fontWeight=FontWeight.Bold,color=OyoCss.foreground)
                         Spacer(Modifier.height(7.dp))
                         Box {
                             Surface(onClick={expanded=true},enabled=enabled,modifier=Modifier.fillMaxWidth().testTag("setup-currency"),
-                                shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,Border),color=Color.White) {
+                                shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,OyoCss.border),color=Color.White) {
                                 Row(Modifier.heightIn(min=54.dp).padding(horizontal=12.dp),
                                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                                     Glyph("coins")
-                                    Text(currency.title+" ("+currency.name+")",Modifier.weight(1f),color=Ink)
-                                    Glyph("back",Ink,Modifier.size(16.dp).rotate(-90f))
+                                    Text(currency.title+" ("+currency.name+")",Modifier.weight(1f),color=OyoCss.foreground)
+                                    Glyph("back",OyoCss.foreground,Modifier.size(16.dp).rotate(-90f))
                                 }
                             }
                             DropdownMenu(expanded,{expanded=false}) {
@@ -87,12 +88,12 @@ internal fun PersonalSetupScreen(repo: PersonalRepository, back: () -> Unit) {
                             if(attempted && value==null) "أدخل مبلغًا صحيحًا مثل ١٠٬٠٠٠ أو اترك الحقل فارغًا." else null,
                             currency.symbol) { if(it.length<=20) amount=it;failed=false }
                         Row(Modifier.padding(top=10.dp),horizontalArrangement=Arrangement.spacedBy(7.dp)) {
-                            Glyph("info",Blue,Modifier.size(17.dp))
+                            Glyph("info",OyoCss.primary,Modifier.size(17.dp))
                             Text("اتركه فارغًا للبدء من الصفر. يُسجّل مرة واحدة ولا يُحتسب ضمن دخل الشهر.",
-                                color=Muted,fontSize=14.sp,lineHeight=21.sp)
+                                color=OyoCss.mutedForeground,fontSize=14.sp,lineHeight=21.sp)
                         }
                         }
-                        if(failed) Text("تعذّر الحفظ. تحقق من التخزين وأعد المحاولة. إذا فتحته في نافذة أخرى فأعد فتح التطبيق.",color=Ink)
+                        if(failed) Text("تعذّر الحفظ. تحقق من التخزين وأعد المحاولة. إذا فتحته في نافذة أخرى فأعد فتح التطبيق.",color=OyoCss.foreground)
                     }
                 }
                 Spacer(Modifier.height(22.dp))
@@ -124,29 +125,29 @@ private fun SetupField(label:String,icon:String,value:String,hint:String,enabled
     unit:String?=null,fieldTag:String=icon,showIcon:Boolean=true,change:(String)->Unit) {
     var focused by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-        Text(label,fontWeight=FontWeight.Bold,color=Ink)
-        if(unit!=null) Text("اختياري",fontSize=13.sp,color=Muted)
+        Text(label,fontWeight=FontWeight.Bold,color=OyoCss.foreground)
+        if(unit!=null) Text("اختياري",fontSize=13.sp,color=OyoCss.mutedForeground)
     }
     Spacer(Modifier.height(7.dp))
     BasicTextField(value,change,modifier=Modifier.fillMaxWidth().testTag("setup-"+fieldTag).onFocusChanged { focused=it.isFocused }
         .semantics { contentDescription=label },
-        enabled=enabled,singleLine=true,cursorBrush=SolidColor(Blue),
+        enabled=enabled,singleLine=true,cursorBrush=SolidColor(OyoCss.primary),
         keyboardOptions=KeyboardOptions(keyboardType=if(unit==null) KeyboardType.Text else KeyboardType.Decimal),
-        textStyle=MaterialTheme.typography.bodyLarge.copy(color=Ink,textAlign=TextAlign.Right,
+        textStyle=MaterialTheme.typography.bodyLarge.copy(color=OyoCss.foreground,textAlign=TextAlign.Right,
             textDirection=if(unit==null) TextDirection.Content else TextDirection.Ltr),
         decorationBox={inner->
-            Row(Modifier.fillMaxWidth().heightIn(min=54.dp).border(1.dp,if(focused||error!=null) Blue else Border,
+            Row(Modifier.fillMaxWidth().heightIn(min=54.dp).border(1.dp,if(focused||error!=null) OyoCss.primary else OyoCss.border,
                 RoundedCornerShape(14.dp)).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 if(showIcon) Glyph(icon)
                 Box(Modifier.weight(1f)) {
-                    if(value.isEmpty()) Text(hint,color=Muted)
+                    if(value.isEmpty()) Text(hint,color=OyoCss.mutedForeground)
                     inner()
                 }
-                if(unit!=null) Text(unit,fontWeight=FontWeight.Bold,color=Blue)
+                if(unit!=null) Text(unit,fontWeight=FontWeight.Bold,color=OyoCss.primary)
             }
         })
-    if(error!=null) Text(error,fontSize=14.sp,color=Ink,fontWeight=FontWeight.Bold)
+    if(error!=null) Text(error,fontSize=14.sp,color=OyoCss.foreground,fontWeight=FontWeight.Bold)
 }
 
 @Stable
@@ -183,16 +184,16 @@ internal fun PersonalDetailsFields(draft:PersonalProfileDraft, enabled:Boolean, 
         localYemenPhone(it)?.let { value -> draft.phone=if(it.length<=9 && it.all { c -> c.digitToIntOrNull()!=null }) it else value }
     }
     Spacer(Modifier.height(18.dp))
-    Text("العمل",fontWeight=FontWeight.Bold,color=Ink)
+    Text("العمل",fontWeight=FontWeight.Bold,color=OyoCss.foreground)
     Spacer(Modifier.height(7.dp))
     Box {
         Surface(onClick={showJobs=true},enabled=enabled,modifier=Modifier.fillMaxWidth().testTag("setup-occupation"),
-            shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,if(attempted && draft.occupation==null)Blue else Border),color=Color.White) {
+            shape=RoundedCornerShape(14.dp),border=BorderStroke(1.dp,if(attempted && draft.occupation==null)OyoCss.primary else OyoCss.border),color=Color.White) {
             Row(Modifier.heightIn(min=54.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                 Glyph("person")
-                Text(draft.occupation?.title?:"اختر طبيعة عملك",Modifier.weight(1f),color=if(draft.occupation==null)Muted else Ink)
-                Glyph("back",Ink,Modifier.size(16.dp).rotate(-90f))
+                Text(draft.occupation?.title?:"اختر طبيعة عملك",Modifier.weight(1f),color=if(draft.occupation==null)OyoCss.mutedForeground else OyoCss.foreground)
+                Glyph("back",OyoCss.foreground,Modifier.size(16.dp).rotate(-90f))
             }
         }
         DropdownMenu(showJobs,{showJobs=false}) {
@@ -201,32 +202,32 @@ internal fun PersonalDetailsFields(draft:PersonalProfileDraft, enabled:Boolean, 
             }
         }
     }
-    if(attempted && draft.occupation==null) Text("اختر العمل للمتابعة.",fontSize=14.sp,color=Ink)
+    if(attempted && draft.occupation==null) Text("اختر العمل للمتابعة.",fontSize=14.sp,color=OyoCss.foreground)
 }
 
 @Composable
 private fun YemenPhoneField(phone:String,enabled:Boolean,error:Boolean,change:(String)->Unit) {
     var focused by remember { mutableStateOf(false) }
-    Text("رقم الهاتف",fontWeight=FontWeight.Bold,color=Ink)
+    Text("رقم الهاتف",fontWeight=FontWeight.Bold,color=OyoCss.foreground)
     Spacer(Modifier.height(7.dp))
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth().heightIn(min=54.dp).border(1.dp,if(focused||error)Blue else Border,
+        Row(Modifier.fillMaxWidth().heightIn(min=54.dp).border(1.dp,if(focused||error)OyoCss.primary else OyoCss.border,
             RoundedCornerShape(14.dp)).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(9.dp)) {
-            Column(Modifier.size(25.dp,17.dp).clip(RoundedCornerShape(2.dp)).border(0.5.dp,Border,RoundedCornerShape(2.dp))
+            Column(Modifier.size(25.dp,17.dp).clip(RoundedCornerShape(2.dp)).border(0.5.dp,OyoCss.border,RoundedCornerShape(2.dp))
                 .semantics { contentDescription="اليمن" }) {
                 Box(Modifier.fillMaxWidth().weight(1f).background(Color(0xFFCE1126)))
                 Box(Modifier.fillMaxWidth().weight(1f).background(Color.White))
                 Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black))
             }
-            Text("+967",color=Ink,fontSize=16.sp,fontWeight=FontWeight.Medium)
-            Box(Modifier.width(1.dp).height(27.dp).background(Border))
+            Text("+967",color=OyoCss.foreground,fontSize=16.sp,fontWeight=FontWeight.Medium)
+            Box(Modifier.width(1.dp).height(27.dp).background(OyoCss.border))
             BasicTextField(phone,change,modifier=Modifier.weight(1f).testTag("setup-phone").onFocusChanged {focused=it.isFocused}
                 .semantics { contentDescription="رقم الهاتف المحلي" },enabled=enabled,singleLine=true,
-                cursorBrush=SolidColor(Blue),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
-                textStyle=MaterialTheme.typography.bodyLarge.copy(color=Ink,textAlign=TextAlign.Left,textDirection=TextDirection.Ltr),
-                decorationBox={inner-> Box { if(phone.isEmpty()) Text("7XXXXXXXX",color=Muted);inner() }})
+                cursorBrush=SolidColor(OyoCss.primary),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Phone),
+                textStyle=MaterialTheme.typography.bodyLarge.copy(color=OyoCss.foreground,textAlign=TextAlign.Left,textDirection=TextDirection.Ltr),
+                decorationBox={inner-> Box { if(phone.isEmpty()) Text("7XXXXXXXX",color=OyoCss.mutedForeground);inner() }})
         }
     }
-    if(error) Text("أدخل رقم الهاتف المكون من 9 أرقام.",fontSize=14.sp,color=Ink)
+    if(error) Text("أدخل رقم الهاتف المكون من 9 أرقام.",fontSize=14.sp,color=OyoCss.foreground)
 }

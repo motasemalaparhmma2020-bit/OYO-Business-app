@@ -44,11 +44,13 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
+            implementation("com.google.android.gms:play-services-auth:22.0.0")
             implementation(libs.zxing.embedded)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
         commonMain.dependencies {
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
@@ -78,4 +80,5 @@ dependencies {
 compose.resources {
     packageOfResClass = "com.oyoplast.myoyobusinessapp.resources"
 }
+
 

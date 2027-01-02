@@ -6,6 +6,16 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
 
+    <!-- OYO-SHARE-02: detect WhatsApp & WhatsApp Business without SEND_SMS or messaging APIs. -->
+    <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -14,6 +24,21 @@
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <meta-data android:name="oyo.connect.origin" android:value="${oyoConnectOrigin}" />
+        <meta-data android:name="oyo.firebase.appId" android:value="${oyoFirebaseAppId}" />
+        <meta-data android:name="oyo.firebase.apiKey" android:value="${oyoFirebaseApiKey}" />
+        <meta-data android:name="oyo.firebase.projectId" android:value="${oyoFirebaseProjectId}" />
+        <meta-data android:name="oyo.firebase.senderId" android:value="${oyoFirebaseSenderId}" />
+        <service android:name=".OyoJaibNotificationService"
+            android:label="أويو - قراءة إشعارات جيب"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <service android:name=".OyoSnapshotJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
+        <service android:name=".OyoOutboxJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
+        <service android:name=".OyoConnectMessagingService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.productmedia"

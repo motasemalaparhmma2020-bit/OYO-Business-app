@@ -33,7 +33,9 @@ class PartialReturnsTest {
         val first = repo.invoices.last()
         assertEquals(100L, first.totalAmount)
         assertEquals(33L, first.paidAmount)
-        assertEquals(1L, first.discount)
+        // OYO-DISC-01: the discount is prorated with floor, so the first share is 0 and the
+        // remainder is allocated to the later returns (the total below still equals 2).
+        assertEquals(0L, first.discount)
         assertEquals(2.0, repo.remainingReturnQuantity(original.id, "p"))
         val reopened = BusinessRepository(store)
         assertTrue(reopened.returnInvoicePart("10001", original.id, mapOf("p" to 1.0)))

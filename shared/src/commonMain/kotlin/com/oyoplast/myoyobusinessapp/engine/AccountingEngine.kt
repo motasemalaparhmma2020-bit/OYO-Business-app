@@ -32,6 +32,30 @@ class AccountingEngine(
         const val ACC_SUPPLIERS = "201"    // الموردون والدائنون
         const val ACC_RETAINED_EARNINGS = "302" // الأرباح والخسائر المرحلة
         const val ACC_CAPITAL = "301"      // رأس المال
+        const val ACC_DRAWINGS = "303"     // مسحوبات المالك
+        const val ACC_RENT = "521"         // إيجارات
+        const val ACC_SALARIES = "522"     // رواتب وأجور
+        const val ACC_UTILITIES = "523"    // كهرباء وماء
+        const val ACC_TRANSPORT = "524"    // نقل ومواصلات
+        const val ACC_TELECOM = "525"      // اتصالات وإنترنت
+        const val ACC_MAINTENANCE = "526"  // صيانة وإصلاحات
+        const val ACC_STATIONERY = "527"   // قرطاسية ومطبوعات
+        const val ACC_MARKETING = "528"    // دعاية وإعلان
+        const val ACC_DEPRECIATION = "529" // إهلاك
+        const val ACC_PROFESSIONAL = "530" // أتعاب ورسوم مهنية
+        const val ACC_BANK_FEES = "531"    // عمولات وخدمات بنكية
+        const val ACC_TAX_PAYABLE = "214"  // ضريبة مستحقة
+        const val ACC_TAX_INPUT = "124"    // ضريبة مدخلات
+        const val ACC_DISCOUNT_ALLOWED = "405" // خصم مسموح به (حساب مقابل للإيراد)
+        // OYO-ADV-01 (B8): money a party paid before any document existed.
+        const val ACC_ADVANCE_SUPPLIER = "125" // دفعات مقدمة لدى الموردين (أصل)
+        const val ACC_ADVANCE_CUSTOMER = "215" // دفعات مقدمة من العملاء (التزام)
+        const val ACC_BRANCH_RECEIVABLE = "126" // تسوية بين الفروع — مستحق لفرع (أصل)
+        const val ACC_BRANCH_PAYABLE = "226" // تسوية بين الفروع — مستحق على فرع (التزام)
+        const val ACC_DEDUCTIONS_PAYABLE = "218" // استقطاعات من الرواتب مستحقة (التزام)
+        const val ACC_ACCUM_DEPRECIATION = "149" // مجمع إهلاك الأصول الثابتة (حساب مقابل للأصل)
+        const val ACC_FIXED_ASSETS = "150" // أصول ثابتة بالتكلفة
+        const val ACC_SALARIES_PAYABLE = "219" // رواتب مستحقة (التزام)
         const val ACC_OTHER_INCOME = "402" // إيرادات أخرى
         const val ACC_SALES = "401"        // إيرادات المبيعات
         const val ACC_PURCHASES = "501"    // تكلفة المشتريات والمبيعات
@@ -53,7 +77,30 @@ class AccountingEngine(
             Account(ACC_FX_GAIN, "فروق صرف محققة - أرباح", Account.AccountType.REVENUE, 0L),
             Account(ACC_PURCHASES, "تكلفة المشتريات والمبيعات", Account.AccountType.EXPENSE, 0L),
             Account(ACC_EXPENSES, "المصروفات التشغيلية", Account.AccountType.EXPENSE, 0L),
-            Account(ACC_FX_LOSS, "فروق صرف محققة - خسائر", Account.AccountType.EXPENSE, 0L)
+            Account(ACC_FX_LOSS, "فروق صرف محققة - خسائر", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_DRAWINGS, "مسحوبات المالك", Account.AccountType.EQUITY, 0L),
+            Account(ACC_RENT, "إيجارات", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_SALARIES, "رواتب وأجور", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_UTILITIES, "كهرباء وماء", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_TRANSPORT, "نقل ومواصلات", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_TELECOM, "اتصالات وإنترنت", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_MAINTENANCE, "صيانة وإصلاحات", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_STATIONERY, "قرطاسية ومطبوعات", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_MARKETING, "دعاية وإعلان", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_DEPRECIATION, "إهلاك", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_PROFESSIONAL, "أتعاب ورسوم مهنية", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_BANK_FEES, "عمولات وخدمات بنكية", Account.AccountType.EXPENSE, 0L),
+            Account(ACC_TAX_PAYABLE, "ضريبة القيمة المضافة المستحقة", Account.AccountType.LIABILITY, 0L),
+            Account(ACC_TAX_INPUT, "ضريبة مدخلات (مشتريات)", Account.AccountType.ASSET, 0L),
+            Account(ACC_DISCOUNT_ALLOWED, "خصم مسموح به", Account.AccountType.REVENUE, 0L),
+            Account(ACC_ADVANCE_SUPPLIER, "دفعات مقدمة لدى الموردين", Account.AccountType.ASSET, 0L),
+            Account(ACC_BRANCH_RECEIVABLE, "تسوية بين الفروع — مستحق لفرع", Account.AccountType.ASSET, 0L),
+            Account(ACC_BRANCH_PAYABLE, "تسوية بين الفروع — مستحق على فرع", Account.AccountType.LIABILITY, 0L),
+            Account(ACC_ADVANCE_CUSTOMER, "دفعات مقدمة من العملاء", Account.AccountType.LIABILITY, 0L),
+            Account(ACC_DEDUCTIONS_PAYABLE, "استقطاعات مستحقة", Account.AccountType.LIABILITY, 0L),
+            Account(ACC_SALARIES_PAYABLE, "رواتب مستحقة", Account.AccountType.LIABILITY, 0L),
+            Account(ACC_ACCUM_DEPRECIATION, "مجمع إهلاك الأصول", Account.AccountType.ASSET, 0L),
+            Account(ACC_FIXED_ASSETS, "أصول ثابتة", Account.AccountType.ASSET, 0L)
         )
     }
 

@@ -12,15 +12,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.CashKind
 import com.oyoplast.myoyobusinessapp.data.BusinessRepository.FundsAccount
+import com.oyoplast.myoyobusinessapp.engine.OyoChart
 import com.oyoplast.myoyobusinessapp.engine.checkedAdd
-import com.oyoplast.myoyobusinessapp.ui.theme.OyoPrimary
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoCss
+import com.oyoplast.myoyobusinessapp.ui.theme.OyoRadius
 import kotlin.time.Instant
 
-private val CashGreen = Green
-private val CashRed = Color(0xFFCF2929)
+private val CashGreen = OyoCss.success
+private val CashRed = OyoCss.destructive
 
 private fun CashKind.title(): String = when (this) {
     CashKind.CAPITAL_DEPOSIT -> "إيداع رأس مال"
@@ -32,10 +35,10 @@ private fun CashKind.title(): String = when (this) {
 /** Reference 053 extended to three ledger accounts; visual extension pending approval. */
 @OptIn(kotlin.time.ExperimentalTime::class)
 @Composable
-fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
+fun CashStatementScreen(repository: BusinessRepository, initialAccount: FundsAccount = FundsAccount.CASH, startExpense: Boolean = false, onBack: () -> Unit) {
     var action by remember { mutableStateOf<CashKind?>(null) }
     var requestId by remember { mutableStateOf("") }
-    var account by remember { mutableStateOf(FundsAccount.CASH) }
+    var account by remember(initialAccount) { mutableStateOf(initialAccount) }
     var transferring by remember { mutableStateOf(false) }
     val entries = repository.fundsJournal(account)
     val cashLines = entries.flatMap { it.lines }.filter { it.accountId == account.accountId }
@@ -50,69 +53,71 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
         action = kind
     }
 
-    Column(Modifier.fillMaxSize().background(Bg)) {
-        Surface(color = Bg, contentColor = Ink) {
+    LaunchedEffect(startExpense) { if (startExpense) begin(CashKind.EXPENSE) }
+
+    Column(Modifier.fillMaxSize().background(OyoCss.background)) {
+        Surface(color = OyoCss.background, contentColor = OyoCss.foreground) {
             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("الصناديق والمحافظ والبنوك", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                     Text("المقبوضات والمدفوعات والأرصدة", style = MaterialTheme.typography.bodySmall)
                 }
-                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Blue)) { Text("رجوع") }
+                TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = OyoCss.primary)) { Text("رجوع") }
             }
         }
-        LazyColumn(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(top = 6.dp, bottom = 16.dp)) {
             item {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FundsAccount.entries.forEach { option ->
-                        FilterChip(selected = account == option, onClick = { account = option },
-                            label = { Text(when (option) {
-                                FundsAccount.CASH -> "الصندوق"
-                                FundsAccount.WALLET -> "المحفظة"
-                                FundsAccount.BANK -> "البنك"
-                            }) })
+                        OyoChip(when (option) {
+                            FundsAccount.CASH -> "الصندوق"
+                            FundsAccount.WALLET -> "المحفظة"
+                            FundsAccount.BANK -> "البنك"
+                        }, account == option) { account = option }
                     }
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(account.title, fontWeight = FontWeight.Bold)
-                        Text("جميع الحركات المسجلة", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
+                AmountBanner(account.title, repository.fundsBalance(account).rials(), "wallet")
             }
-            item { CashMetric("إجمالي المقبوضات", incoming, CashGreen) }
-            item { CashMetric("إجمالي المدفوعات", outgoing, CashRed) }
-            item { CashMetric("الرصيد الحالي", repository.fundsBalance(account), OyoPrimary) }
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { begin(CashKind.CAPITAL_DEPOSIT) }, modifier = Modifier.weight(1f)) { Text("إيداع رأس مال") }
-                    OutlinedButton(onClick = { begin(CashKind.OTHER_INCOME) }, modifier = Modifier.weight(1f)) { Text("إيراد آخر") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f)) { CashMetric("المقبوضات", incoming, CashGreen) }
+                    Box(Modifier.weight(1f)) { CashMetric("المدفوعات", outgoing, CashRed) }
                 }
             }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { begin(CashKind.EXPENSE) }, modifier = Modifier.weight(1f)) { Text("مصروف") }
-                    OutlinedButton(onClick = { begin(CashKind.OWNER_WITHDRAWAL) }, modifier = Modifier.weight(1f)) { Text("مسحوبات") }
+                    BigButton({ begin(CashKind.CAPITAL_DEPOSIT) }, Modifier.weight(1f)) { Text("إيداع رأس مال", fontWeight = FontWeight.Bold) }
+                    BigButton({ begin(CashKind.OTHER_INCOME) }, Modifier.weight(1f), variant = OyoButtonVariant.Outline) { Text("إيراد آخر", fontWeight = FontWeight.Bold) }
                 }
             }
             item {
-                OutlinedButton(onClick = { transferring = true }, modifier = Modifier.fillMaxWidth()) { Text("تسجيل تحويل داخلي") }
-                Text("تسجيل محاسبي فقط؛ لا ينفذ حوالة لدى البنك أو المحفظة.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BigButton({ begin(CashKind.EXPENSE) }, Modifier.weight(1f)) { Text("مصروف", fontWeight = FontWeight.Bold) }
+                    BigButton({ begin(CashKind.OWNER_WITHDRAWAL) }, Modifier.weight(1f), variant = OyoButtonVariant.Outline) { Text("مسحوبات", fontWeight = FontWeight.Bold) }
+                }
             }
-            item { Text("الحركات الأخيرة", fontWeight = FontWeight.Bold) }
-            if (entries.isEmpty()) item { Text("لا توجد حركات نقدية مسجلة.") }
+            item {
+                BigButton({ transferring = true }, Modifier.fillMaxWidth(), variant = OyoButtonVariant.Outline) { Text("تسجيل تحويل داخلي", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(4.dp))
+                Text("تسجيل محاسبي فقط؛ لا ينفذ حوالة لدى البنك أو المحفظة.", style = MaterialTheme.typography.bodySmall, color = OyoCss.mutedForeground)
+            }
+            item { SectionTitle("الحركات الأخيرة") }
+            if (entries.isEmpty()) item { EmptyState("لا توجد حركات نقدية مسجلة", icon = "wallet") }
             items(entries.asReversed(), key = { it.id }) { entry ->
                 val delta = entry.lines.filter { it.accountId == account.accountId }.fold(0L) { sum, line ->
                     checkedAdd(sum, line.debit - line.credit)
                 }
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(12.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Panel(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Glyph(if (delta >= 0) "arrowDown" else "arrowUp", if (delta >= 0) CashGreen else CashRed, Modifier.size(22.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(entry.description, fontWeight = FontWeight.Medium)
-                            Text(entry.id, style = MaterialTheme.typography.bodySmall)
-                            Text(Instant.fromEpochMilliseconds(entry.timestamp).toString().take(16).replace('T', ' ') + " UTC",
-                                style = MaterialTheme.typography.labelSmall)
+                            Text(entry.description, fontWeight = FontWeight.Bold, color = OyoCss.foreground)
+                            Text(entry.id + " · " + Instant.fromEpochMilliseconds(entry.timestamp).toString().take(16).replace('T', ' '),
+                                style = MaterialTheme.typography.labelSmall, color = OyoCss.mutedForeground)
                         }
                         Text((if (delta > 0) "+" else "") + delta.rials(),
                             color = if (delta >= 0) CashGreen else CashRed, fontWeight = FontWeight.Bold)
@@ -161,6 +166,7 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
         var raw by remember(kind) { mutableStateOf("") }
         var note by remember(kind) { mutableStateOf("") }
         var error by remember(kind) { mutableStateOf(false) }
+        var category by remember(kind) { mutableStateOf("") }
         val amount = cashMinor(raw)
         AlertDialog(onDismissRequest = { action = null }, title = { Text(kind.title()) },
             text = {
@@ -168,6 +174,17 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
                     Text("الرصيد المتاح: " + repository.fundsBalance(account).rials())
                     OutlinedTextField(raw, { raw = it.take(24); error = false }, label = { Text("المبلغ بالريال") },
                         singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (kind == CashKind.EXPENSE) {
+                        Text("بند المصروف", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = OyoCss.mutedForeground)
+                        (OyoChart.expenseCategories + repository.customAccounts.filter { it.type == com.oyoplast.myoyobusinessapp.model.Account.AccountType.EXPENSE && it.parent == "G52" }).chunked(3).forEach { rowOptions ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                rowOptions.forEach { option ->
+                                    FilterChip(selected = category == option.code, onClick = { category = option.code },
+                                        label = { Text(option.name) })
+                                }
+                            }
+                        }
+                    }
                     OutlinedTextField(note, { note = it.take(200); error = false }, label = { Text("البيان") },
                         modifier = Modifier.fillMaxWidth())
                     if (error) Text("تعذر حفظ الحركة. تحقق من الرصيد أو أعد فتح التطبيق.", color = CashRed)
@@ -176,7 +193,8 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(enabled = amount != null && amount > 0L && note.isNotBlank() && requestId.isNotBlank(),
                     onClick = {
-                        if (amount != null && repository.postFunds(requestId, account, kind, amount, note)) action = null
+                        if (amount != null && repository.postFunds(requestId, account, kind, amount, note,
+                                category.takeIf { it.isNotBlank() })) action = null
                         else error = true
                     }) { Text("ترحيل") }
             }, dismissButton = { TextButton(onClick = { action = null }) { Text("إلغاء") } })
@@ -185,9 +203,9 @@ fun CashStatementScreen(repository: BusinessRepository, onBack: () -> Unit) {
 
 @Composable
 private fun CashMetric(label: String, amount: Long?, color: Color) {
-    Surface(color = Color(0xFFE6F0FF), shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+    Panel(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, fontWeight = FontWeight.Medium, color = OyoCss.foreground)
             Text(amount?.rials() ?: "يتجاوز الحد", color = color, fontWeight = FontWeight.Bold)
         }
     }

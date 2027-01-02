@@ -35,7 +35,7 @@ class ExceptionalBoundaryTest {
 
     @Test fun productAndContactBoundariesAreRejected() {
         val repo = business()
-        assertFalse(repo.addProduct(Product("x", "Zero price", "2", 100, 0, 1.0, "G", "piece")))
+        assertFalse(repo.addProduct(Product("x", "Negative price", "2", 100, -1, 1.0, "G", "piece")))
         assertFalse(repo.addProduct(Product("x", "Negative buy", "3", -1, 100, 1.0, "G", "piece")))
         assertFalse(repo.addProduct(Product("x", "Negative stock", "4", 100, 100, -1.0, "G", "piece")))
         assertFalse(repo.addProduct(Product("p", "Duplicate id", "5", 100, 100, 1.0, "G", "piece")))
@@ -44,6 +44,18 @@ class ExceptionalBoundaryTest {
         assertFalse(repo.addContact(Contact("z", "Negative", "", Contact.ContactType.CUSTOMER, -1)))
         assertEquals(1, repo.products.size)
         assertEquals(2, repo.contacts.size)
+    }
+
+    @Test fun unpricedDraftMayBeInventoriedButCannotBeSoldForZero() {
+        val repo = business()
+        assertTrue(repo.addProduct(Product("draft", "Unpriced stock", "2", 100, 0, 1.0, "G", "piece", published = false)))
+        val draft = repo.products.single { it.id == "draft" }
+        assertEquals(100L, draft.inventoryValue)
+        assertFalse(draft.published)
+        val before = repo.accountingEngine.getJournalEntries()
+        assertFalse(repo.processSale("c", "Customer", listOf(InvoiceItem("draft", "Unpriced stock", 1.0, 0L, 0L)), 0, 0))
+        assertEquals(before, repo.accountingEngine.getJournalEntries())
+        assertEquals(1.0, repo.products.single { it.id == "draft" }.stockQuantity)
     }
 
     @Test fun purchaseOverpaymentAndOversellAreRejected() {
@@ -66,3 +78,4 @@ class ExceptionalBoundaryTest {
         assertEquals(1, repo.entries.size)
     }
 }
+

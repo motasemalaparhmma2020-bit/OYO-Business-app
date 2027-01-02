@@ -1,3 +1,5 @@
+import {verifyGoogleIdentity} from './core.mjs'
+import {generateKeyPairSync,sign} from 'node:crypto'
 import {service} from './server.mjs'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
@@ -10,26 +12,70 @@ const edge=process.argv.includes('--edge')
 const origin=edge?'https://test.invalid':'http://127.0.0.1:18787'
 const worker=edge?await (await import('./worker-test.mjs')).createFixture():null
 const send=worker?worker.dispatchFetch.bind(worker):fetch
-const start=()=>service({path:dir+'/test.sqlite',origin}).listen(18787,'127.0.0.1')
+const googleAudience='test.apps.googleusercontent.com'
+const start=()=>service({path:dir+'/test.sqlite',origin,legacyEnrollment:true,driveClient:googleAudience,push:()=>{}}).listen(18787,'127.0.0.1')
 let server=edge?null:start()
 function client(){
   let cookie='',uid
   return async(op,data={},expected=200)=>{
+    if(op==='book-feed-test'){
+      const r=await send(origin+'/connect/book-feed',{method:'POST',headers:{cookie,origin,'content-type':'text/plain'},body:data.cursor})
+      assert.equal(r.status,expected);return r.text()
+    }
     if(op==='socket-test')return send(origin+'/connect/live',{headers:{cookie,origin,Upgrade:'websocket'}})
     const r=await send(origin+'/connect/api',{method:'POST',headers:{connection:'close',cookie,origin,'content-type':'application/json'},body:JSON.stringify({uid,op,...data})})
     const v=await r.json()
     assert.equal(r.status,expected,op+' '+JSON.stringify(v))
-    if(r.headers.has('set-cookie')&&op==='login'){cookie=r.headers.get('set-cookie').split(';')[0];uid=v.id}
+    if(r.headers.has('set-cookie')&&['login','googleAuthenticate'].includes(op)){cookie=r.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ');if(v.id)uid=v.id}
+    if(op==='me'&&r.ok)uid=v.id
     return v
   }
 }
 try{
+  // Verify signed Google identity tokens without sending test credentials to Google.
+  const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048})
+  const key={...publicKey.export({format:'jwk'}),kid:'test-key',alg:'RS256'}
+  const audience='test.apps.googleusercontent.com',nonce='nonce-test'
+  const claims={sub:'google-subject',aud:audience,iss:'https://accounts.google.com',exp:Math.floor(Date.now()/1000)+60,nonce}
+  const encode=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+  const makeToken=(fields={})=>{
+    const msg=encode({alg:'RS256',kid:key.kid})+'.'+encode({...claims,...fields})
+    return msg+'.'+sign('RSA-SHA256',Buffer.from(msg),privateKey).toString('base64url')
+  }
+  const keys=async()=>({ok:true,json:async()=>({keys:[key]})})
+  assert.equal(await verifyGoogleIdentity(makeToken(),audience,nonce,keys),'google-subject')
+  await assert.rejects(()=>verifyGoogleIdentity(makeToken({aud:'other'}),audience,nonce,keys))
+  await assert.rejects(()=>verifyGoogleIdentity(makeToken({nonce:'wrong'}),audience,nonce,keys))
+  await assert.rejects(()=>verifyGoogleIdentity(makeToken({exp:1}),audience,nonce,keys))
+  await assert.rejects(()=>verifyGoogleIdentity(makeToken({iss:'https://invalid.example'}),audience,nonce,keys))
+  const signed=makeToken().split('.');signed[2]=Buffer.alloc(256).toString('base64url')
+  await assert.rejects(()=>verifyGoogleIdentity(signed.join('.'),audience,nonce,keys))
   const a=client(),b=client(),c=client()
   await a('list',{},401)
   for(const [i,call] of [a,b,c].entries()){
     const phone='+96770000000'+i
     const creds={phone,name:'اختبار '+i,kind:['shop','personal','supplier'][i]}
     await call('login',creds)
+  }
+  if(!edge){
+    // Mock only Google's public certificates; the service still verifies a real RSA signature.
+    const originalFetch=globalThis.fetch
+    globalThis.fetch=async(url,options)=>url==='https://www.googleapis.com/oauth2/v3/certs'
+      ? new Response(JSON.stringify({keys:[key]}),{status:200}) : originalFetch(url,options)
+    try{
+      const first=await a('googleChallenge')
+      const token=makeToken({nonce:first.nonce})
+      await a('googleAuthenticate',{nonce:first.nonce,idToken:token})
+      assert.equal((await a('me')).googleLinked,true)
+      await a('googleAuthenticate',{nonce:first.nonce,idToken:token},401)
+      const other=await b('googleChallenge')
+      await b('googleAuthenticate',{nonce:other.nonce,idToken:makeToken({nonce:other.nonce})},409)
+      const fresh=client(),challenge=await fresh('googleChallenge')
+      await fresh('googleAuthenticate',{nonce:challenge.nonce,idToken:makeToken({nonce:challenge.nonce})})
+      assert.equal((await fresh('me')).id,(await a('me')).id)
+      const unlinked=client(),bad=await unlinked('googleChallenge')
+      await unlinked('googleAuthenticate',{nonce:bad.nonce,idToken:makeToken({nonce:bad.nonce,sub:'unknown'})},403)
+    }finally{globalThis.fetch=originalFetch}
   }
   await client()('login',{phone:'+966700000001',name:'خارج اليمن',kind:'personal'},400)
   const found=await a('lookup',{phone:'+967700000001'})
@@ -188,6 +234,9 @@ try{
   }
   const publicCatalog=await storeApi({op:'catalog',phone:'+967700000000'})
   assert.equal(publicCatalog.products[0].name,'أكياس تسوق')
+  const directory=await storeApi({op:'directory'})
+  assert.deepEqual(directory.stores,[{name:'اختبار 0',phone:'700000000',activity:'',governorate:'',market:'',products:1}])
+  assert.equal((await storeApi({op:'directory',q:'لا يوجد'})).stores.length,0)
   const order={op:'order',id:randomUUID(),storePhone:'+967700000000',customerPhone:'+967711222333',
     customerName:'عميل المتجر',note:'توصيل',items:[{id:'p1',quantity:2}]}
   assert.equal((await storeApi(order)).status,'pending')
@@ -228,6 +277,61 @@ try{
   assert.ok(feed.includes(['RV1',author,doc.id,undo.id,'25000'].join('\t')))
   assert.ok(!feed.includes(['OYO1',author,doc.id].join('\t')))
   await a('issue',{id:doc.id},409)
+  if(!edge){
+    assert.deepEqual((await a('me')).books,['business'])
+    // OYO-SYNC-01: no Google link needed any more.
+    assert.deepEqual((await b('enableBook',{scope:'business'})).books.sort(),['business','personal'])
+    assert.deepEqual((await a('enableBook',{scope:'personal'})).books,['business','personal'])
+    const scoped={id:randomUUID(),peer,kind:'pay',amount:5432,method:'cash',authorScope:'personal',peerScope:'personal'}
+    await a('send',scoped)
+    assert.ok(!(await a('list',{scope:'business'})).some(r=>r.id===scoped.id))
+    assert.ok((await a('list',{scope:'personal'})).some(r=>r.id===scoped.id))
+    const scopedRow=(await b('list',{scope:'personal'})).find(r=>r.id===scoped.id)
+    await b('decide',{id:scoped.id,digest:scopedRow.digest,action:'accepted',confirm:true,amount:5432,reference:''})
+    const personalFeed=await a('book-feed-test',{cursor:'personal|0'})
+    const businessFeed=await a('book-feed-test',{cursor:'business|0'})
+    assert.ok(personalFeed.includes(scoped.id)&&personalFeed.includes('\tpersonal\t'))
+    assert.ok(!businessFeed.includes(scoped.id)&&businessFeed.includes(adjusted.id))
+    const encrypted='OYO-ENC-1:'+'1'.repeat(32)+':'+'2'.repeat(24)+':'+'3'.repeat(32)
+    const snapshot={scope:'personal',mode:'put',revision:0,encrypted}
+    assert.deepEqual(await b('snapshot',snapshot),{state:'saved',revision:1})
+    assert.deepEqual(await a('snapshot',snapshot),{state:'saved',revision:1})
+    assert.deepEqual(await a('snapshot',snapshot),{state:'conflict',revision:1})
+    assert.deepEqual(await a('snapshot',{scope:'business',mode:'get',revision:0}),{state:'same',revision:0})
+    assert.equal((await a('snapshot',{scope:'personal',mode:'get',revision:0})).encrypted,encrypted)
+    assert.deepEqual(await a('snapshot',{...snapshot,revision:1}),{state:'saved',revision:2})
+    assert.equal((await a('snapshot',{scope:'personal',mode:'previous',revision:2})).encrypted,encrypted)
+    const invoiceProof='data:image/jpeg;base64,'+Buffer.from([255,216,255,224,0,16,74,70,73,70,0,1,255,217]).toString('base64')
+    const withProof={...inv,id:randomUUID(),proof:invoiceProof}
+    await a('send',withProof)
+    assert.equal((await b('proof',{id:withProof.id})).proof,invoiceProof)
+    await c('proof',{id:withProof.id},403)
+    await a('send',{...withProof,id:randomUUID()},409)
+    console.log('PASS invoice attachment isolation and duplicate prevention')
+    const branch='shop_ab12_cd34',otherBranch='shop_111_222'
+    await a('snapshot',{...snapshot,scope:branch},403)
+    await a('branch-register',{scope:'business',label:'invalid'},400)
+    assert.deepEqual(await a('branch-register',{scope:branch,label:'فرع أول'}),[{scope:branch,label:'فرع أول'}])
+    await a('branch-register',{scope:otherBranch,label:'فرع ثاني'})
+    assert.equal((await a('branch-list')).length,2)
+    assert.deepEqual(await a('snapshot',{...snapshot,scope:branch}),{state:'saved',revision:1})
+    assert.deepEqual(await a('snapshot',{...snapshot,scope:branch}),{state:'conflict',revision:1})
+    assert.deepEqual(await a('snapshot',{scope:otherBranch,mode:'get',revision:0}),{state:'same',revision:0})
+    assert.equal((await a('snapshot',{scope:branch,mode:'get',revision:0})).encrypted,encrypted)
+    await b('snapshot',{scope:branch,mode:'get',revision:0},403) // b did not register this branch
+
+    await a('list',{scope:branch},403)
+    console.log('PASS isolated branch registration, authorization and snapshot CAS')
+    await a('pushRegister',{registration:'fixture_'+ 'a'.repeat(60),installation:randomUUID()})
+    const diagnostic=await a('pushTest')
+    assert.deepEqual(await a('pushTestStatus',{id:diagnostic.id}),{submitted:false,received:false,displayed:false})
+    await b('pushTestAck',{id:diagnostic.id,displayed:true},403)
+    await a('pushTestAck',{id:diagnostic.id,displayed:false})
+    assert.deepEqual(await a('pushTestStatus',{id:diagnostic.id}),{submitted:false,received:true,displayed:false})
+    await a('pushTestAck',{id:diagnostic.id,displayed:true})
+    assert.equal((await a('pushTestStatus',{id:diagnostic.id})).displayed,true)
+    console.log('PASS same identity, separated feeds, snapshot concurrency and simulated push acknowledgement')
+  }
   await a('unpair')
   await sync(device2,'get',0,'',401)
   const stale=await a('issue',{id:adjusted.id})

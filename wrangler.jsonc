@@ -3,12 +3,18 @@
   "name": "oyo-business-app",
   "compatibility_date": "2026-12-14",
   "workers_dev": true,
+  "routes": [
+    { "pattern": "oyo-business-app.yemenpack.com", "custom_domain": true }
+  ],
   "assets": {
-    "directory": "./webApp/build/dist/wasmJs/productionExecutable",
+    "directory": "./web-dist",
     "binding": "ASSETS",
     "run_worker_first": [
-      "/connect/*"
-    ]
+      "/connect/*",
+      "/store/api",
+      "/admin/*"
+    ],
+    "not_found_handling": "single-page-application"
   },
   "main": "connect/worker.mjs",
   "compatibility_flags": [
@@ -29,5 +35,8 @@
         "OyoLedger"
       ]
     }
-  ]
+  ],
+  "observability": {
+    "enabled": true
+  }
 }
