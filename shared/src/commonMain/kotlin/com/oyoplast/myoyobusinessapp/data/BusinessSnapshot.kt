@@ -180,12 +180,12 @@ internal object BusinessSnapshotCodec {
         require(closedThrough >= -1L)
         val warehouses = if (v >= 3) list { Warehouse(get(), get()) } else emptyList()
         val transfers = if (v >= 3) list { StockTransfer(get(), get(), get(), get(), long(), long(), get()) } else emptyList()
-        val fx=if(v >= 4) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
-        val currencyCash=if(v >= 5) CurrencyCashCodec.decode(get()) else CurrencyCashBook()
-        val fxInvoices=if(v >= 6)list{
-            val id=get();val code=get();val rate=long();val discount=long();val paid=long()
-            InvoiceFx(id,code,rate,list{NativeInvoiceLine(get(),long(),long())},discount,paid)
-        }else emptyList()
+        val fx = if (v >= 4) CurrencyCatalogCodec.decode(get()) else CurrencyCatalog()
+        val currencyCash = if (v >= 5) CurrencyCashCodec.decode(get()) else CurrencyCashBook()
+        val fxInvoices = if (v >= 6) list {
+            val id = get(); val code = get(); val rate = long(); val discount = long(); val paid = long()
+            InvoiceFx(id, code, rate, list { NativeInvoiceLine(get(), long(), long()) }, discount, paid)
+        } else emptyList()
         val storeOrders = if (v >= 8) list {
             val id = get(); val customerName = get(); val customerPhone = get()
             val lines = list { StoreOrderLine(get(), get(), long().toInt(), long(), long()) }
