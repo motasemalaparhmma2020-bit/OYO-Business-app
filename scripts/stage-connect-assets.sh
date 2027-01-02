@@ -8,6 +8,9 @@ cp "$root/connect/"{index.html,connect.js,statement.mjs} "$dist/connect/"
 cp "$root/connect/store.html" "$dist/store/index.html"
 cp "$root/connect/store.js" "$dist/store/store.js"
 cp "$root/connect/admin.html" "$dist/admin.html"
+# OYO Admin OS V1.0 — installable RTL PWA (12 screens) served under /admin/
+mkdir -p "$dist/connect/admin"
+cp "$root/connect/admin/"* "$dist/connect/admin/"
 for page in privacy.html terms.html data-deletion.html; do
   cp "$root/webApp/src/webMain/resources/$page" "$dist/$page"
 done

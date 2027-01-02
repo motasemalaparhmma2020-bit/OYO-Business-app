@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5,viewport-fit=cover">
+<meta name="theme-color" content="#1677FF">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="OYO Admin">
+<meta name="description" content="OYO Admin OS — نظام الإدارة والتحصيل وخدمة المشتركين">
+<link rel="manifest" href="/admin/manifest.webmanifest">
+<link rel="icon" href="/admin/icon-192.png" type="image/png">
+<link rel="shortcut icon" href="/admin/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="/admin/icon-192.png">
+<title>OYO Admin OS — الإدارة والتحصيل</title>
+<link rel="stylesheet" href="/admin/styles.css">
+</head>
+<body>
+<div id="login" class="login">
+  <h2>OYO ADMIN</h2>
+  <p class="login-sub">تسجيل دخول الإدارة والتحصيل</p>
+  <div class="field"><label>الاسم (MOTASEM للمالك، أو اسم مستخدم الموظف)</label><input id="user" placeholder="MOTASEM أو اتركه فارغًا" autocomplete="username"></div>
+  <div class="field"><label>كلمة المرور / رمز المالك</label><input id="pass" type="password" placeholder="••••••••" autocomplete="current-password"></div>
+  <button class="btn p full" id="doLogin" onclick="doLogin()">دخول</button>
+  <p class="login-err" id="loginErr"></p>
+</div>
+
+<div id="shell" class="hidden">
+  <header class="top">
+    <button class="brand" onclick="go('home')">OYO ADMIN</button>
+    <div class="top-title" id="pageTitle">الرئيسية</div>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="go('audit')" title="سجل الرقابة">🔔<i id="alertDot" class="dot hidden"></i></button>
+      <button class="icon-btn" onclick="go('permissions')" title="حسابي">👤</button>
+    </div>
+  </header>
+  <main class="wrap" id="view"></main>
+  <nav class="nav" id="nav"></nav>
+</div>
+<div id="toast" class="toast hidden"></div>
+<script src="/admin/app.js"></script>
+</body>
+</html>
