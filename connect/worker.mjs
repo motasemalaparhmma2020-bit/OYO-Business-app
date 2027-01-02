@@ -107,7 +107,7 @@ export default {
       r.headers.set('Cache-Control','no-store')
       r.headers.set('X-Content-Type-Options','nosniff')
       r.headers.set('Service-Worker-Allowed','/admin/')
-      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       return r
     }
     if(request.method==='GET'&&(assets.includes(url.pathname)||url.pathname.startsWith('/connect/runtime/'))){

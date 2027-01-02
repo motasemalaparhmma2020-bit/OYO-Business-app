@@ -53,7 +53,7 @@ function renderNav() { $('nav').innerHTML = NAV.map(([k, t, i]) => `<button clas
 function go(s, id = '') { screen = s; if (s === 'profile') selectedSubscriber = id; if (s === 'support' && id) selectedTicket = id; render(); window.scrollTo(0, 0) }
 const TITLES = { home: 'الرئيسية', subscribers: 'المشتركون', collections: 'التحصيلات', review: 'مراجعة الدفع', employees: 'الموظفون', permissions: 'صلاحيات الموظف', support: 'مركز الدعم', finance: 'المالية', profile: 'ملف المشترك', packages: 'الباقات والاشتراكات', expense: 'تسجيل مصروف', audit: 'سجل الرقابة' }
 async function render() {
-  $('pageTitle').textContent = TITLES[screen] || 'OYO Admin'
+  $('pageTitle').textContent = screen === 'home' ? 'مرحبًا، ' + (me?.name || 'معتصم').split(' ')[0] : (TITLES[screen] || 'OYO Admin')
   renderNav()
   const fn = { home: viewHome, subscribers: viewSubscribers, collections: viewCollections, review: viewReview, employees: viewEmployees, permissions: viewPermissions, support: viewSupport, finance: viewFinance, profile: viewProfile, packages: viewPackages, expense: viewExpense, audit: viewAudit }[screen]
   await run(() => fn())
@@ -68,7 +68,6 @@ async function viewHome() {
   const pending = (Array.isArray(reqs) ? reqs : []).filter(r => r.status === 'pending').slice(0, 3)
   const reviewCols = (Array.isArray(cols) ? cols : []).filter(c => ['recorded', 'matched'].includes(c.status)).slice(0, 3)
   $('view').innerHTML = `
-    <div class="top" style="background:none;border:none;padding:0 0 4px;position:static"><div class="top-title" style="text-align:right;font-size:16px">مرحبًا، ${esc(me?.name || 'معتصم')}</div><button class="icon-btn" onclick="go('audit')">🔔</button></div>
     <div class="hero"><div class="lbl">التحصيلات هذا الشهر</div><div class="val">${rials(d.collected)}</div></div>
     <div class="grid2">
       <div class="kpi w"><div class="t">طلبات معلقة</div><div class="v">${d.pending}</div></div>
