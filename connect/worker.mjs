@@ -104,7 +104,7 @@ export default {
       const asset=await env.ASSETS.fetch(new Request(url.origin+'/connect/admin/'+file))
       if(!asset.ok)return new Response(null,{status:404})
       const r=new Response(asset.body,asset)
-      r.headers.set('Cache-Control','no-store')
+      r.headers.set('Cache-Control', file==='sw.js'||file==='index.html' ? 'no-store' : /\.(png|webmanifest)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=300')
       r.headers.set('X-Content-Type-Options','nosniff')
       r.headers.set('Service-Worker-Allowed','/admin/')
       r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")

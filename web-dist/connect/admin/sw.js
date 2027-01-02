@@ -1,5 +1,5 @@
-/* OYO Admin OS PWA — network-first for API/pages, cache for static shell only. */
-const CACHE = 'oyo-admin-v1'
+/* OYO Admin OS PWA — stale-while-revalidate shell: repeat opens are instant from cache, refreshed in background. */
+const CACHE = 'oyo-admin-v2'
 const SHELL = ['/admin/', '/admin/index.html', '/admin/styles.css', '/admin/app.js', '/admin/manifest.webmanifest', '/admin/icon-192.png', '/admin/icon-512.png']
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()))
@@ -10,10 +10,16 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url)
   if (e.request.method !== 'GET' || url.origin !== self.location.origin || !url.pathname.startsWith('/admin/')) return
-  e.respondWith(fetch(e.request).then(r => {
-    if (r.ok && SHELL.includes(url.pathname)) {
-      const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy))
-    }
-    return r
-  }).catch(() => caches.match(e.request).then(r => r || caches.match('/admin/'))))
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE)
+    const cached = await cache.match(e.request, { ignoreSearch: true })
+    const network = fetch(e.request).then(r => {
+      if (r.ok && SHELL.includes(url.pathname)) cache.put(e.request, r.clone()).catch(() => {})
+      return r
+    }).catch(() => null)
+    if (cached) return cached // instant; background fetch above refreshes the cache
+    const fresh = await network
+    if (fresh) return fresh
+    return cache.match('/admin/', { ignoreSearch: true })
+  })())
 })

@@ -61,9 +61,7 @@ async function render() {
 
 /* 01 — الرئيسية */
 async function viewHome() {
-  const d = await api('adm.dashboard')
-  const reqs = await api('adminRequests')
-  const cols = await api('adm.collections')
+  const [d, reqs, cols] = await Promise.all([api('adm.dashboard'), api('adminRequests'), api('adm.collections')])
   $('alertDot').classList.toggle('hidden', !(d.review + d.pending))
   const pending = (Array.isArray(reqs) ? reqs : []).filter(r => r.status === 'pending').slice(0, 3)
   const reviewCols = (Array.isArray(cols) ? cols : []).filter(c => ['recorded', 'matched'].includes(c.status)).slice(0, 3)
