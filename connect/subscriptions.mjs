@@ -72,9 +72,8 @@ export function subPlans(q) {
 
 export function subSubmit(q, tx, check, u, b) {
   check(u, 'سجّل الدخول أولًا', 401)
-  check(['basic', 'pro', 'premium'].includes(b.plan), 'باقة غير صالحة')
   check([3, 6, 12].includes(b.months), 'مدة غير صالحة')
-  const plan = q('SELECT * FROM sub_plans WHERE code=? AND active=1').get(b.plan)
+  const plan = q('SELECT * FROM sub_plans WHERE code=? AND active=1').get(String(b.plan || '').trim().toLowerCase())
   check(plan, 'باقة غير متاحة')
   const proof = typeof b.proof === 'string' ? b.proof.trim() : ''
   let proofDigest = null, proofSize = 0
@@ -83,14 +82,28 @@ export function subSubmit(q, tx, check, u, b) {
     proofDigest = hash(proof)
     check(!q('SELECT 1 FROM sub_proofs WHERE digest=?').get(proofDigest), 'سبق استخدام هذا الإثبات', 409)
   }
+  const transfer = String(b.transfer || '').trim().slice(0, 120)
+  if (transfer) {
+    check(!q("SELECT 1 FROM sub_requests WHERE transfer=? AND status!='rejected'").get(transfer), 'سبق استخدام رقم الحوالة', 409)
+    check(!q('SELECT 1 FROM admin_collections WHERE reference=?').get(transfer), 'رقم الحوالة مسجل مسبقًا', 409)
+  }
   const id = 'SUB-' + randomBytes(4).toString('hex').toUpperCase()
   const now = Date.now()
-  const price = planPrice(plan, b.months)
+  // Apply the most recent active discount belonging to this subscriber (or a general one).
+  const disc = q(`SELECT * FROM sub_discounts WHERE active=1 AND (expires IS NULL OR expires>?)
+    AND (uid=? OR uid IS NULL) ORDER BY CASE WHEN uid=? THEN 0 ELSE 1 END, created DESC LIMIT 1`)
+    .get(now, u.id, u.id)
+  let price = planPrice(plan, b.months)
+  if (disc) {
+    price = disc.kind === 'percent' ? Math.max(1, Math.round(price * (100 - disc.value) / 100)) : Math.max(1, price - disc.value)
+  }
   tx(() => {
     q('INSERT INTO sub_requests(id,uid,plan,months,price,transfer,note,status,created,changed) VALUES(?,?,?,?,?,?,?,?,?,?)')
-      .run(id, u.id, b.plan, b.months, price, String(b.transfer || '').slice(0, 120), String(b.note || '').slice(0, 500), 'pending', now, now)
+      .run(id, u.id, plan.code, b.months, price, transfer, String(b.note || '').slice(0, 500), 'pending', now, now)
     if (proof) q('INSERT INTO sub_proofs(request_id,digest,data,size,created) VALUES(?,?,?,?,?)')
       .run(id, proofDigest, proof, proofSize, now)
+    q('INSERT INTO sub_audit(actor,action,entity,entity_id,before,after,created) VALUES(?,?,?,?,?,?,?)')
+      .run(u.id, 'submit', 'sub_request', id, '', JSON.stringify({plan:plan.code,months:b.months,price,discount:disc?.id||null}), now)
   })
   return { id, status: 'pending' }
 }
@@ -116,8 +129,11 @@ export function adminLogin(q, tx, check, adminSecret, b) {
 }
 
 export function admin(q, check, b) {
-  const t = typeof b.adminToken === 'string'
-    ? q('SELECT * FROM admin_sessions WHERE token=? AND expires>?').get(hash(b.adminToken), Date.now())
+  const token = typeof b.adminToken === 'string' ? hash(b.adminToken) : ''
+  const t = token
+    ? (q('SELECT * FROM admin_sessions WHERE token=? AND expires>?').get(token, Date.now()) ||
+       q(`SELECT s.* FROM admin_employee_sessions s JOIN admin_employees e ON e.id=s.employee_id
+          WHERE s.token=? AND s.expires>? AND e.active=1`).get(token, Date.now()))
     : undefined
   check(t, 'جلسة الإدارة غير صالحة', 401)
   return t
@@ -148,23 +164,32 @@ export function adminDecide(q, tx, check, b, notifyFn, pushFn) {
   const now = Date.now()
   if (b.action === 'approved') {
     const months = [3, 6, 12].includes(b.months) ? b.months : r.months
-    const plan = q('SELECT * FROM sub_plans WHERE code=?').get(r.plan)
+    const plan = q('SELECT * FROM sub_plans WHERE code=? AND active=1').get(r.plan)
     check(plan, 'باقة غير متاحة')
-    const price = planPrice(plan, months)
+    const price = r.price
     const id = 'SUB-' + randomBytes(4).toString('hex').toUpperCase()
-    const start = now, end = endMs(now, months)
+    // Renewal policy ADM-04: keep the remaining period of the active subscription and add the new term.
+    const active = q("SELECT * FROM subscriptions WHERE uid=? AND status='active' AND end>? ORDER BY end DESC LIMIT 1").get(r.uid, now)
+    const start = active ? now : now
+    const end = endMs(active && active.end > now ? active.end : now, months)
     tx(() => {
       q('UPDATE sub_requests SET status=?,reviewed_by=?,review_note=?,changed=? WHERE id=?')
-        .run('approved', 'admin', note, now, r.id)
-      q("UPDATE subscriptions SET status='cancelled' WHERE uid=? AND status='active'").run(r.uid)
+        .run('approved', b.actor || 'admin', note, now, r.id)
+      if (active) q("UPDATE subscriptions SET status='renewed',changed=? WHERE id=?").run(now, active.id)
       q('INSERT INTO subscriptions(id,uid,plan,months,price,start,end,status,created,changed) VALUES(?,?,?,?,?,?,?,?,?,?)')
         .run(id, r.uid, r.plan, months, price, start, end, 'active', now, now)
+      q('INSERT INTO sub_audit(actor,action,entity,entity_id,before,after,created) VALUES(?,?,?,?,?,?,?)')
+        .run(b.actor || 'admin', 'approve', 'sub_request', r.id, JSON.stringify({status:r.status}),
+          JSON.stringify({status:'approved',subscription:id,end,preservedRemaining:!!active}), now)
     })
     pushFn?.('subApproved', r.uid)
   } else {
     tx(() => {
       q('UPDATE sub_requests SET status=?,reviewed_by=?,review_note=?,changed=? WHERE id=?')
-        .run('rejected', 'admin', note, now, r.id)
+        .run('rejected', b.actor || 'admin', note, now, r.id)
+      q('INSERT INTO sub_audit(actor,action,entity,entity_id,before,after,reason,created) VALUES(?,?,?,?,?,?,?,?)')
+        .run(b.actor || 'admin', 'reject', 'sub_request', r.id, JSON.stringify({status:r.status}),
+          JSON.stringify({status:'rejected'}), note, now)
     })
     pushFn?.('subRejected', r.uid)
   }
@@ -194,10 +219,11 @@ export function adminPayments(q, check, b) {
 
 export function adminReports(q, check, b) {
   admin(q, check, b)
-  const active = q("SELECT COUNT(*) c FROM subscriptions WHERE status='active'").get().c
+  const active = q("SELECT COUNT(*) c FROM subscriptions WHERE status='active' AND end>?").get(Date.now()).c
   const pending = q("SELECT COUNT(*) c FROM sub_requests WHERE status='pending'").get().c
-  const revenue = q("SELECT COALESCE(SUM(price),0) s FROM subscriptions WHERE status='active'").get().s
-  return { active, pending, revenue }
+  const revenue = q("SELECT COALESCE(SUM(price),0) s FROM subscriptions WHERE status='active' AND end>?").get(Date.now()).s
+  const collected = q("SELECT COALESCE(SUM(amount),0) s FROM admin_collections WHERE status='approved'").get().s
+  return { active, pending, revenue, collected }
 }
 
 // ---- admin CRUD ----
@@ -268,9 +294,14 @@ export function adminSubscriptionEdit(q, tx, check, b) {
 
 export function adminRequestDelete(q, tx, check, b) {
   admin(q, check, b)
+  // ADM-00: financial records and payment proofs are never deleted.
+  const r = q('SELECT * FROM sub_requests WHERE id=?').get(b.id)
+  check(r, 'طلب غير موجود', 404)
+  check(r.status === 'pending', 'لا يمكن حذف طلب معتمد أو مرفوض؛ السجلات المالية محمية', 409)
   tx(() => {
-    q('DELETE FROM sub_proofs WHERE request_id=?').run(b.id)
-    q('DELETE FROM sub_requests WHERE id=?').run(b.id)
+    q("UPDATE sub_requests SET status='cancelled',changed=? WHERE id=?").run(Date.now(), r.id)
+    q('INSERT INTO sub_audit(actor,action,entity,entity_id,before,after,created) VALUES(?,?,?,?,?,?,?)')
+      .run('admin', 'cancel_request', 'sub_request', r.id, JSON.stringify({status:r.status}), JSON.stringify({status:'cancelled'}), Date.now())
   })
   return { ok: true }
 }

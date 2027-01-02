@@ -1,0 +1,28 @@
+name: OYO Admin OS verification
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'connect/**'
+      - 'scripts/cloudflare-build.sh'
+      - '.github/workflows/oyo-admin-deploy.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify worker syntax and Admin OS security/workflow tests
+        run: |
+          node --check connect/core.mjs
+          node --check connect/worker.mjs
+          node --check connect/admin-os.mjs
+          node --check connect/subscriptions.mjs
+          node --check connect/admin/app.js
+          node connect/admin-os-test.mjs

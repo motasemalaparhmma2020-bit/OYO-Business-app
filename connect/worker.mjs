@@ -98,12 +98,14 @@ export default {
       </script>`,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
         'Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; script-src 'nonce-"+nonce+"'"}})
     }
-    if(request.method==='GET'&&url.pathname==='/admin/'){
-      const asset=await env.ASSETS.fetch(new Request(url.origin+'/admin.html'))
+    // OYO Admin OS V1.0: 12 mobile-first RTL screens under /admin/
+    if(request.method==='GET'&&(url.pathname==='/admin/'||url.pathname==='/admin'||/^\/admin\/(app\.js|styles\.css|manifest\.webmanifest)$/.test(url.pathname))){
+      const file=url.pathname.endsWith('/')?'index.html':url.pathname.slice('/admin/'.length)
+      const asset=await env.ASSETS.fetch(new Request(url.origin+'/connect/admin/'+file))
       const r=new Response(asset.body,asset)
       r.headers.set('Cache-Control','no-store')
       r.headers.set('X-Content-Type-Options','nosniff')
-      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+      r.headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       return r
     }
     if(request.method==='GET'&&(assets.includes(url.pathname)||url.pathname.startsWith('/connect/runtime/'))){

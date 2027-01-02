@@ -4,6 +4,7 @@ import {getVapid} from './webpush.mjs'
 import {randomBytes,createHash,randomUUID} from 'node:crypto'
 import {initSubscriptionTables, seedPlans, subPlans, subSubmit, subStatus, adminLogin, adminRequests, adminDecide, adminSubscriptions, adminPlans, adminDiscounts, adminPayments, adminReports, adminProof, adminPlanUpsert, adminPlanDelete, adminDiscountUpsert, adminDiscountDelete, adminSubscriptionEdit, adminRequestDelete} from './subscriptions.mjs'
 import {initSupportTables, supportTickets, supportOpen, supportMessages, supportSend, adminTickets, adminSupportMessages, adminSupportReply, adminSupportClose} from './support.mjs'
+import {initAdminTables, adminOs, requireAdmin} from './admin-os.mjs'
 const hash=x=>createHash('sha256').update(x).digest('hex')
 export function check(ok,message='بيانات غير صالحة',status=400){
   if(!ok) throw Object.assign(new Error(message),{status})
@@ -117,7 +118,9 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
   initSubscriptionTables(db)
   seedPlans(db)
   initSupportTables(db)
-  const adminSecret=process.env.OYO_ADMIN_SECRET||'123456'
+  initAdminTables(db)
+  // ADM-00: no shared default secret. OYO_ADMIN_SECRET must be configured as a Worker secret.
+  const adminSecret=process.env.OYO_ADMIN_SECRET||''
   const q=sql=>db.prepare(sql)
   const tx=fn=>db.atomic(fn)
   const defaultScope=u=>u.kind==='personal'?'personal':'business'
@@ -656,29 +659,37 @@ export function handler({db,origin,scan,asset,edge=false,wake,listen,driveClient
       if(b.op==='subscriptionPlans')return ok(subPlans(q))
       if(b.op==='subscriptionSubmit')return ok(subSubmit(q,tx,check,u,b))
       if(b.op==='subscriptionStatus')return ok(subStatus(q,check,u))
-      if(b.op==='adminLogin')return ok(adminLogin(q,tx,check,adminSecret,b))
-      if(b.op==='adminRequests')return ok(adminRequests(q,check,b))
-      if(b.op==='adminProof')return ok(adminProof(q,check,b))
-      if(b.op==='adminDecide')return ok(adminDecide(q,tx,check,b,notify,pushEvent))
-      if(b.op==='adminSubscriptions')return ok(adminSubscriptions(q,check,b))
-      if(b.op==='adminPlans')return ok(adminPlans(q,check,b))
-      if(b.op==='adminDiscounts')return ok(adminDiscounts(q,check,b))
-      if(b.op==='adminPayments')return ok(adminPayments(q,check,b))
-      if(b.op==='adminReports')return ok(adminReports(q,check,b))
-      if(b.op==='adminPlanUpsert')return ok(adminPlanUpsert(q,tx,check,b))
-      if(b.op==='adminPlanDelete')return ok(adminPlanDelete(q,tx,check,b))
-      if(b.op==='adminDiscountUpsert')return ok(adminDiscountUpsert(q,tx,check,b))
-      if(b.op==='adminDiscountDelete')return ok(adminDiscountDelete(q,tx,check,b))
-      if(b.op==='adminSubscriptionEdit')return ok(adminSubscriptionEdit(q,tx,check,b))
-      if(b.op==='adminRequestDelete')return ok(adminRequestDelete(q,tx,check,b))
+      // OYO Admin OS V1.0 — server-side RBAC, collections, employees and audit
+      if(typeof b.op==='string'&&b.op.startsWith('adm.')){
+        if(b.op==='adm.login')limit('admLogin:'+(req.headers['cf-connecting-ip']||'local'),12,60000)
+        return ok(await adminOs(q,tx,check,b,{push:pushEvent}))
+      }
+      if(b.op==='adminLogin'){
+        limit('adminLogin:'+(req.headers['cf-connecting-ip']||'local'),12,60000)
+        return ok(adminLogin(q,tx,check,adminSecret,b))
+      }
+      if(b.op==='adminRequests'){requireAdmin(q,check,b,'view.requests');return ok(adminRequests(q,check,b))}
+      if(b.op==='adminProof'){requireAdmin(q,check,b,'view.proof');return ok(adminProof(q,check,b))}
+      if(b.op==='adminDecide'){const s=requireAdmin(q,check,b,'decide.request');b.actor=s.actor;return ok(adminDecide(q,tx,check,b,notify,pushEvent))}
+      if(b.op==='adminSubscriptions'){requireAdmin(q,check,b,'view.subscribers');return ok(adminSubscriptions(q,check,b))}
+      if(b.op==='adminPlans'){requireAdmin(q,check,b,'view.packages');return ok(adminPlans(q,check,b))}
+      if(b.op==='adminDiscounts'){requireAdmin(q,check,b,'edit.discounts');return ok(adminDiscounts(q,check,b))}
+      if(b.op==='adminPayments'){requireAdmin(q,check,b,'view.collections');return ok(adminPayments(q,check,b))}
+      if(b.op==='adminReports'){requireAdmin(q,check,b,'view.reports');return ok(adminReports(q,check,b))}
+      if(b.op==='adminPlanUpsert'){requireAdmin(q,check,b,'edit.packages');return ok(adminPlanUpsert(q,tx,check,b))}
+      if(b.op==='adminPlanDelete'){requireAdmin(q,check,b,'edit.packages');return ok(adminPlanDelete(q,tx,check,b))}
+      if(b.op==='adminDiscountUpsert'){requireAdmin(q,check,b,'edit.discounts');return ok(adminDiscountUpsert(q,tx,check,b))}
+      if(b.op==='adminDiscountDelete'){requireAdmin(q,check,b,'edit.discounts');return ok(adminDiscountDelete(q,tx,check,b))}
+      if(b.op==='adminSubscriptionEdit'){requireAdmin(q,check,b,'edit.subscribers');return ok(adminSubscriptionEdit(q,tx,check,b))}
+      if(b.op==='adminRequestDelete'){requireAdmin(q,check,b,'decide.request');return ok(adminRequestDelete(q,tx,check,b))}
 if(b.op==='supportTickets')return ok(supportTickets(q,check,u))
       if(b.op==='supportOpen')return ok(supportOpen(q,tx,check,u,b))
       if(b.op==='supportMessages')return ok(supportMessages(q,check,u,b))
       if(b.op==='supportSend')return ok(supportSend(q,tx,check,u,b))
-      if(b.op==='adminTickets')return ok(adminTickets(q,check,b))
-      if(b.op==='adminSupportMessages')return ok(adminSupportMessages(q,check,b))
-      if(b.op==='adminSupportReply')return ok(adminSupportReply(q,tx,check,b,notify,pushEvent))
-      if(b.op==='adminSupportClose')return ok(adminSupportClose(q,tx,check,b))
+      if(b.op==='adminTickets'){requireAdmin(q,check,b,'view.support');return ok(adminTickets(q,check,b))}
+      if(b.op==='adminSupportMessages'){requireAdmin(q,check,b,'view.support');return ok(adminSupportMessages(q,check,b))}
+      if(b.op==='adminSupportReply'){const s=requireAdmin(q,check,b,'reply.support');return ok(adminSupportReply(q,tx,check,b,notify,pushEvent,s.actor))}
+      if(b.op==='adminSupportClose'){requireAdmin(q,check,b,'close.support');return ok(adminSupportClose(q,tx,check,b))}
       if(b.op==='assistantChat'){
         // OYO-AI-01: optional cloud wording help. The offline assistant stays the primary path.
         check(u,'سجّل الدخول',401)

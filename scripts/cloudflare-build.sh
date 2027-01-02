@@ -52,9 +52,19 @@ node "$root/scripts/generate-offline-shell.cjs" "$dist" "$sha" "$root/scripts/of
 mkdir -p "$root/webApp/build/dist/wasmJs"
 rm -rf -- "$root/$dist"
 cp -R "$dist" "$root/$dist"
-bash "$root/scripts/stage-connect-assets.sh" "$root/$dist"
-rm -rf -- "$root/web-dist"
-mkdir -p "$root/web-dist"
-cp -R "$root/$dist/." "$root/web-dist/"
-echo "OYO Kotlin/Wasm + Connect ready: $sha"
-du -sh "$root/web-dist"
+mkdir -p "$root/$dist/connect"
+cp "$root/connect/"{index.html,connect.js,statement.mjs} "$root/$dist/connect/"
+# OYO Admin OS V1.0 — 12 RTL admin screens
+mkdir -p "$root/$dist/connect/admin"
+cp "$root/connect/admin/"{index.html,styles.css,app.js} "$root/$dist/connect/admin/"
+mkdir -p "$root/$dist/store"
+cp "$root/connect/store.html" "$root/$dist/store/index.html"
+cp "$root/connect/store.js" "$root/$dist/store/store.js"
+bash "$root/connect/features.sh" "$root/$dist/connect/runtime" "$work/runtime"
+for weight in regular bold; do
+  font=$(find "$root/shared/src" -type f -iname "ibm_plex_sans_arabic_${weight}.*" -print -quit)
+  if [[ -n "$font" ]]; then cp "$font" "$root/$dist/connect/runtime/$weight.ttf"; fi
+done
+echo "OYO Kotlin/Wasm ready: $sha"
+du -sh "$root/$dist"
+
