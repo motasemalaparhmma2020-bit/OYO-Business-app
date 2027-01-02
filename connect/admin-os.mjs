@@ -113,8 +113,20 @@ export async function adminOs(q,tx,check,b,ctx={}){
   if(op==='adm.login'){
     const secret=process.env.OYO_ADMIN_SECRET||''
     const username=text(b.username,60)
+    check(secret,'لوحة الإدارة غير مهيأة؛ اضبط OYO_ADMIN_SECRET',503)
+    const key=typeof b.secret==='string'?b.secret:(typeof b.password==='string'?b.password:'')
+    // Owner may sign in with an empty username or with the owner alias (MOTASEM / owner / admin).
+    const ownerAlias=!username||['motasem','owner','admin'].includes(username.toLowerCase())
+    if(ownerAlias&&safeEq(key,secret)){
+      const token=randomBytes(32).toString('hex')
+      tx(()=>{
+        q('DELETE FROM admin_sessions WHERE expires<=?').run(now())
+        q('INSERT INTO admin_sessions VALUES(?,?)').run(hash(token),now()+12*3600000)
+      })
+      audit(q,'owner','owner','login','session','owner')
+      return {token,role:'owner',name:'معتصم الأهدل'}
+    }
     if(username){
-      check(secret,'لوحة الإدارة غير مهيأة',503)
       const e=q('SELECT * FROM admin_employees WHERE username=? AND active=1').get(username.toLowerCase())
       check(e&&typeof b.password==='string'&&safeEq(await hashPass(b.password,e.salt),e.pass),'بيانات دخول غير صحيحة',401)
       const token=randomBytes(32).toString('hex')
@@ -125,8 +137,7 @@ export async function adminOs(q,tx,check,b,ctx={}){
       audit(q,e.id,e.role,'login','session',e.id,null,{name:e.name})
       return {token,role:e.role,name:e.name}
     }
-    check(secret,'لوحة الإدارة غير مهيأة؛ اضبط OYO_ADMIN_SECRET',503)
-    check(typeof b.secret==='string'&&safeEq(b.secret,secret),'بيانات دخول غير صحيحة',401)
+    check(false,'بيانات دخول غير صحيحة',401)
     const token=randomBytes(32).toString('hex')
     tx(()=>{
       q('DELETE FROM admin_sessions WHERE expires<=?').run(now())

@@ -25,7 +25,7 @@ async function api(op, fields = {}) {
     body: JSON.stringify({ op, adminToken: token, ...fields })
   })
   const v = await r.json().catch(() => ({}))
-  if (r.status === 401) { doLogout(true); throw new Error('انتهت الجلسة، سجّل الدخول مجددًا') }
+  if (r.status === 401) { token = ''; me = null; sessionStorage.removeItem('oyo_adm'); throw new Error('بيانات دخول غير صحيحة أو انتهت الجلسة') }
   if (!r.ok) throw new Error(v.error || 'تعذر إكمال الطلب')
   return v
 }
@@ -34,21 +34,21 @@ async function run(fn) { try { await fn() } catch (e) { toast(e.message) } }
 async function doLogin() {
   const u = $('user').value.trim(), p = $('pass').value
   $('loginErr').textContent = ''
-  await run(async () => {
+  try {
     const v = u ? await api('adm.login', { username: u, password: p }) : await api('adm.login', { secret: p })
     token = v.token; sessionStorage.setItem('oyo_adm', token)
     me = await api('adm.me')
     $('login').classList.add('hidden'); $('shell').classList.remove('hidden')
     $('whoami').textContent = v.name || 'حسابي'
     render()
-  })
-  if ($('shell').classList.contains('hidden')) $('loginErr').textContent = 'تحقق من بيانات الدخول'
+  } catch (e) {
+    $('loginErr').textContent = e.message || 'بيانات دخول غير صحيحة'
+  }
 }
-async function doLogout(expired = false) {
+async function doLogout() {
   await run(() => api('adm.logout')).catch(() => {})
   token = ''; me = null; sessionStorage.removeItem('oyo_adm')
-  $('shell').classList.add('hidden'); $('login').classList.remove('hidden')
-  if (expired) $('loginErr').textContent = 'انتهت الجلسة، سجّل الدخول مجددًا'
+  $('login').classList.add('hidden'); $('shell').classList.remove('hidden')
 }
 
 const NAV = [
@@ -409,10 +409,10 @@ async function viewAudit() {
 }
 
 if (token) {
-  run(async () => {
-    me = await api('adm.me')
+  api('adm.me').then(m => {
+    me = m
     $('login').classList.add('hidden'); $('shell').classList.remove('hidden')
-    $('whoami').textContent = me.name || 'حسابي'
+    $('whoami').textContent = m.name || 'حسابي'
     render()
-  })
+  }).catch(() => { token = ''; sessionStorage.removeItem('oyo_adm') })
 }

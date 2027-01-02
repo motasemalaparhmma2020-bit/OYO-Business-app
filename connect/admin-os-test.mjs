@@ -32,6 +32,8 @@ try {
   assert.equal(r.status, 401, 'default password must never work')
   r = await call('adm.login', { secret: process.env.OYO_ADMIN_SECRET })
   ok(r, 'owner login'); const owner = r.body.token
+  r = await call('adm.login', { username: 'MOTASEM', password: process.env.OYO_ADMIN_SECRET })
+  ok(r, 'owner alias login'); assert.equal(r.body.role, 'owner')
   assert.equal((await call('adm.me', {}, owner)).body.role, 'owner')
 
   const dash = await call('adm.dashboard', {}, owner)
